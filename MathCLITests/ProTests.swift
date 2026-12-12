@@ -85,7 +85,7 @@ final class ProTests: XCTestCase {
         let reopened = ProStore()
         await reopened.refresh()
         XCTAssertTrue(reopened.access.pro)
-        try session.refundTransaction(identifier: Int(transaction.id))
+        try session.refundTransaction(identifier: UInt(transaction.id))
         for _ in 0..<20 {
             await reopened.refresh()
             if !reopened.access.pro { break }

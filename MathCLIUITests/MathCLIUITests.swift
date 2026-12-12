@@ -52,6 +52,44 @@ final class MathCLIUITests: XCTestCase {
     }
 
     @MainActor
+    func testFreeGuidedCalculationAndLockedPack() {
+        let app = launchCalculator()
+        hit(app, "OpenLibrary")
+        hit(app, "Recipes")
+        XCTAssertTrue(app.buttons["NewRecipe"].waitForExistence(timeout: 6))
+        capture("18-packs")
+        hit(app, "Pack.Everyday")
+        hit(app, "Recipe.Split evenly")
+        XCTAssertTrue(app.buttons["ApplyRecipe"].waitForExistence(timeout: 6))
+        capture("19-recipe")
+        hit(app, "ApplyRecipe")
+        hit(app, "ExecuteButton")
+        let answer = app.buttons["LatestResult"]
+        XCTAssertTrue(answer.waitForExistence(timeout: 6))
+        XCTAssertTrue(answer.label.contains("21"))
+        hit(app, "OpenLibrary")
+        hit(app, "Recipes")
+        hit(app, "Pack.Geometry")
+        XCTAssertTrue(app.staticTexts["PlanHeading"].waitForExistence(timeout: 8))
+        XCTAssertFalse(app.buttons["ApplyRecipe"].exists)
+    }
+
+    @MainActor
+    func testSampleDataIsAvailableFromMemory() {
+        let app = launchCalculator()
+        hit(app, "OpenLibrary")
+        hit(app, "Memory")
+        hit(app, "SampleTable")
+        XCTAssertTrue(app.buttons["Table.measures"].waitForExistence(timeout: 6))
+        capture("24-memory")
+        hit(app, "Table.measures")
+        hit(app, "ExecuteButton")
+        hit(app, "TapeEntry")
+        XCTAssertTrue(app.buttons["BookmarkResult"].waitForExistence(timeout: 6))
+        capture("25-data")
+    }
+
+    @MainActor
     func testNotebookDraftSurvivesSwitching() {
         let app = launchCalculator()
         hit(app, "Key.6")

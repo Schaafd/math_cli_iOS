@@ -219,6 +219,7 @@ private struct PackList: View {
         if store.access.allows(pack) {
             List(pack.cards, id: \.name) { recipe in
                 NavigationLink(recipe.name) { RecipeForm(recipe: recipe, pack: pack) }
+                    .accessibilityIdentifier("Recipe." + recipe.name)
             }.navigationTitle(pack.rawValue)
         } else { UpgradeView() }
     }

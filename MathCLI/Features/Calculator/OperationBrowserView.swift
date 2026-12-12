@@ -241,12 +241,14 @@ struct MemoryView: View {
                     Button { model.use("data_info \"\(name)\"") } label: {
                         Label(name, systemImage: "tablecells")
                     }
+                    .accessibilityIdentifier("Table." + name)
                 }
                 Button { picker = true } label: { Label("Open CSV or JSON table", systemImage: "folder") }
                 Button {
                     let csv = "city,day,units,cost\nA,Mon,2,5\nB,Tue,4,8\nA,Tue,6,13\nB,Mon,8,16\n"
                     load(Data(csv.utf8), name: "measures", format: "csv")
                 } label: { Label("Load example data", systemImage: "tablecells.badge.ellipsis") }
+                .accessibilityIdentifier("SampleTable")
             } header: { Text("Tables") } footer: {
                 Text("Tables stay in this notebook until you close the app. Use save_data to keep a copy in Files.")
             }
