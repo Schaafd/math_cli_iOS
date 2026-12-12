@@ -111,18 +111,32 @@ final class OperationExecutor {
         }
     }
 
-    /// Never execute a script, an import, a definition or an assignment while typing.
-    func preview(_ command: String) -> OperationResult? {
-        guard command.utf8.count <= 256, !command.contains("=") else { return nil }
+    struct PreviewStep {
+        let command: String
+        let result: OperationResult
+    }
+
+    /// Only pure calculations can run while typing. Collect intermediate
+    /// answers during the same pass, without executing each prefix again.
+    func previewSteps(_ command: String) -> [PreviewStep] {
+        guard command.utf8.count <= 256, !command.contains("=") else { return [] }
         remainingCalls = 32
-        guard let result = try? evaluate(command, previous: variableStore.get(name: "ans"), mode: .preview),
-              result.scalar != nil else { return nil }
-        return result
+        var steps = [PreviewStep]()
+        let result = try? evaluate(command, previous: variableStore.get(name: "ans"), mode: .preview) {
+            steps.append($0)
+        }
+        guard result?.scalar != nil else { return [] }
+        return steps
+    }
+
+    func preview(_ command: String) -> OperationResult? {
+        previewSteps(command).last?.result
     }
 
     private enum Mode { case commit, function, preview }
 
-    private func evaluate(_ command: String, previous: OperationResult?, mode: Mode) throws -> OperationResult {
+    private func evaluate(_ command: String, previous: OperationResult?, mode: Mode,
+                          recording: ((PreviewStep) -> Void)? = nil) throws -> OperationResult {
         guard command.utf8.count <= 65536, depth < 12, remainingCalls > 0 else {
             throw OperationError.invalidValue("Calculation exceeds the nesting or length limit")
         }
@@ -150,7 +164,9 @@ final class OperationExecutor {
 
         var current = previous
         for (index, part) in parts.enumerated() {
-            current = try step(part, previous: current, piped: index > 0, mode: mode).checked()
+            let next = try step(part, previous: current, piped: index > 0, mode: mode).checked()
+            recording?(PreviewStep(command: part, result: next))
+            current = next
         }
         let value = current ?? .void
         guard mode == .commit else { return value }
@@ -185,6 +201,7 @@ final class OperationExecutor {
                 throw OperationError.invalidValue("Use set radius 12 or persist radius")
             }
             let variable = key.hasPrefix("$") ? String(key.dropFirst()) : key
+            guard CommandText.valid(variable) else { throw OperationError.invalidValue("Choose a variable name other than ans") }
             if arguments.count == 1 {
                 if name == "persist", let value = variableStore.get(name: variable) {
                     variableStore.persist(name: variable)
@@ -198,11 +215,11 @@ final class OperationExecutor {
             }
             let literal = text.dropFirst(name.count).drop(while: \.isWhitespace).dropFirst(key.count)
                 .trimmingCharacters(in: .whitespaces)
-            return try assign(variable, literal, previous: previous, mode: mode, persist: name == "persist")
+            return try assign(variable, literal, previous: previous, mode: mode, persist: name == "persist", allowText: true)
         }
 
         if words.count == 1 {
-            if ["$", "ans", "$ans"].contains(name) { return try answer(previous) }
+            if ["$", "ans", "$ans"].contains(name.lowercased()) { return try answer(previous) }
             if let variable = variableStore.get(name: name.hasPrefix("$") ? String(name.dropFirst()) : name) { return variable }
             if name.hasPrefix("[") { return try array(name) }
         }
@@ -231,8 +248,19 @@ final class OperationExecutor {
             }
         }
 
-        let explicit = arguments.contains { ["$", "ans", "$ans"].contains($0) }
+        let explicit = arguments.contains { ["$", "ans", "$ans"].contains($0.lowercased()) }
         if piped && !explicit { arguments.insert("$", at: 0) }
+
+        if let op, op.category == .controlFlow {
+            let typed: [OperationResult] = try arguments.map { word in
+                if ["$", "ans", "$ans"].contains(word.lowercased()) { return try answer(previous) }
+                let key = word.hasPrefix("$") ? String(word.dropFirst()) : word
+                if let value = variableStore.get(name: key) { return value }
+                guard !word.hasPrefix("$") else { throw OperationError.variableNotFound(key) }
+                return .controlArgument(word.replacingOccurrences(of: "−", with: "-"))
+            }
+            return try op.execute(args: typed)
+        }
 
         if Self.unary.contains(name), arguments.count > 1 {
             let result = try scalar(Formula.parse(arguments.joined(separator: " ")), previous: previous, mode: mode)
@@ -243,7 +271,7 @@ final class OperationExecutor {
         for token in arguments {
             if ["get", "unset", "undef"].contains(name) {
                 args.append(token.hasPrefix("$") ? String(token.dropFirst()) : token)
-            } else if ["$", "ans", "$ans"].contains(token) {
+            } else if ["$", "ans", "$ans"].contains(token.lowercased()) {
                 args.append(try answer(previous).argument)
             } else if token.hasPrefix("$") {
                 let key = String(token.dropFirst())
@@ -267,7 +295,7 @@ final class OperationExecutor {
     }
 
     private func assign(_ name: String, _ expression: String, previous: OperationResult?,
-                        mode: Mode, persist: Bool = false) throws -> OperationResult {
+                        mode: Mode, persist: Bool = false, allowText: Bool = false) throws -> OperationResult {
         guard mode == .commit, CommandText.valid(name), !expression.isEmpty else {
             throw OperationError.invalidValue("Use a variable name followed by a value")
         }
@@ -276,6 +304,11 @@ final class OperationExecutor {
             let words = try CommandText.split(expression)
             guard words.count == 1 else { throw OperationError.invalidValue("Quote a single string") }
             result = .string(words[0])
+        } else if allowText && ["true", "false", "yes", "no"].contains(expression.lowercased()) {
+            result = .boolean(["true", "yes"].contains(expression.lowercased()))
+        } else if allowText && CommandText.valid(expression) && registry.getOperation(name: expression) == nil &&
+                    !variableStore.exists(name: expression) && !functionRegistry.exists(name: expression) {
+            result = .string(expression)
         } else {
             result = try evaluate(expression, previous: previous, mode: .function)
         }

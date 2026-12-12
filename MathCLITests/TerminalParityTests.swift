@@ -69,6 +69,47 @@ final class TerminalParityTests: XCTestCase {
     }
 
     @MainActor
+    func testPipelinePreviewNeverCommitsEvenAPartialEdit() throws {
+        let engine = newEngine()
+        _ = try engine.execute(command: "19")
+        let preview = engine.previewSteps("add 2 3 | multiply 4 | subtract 6")
+        XCTAssertEqual(preview.map(\.command), ["add 2 3", "multiply 4", "subtract 6"])
+        XCTAssertEqual(preview.compactMap { $0.result.scalar }, [5, 20, 14])
+        for draft in ["add 2 3 | set future", "4 | divide 0", "clear_vars", "total = 100", "run budget.mathcli"] {
+            XCTAssertTrue(engine.previewSteps(draft).isEmpty)
+        }
+        XCTAssertEqual(engine.lastResult.scalar, 19)
+        XCTAssertFalse(VariableStore.shared.exists(name: "future"))
+        XCTAssertFalse(VariableStore.shared.exists(name: "total"))
+    }
+
+    @MainActor
+    func testConditionsRetainTypedValuesAndUnsetRevealsSharedBindings() throws {
+        let engine = newEngine()
+        func run(_ command: String) throws -> String { try engine.execute(command: command).description }
+        XCTAssertEqual(try run("set code '001'"), "\"001\"")
+        XCTAssertEqual(try run("is_string $code"), "true")
+        XCTAssertEqual(try run("is_string 1"), "false")
+        XCTAssertEqual(try run("eq 3.00000000001 3"), "false")
+        XCTAssertEqual(try run("neq word false"), "true")
+        XCTAssertEqual(try run("not yes"), "false")
+        XCTAssertEqual(try run("and 2 -1"), "true")
+        XCTAssertEqual(try run("if no true false | is_bool"), "true")
+        XCTAssertEqual(try run("if 1 $code 0"), "\"001\"")
+        XCTAssertThrowsError(try run("if word 0 1"))
+        XCTAssertEqual(try run("persist sharedTest 24"), "24")
+        defer { VariableStore.shared.unset(name: "sharedTest") }
+        XCTAssertThrowsError(try run("persist ans"))
+        XCTAssertEqual(try run("sharedTest = 2"), "2")
+        _ = try run("unset sharedTest")
+        XCTAssertEqual(try run("get sharedTest"), "24")
+        let next = newEngine()
+        XCTAssertNil(next.lastResult.scalar)
+        XCTAssertEqual(try next.execute(command: "get sharedTest").scalar, 24)
+        XCTAssertEqual(try XCTUnwrap(next.execute(command: "integrate 'sqrt(x)' 0 1").scalar), 2.0 / 3, accuracy: 1e-10)
+    }
+
+    @MainActor
     func testTerminalSamplesThroughInputParser() throws {
         let samples = try XCTUnwrap(read()["samples"] as? [[String: Any]])
         XCTAssertEqual(samples.count, 199)

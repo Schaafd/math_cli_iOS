@@ -19,7 +19,40 @@ struct TerminalProbe {
         try FileHandle.standardOutput.write(contentsOf: JSONEncoder().encode(answers))
     }
 
+    /// Report relative storage costs without a wall-clock test threshold.
+    /// Always verify that reopening recovers both the value and the answer.
+    private static func measureNotebook() throws {
+        let id = UUID()
+        let suite = "MathCLI.Probe." + id.uuidString
+        guard let defaults = UserDefaults(suiteName: suite) else { throw OperationError.executionError("Test preferences unavailable") }
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = VariableStore(defaults: defaults)
+        store.setSession(id)
+        let engine = OperationExecutor(variableStore: store)
+        _ = try engine.execute(command: "1+1")
+        for size in [0, 256] {
+            let row = (0..<size).map { sin(Double($0)) }
+            let matrix = Array(repeating: row, count: size)
+            if size > 0 { store.set(name: "large", value: .matrix(matrix)) }
+            let clock = ContinuousClock()
+            let elapsed = try clock.measure {
+                for _ in 0..<50 { _ = try engine.execute(command: "ans + 1") }
+            }
+            let restored = VariableStore(defaults: defaults).values(for: id)
+            guard restored["ans"]?.scalar == (size == 0 ? 52 : 102) else {
+                throw OperationError.executionError("The previous answer changed on reopening")
+            }
+            if size > 0 {
+                guard case .matrix(let copy) = restored["large"], copy == matrix else {
+                    throw OperationError.executionError("An unrelated calculation changed the saved matrix")
+                }
+            }
+            print("50 saved answers with \(size) × \(size) stored matrix in \(elapsed)")
+        }
+    }
+
     static func main() throws {
+        if CommandLine.arguments[1] == "--timing" { return try measureNotebook() }
         if CommandLine.arguments[1] == "--numbers" { return try compareNumbers() }
         let address = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
         let id = UUID()

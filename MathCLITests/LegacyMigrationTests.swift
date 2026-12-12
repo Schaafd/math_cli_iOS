@@ -76,6 +76,48 @@ final class LegacyMigrationTests: XCTestCase {
         XCTAssertEqual(manager.history.entries.count, 2)
     }
 
+    func testAnswersUpdateIndependentlyAndDamagedValuesRemainRecoverable() throws {
+        let id = UUID()
+        let suite = "MathCLI.Storage." + id.uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let key = "MathCLI.Values." + id.uuidString
+        let previous: [String: OperationResult] = ["radius": .integer(4), "ans": .number(3)]
+        let oldData = try JSONEncoder().encode(previous)
+        defaults.set(oldData, forKey: key)
+        let store = VariableStore(defaults: defaults)
+        store.setSession(id)
+        XCTAssertEqual(store.get(name: "ans")?.scalar, 3)
+        store.set(name: "ans", value: .integer(10))
+        XCTAssertEqual(defaults.data(forKey: key), oldData)
+        let saved = VariableStore(defaults: defaults).values(for: id)
+        XCTAssertEqual(saved["ans"]?.scalar, 10)
+        XCTAssertEqual(saved["radius"]?.scalar, 4)
+        store.unset(name: "ans")
+        XCTAssertNil(VariableStore(defaults: defaults).values(for: id)["ans"])
+        store.replace(previous, for: id)
+        XCTAssertEqual(VariableStore(defaults: defaults).values(for: id)["ans"]?.scalar, 3)
+        store.clearSessionVariables()
+        XCTAssertTrue(VariableStore(defaults: defaults).values(for: id).isEmpty)
+
+        let broken = Data("unfinished JSON".utf8)
+        defaults.set(broken, forKey: key)
+        let recovered = VariableStore(defaults: defaults)
+        recovered.setSession(id)
+        XCTAssertNotNil(recovered.takeWarning())
+        XCTAssertNil(recovered.takeWarning())
+        recovered.set(name: "ans", value: .integer(4))
+        XCTAssertEqual(defaults.data(forKey: key), broken)
+        recovered.set(name: "newValue", value: .number(3.5))
+        XCTAssertEqual(defaults.data(forKey: key + ".previous"), broken)
+        let newValues = VariableStore(defaults: defaults).values(for: id)
+        XCTAssertEqual(newValues["newValue"]?.scalar, 3.5)
+        XCTAssertEqual(newValues["ans"]?.scalar, 4)
+        recovered.removeSession(id)
+        XCTAssertNil(defaults.object(forKey: key + ".previous"))
+        XCTAssertTrue(VariableStore(defaults: defaults).values(for: id).isEmpty)
+    }
+
     func testOriginalVariableAndFunctionKeysMigrateLazily() throws {
         let id = UUID()
         let suite = "MathCLI.Migration." + id.uuidString

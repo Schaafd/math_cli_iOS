@@ -43,6 +43,32 @@ def inputs() -> Iterator[str]:
                 elif name == "percentile":
                     values[0] = rng.choice([0, 0.5, 5, 20, 75, 100])
                 yield name + " " + " ".join(map(str, values))
+        elif category == "constants":
+            yield name
+        elif category == "control_flow":
+            # Include both strings and numbers, especially strings that
+            # the CLI treats as booleans only in a logical context.
+            tokens = ["0", "-1", "-2.5", "42", "true", "false", "No", "Yes", "word", "'word here'", "1", "3.00000000001"]
+            for left in tokens:
+                if name in {"is_bool", "is_number", "is_string", "not"}:
+                    yield f"{name} {left}"
+                elif name == "if":
+                    for branches in ("true false", "yes no", "word done", "12.5 -4"):
+                        yield f"if {left} {branches}"
+                else:
+                    for right in ("-2.5", "1", "0", "word", "true", "3", "false"):
+                        yield f"{name} {left} {right}"
+        elif name == "series":
+            for limits in ("2 7 1", "6 7 3", "3 -2 -1", "12 0 1", "-4 4 2", "7 4 -1"):
+                yield f"series {limits}"
+        elif name == "integrate":
+            for formula in ("x", "x^3", "x^2 - 1", "sin(x)", "cos(x)", "exp(x)", "1/x", "sqrt(x)", "abs(x)"):
+                for bounds in ("0 1", "4 2", "1 2"):
+                    yield f"integrate '{formula}' {bounds}"
+        elif name in {"ones", "identity", "zeros"}:
+            yield info["example"]
+            for rows in (1, 3, 5):
+                yield f"{name} {rows}" + ("" if name == "identity" else " 2")
         elif category == "matrix" and name not in {"eigenvalues", "eigenvectors", "identity", "ones", "zeros"}:
             # Keep dimensions from the CLI examples. Vary the entries.
             fixed = 1 if name in {"det", "trace", "inverse"} else 0 if name == "diagonal" else 2
@@ -84,8 +110,11 @@ def normalize(value):
 
 
 def equivalent(a, b):
+    if type(a) is int and type(b) is int:
+        return a == b
     if type(a) in (int, float) and type(b) in (int, float):
-        return math.isclose(a, b, abs_tol=1e-10, rel_tol=1e-8)
+        # A zero should never stand in for a very small physical constant.
+        return math.isclose(a, b, abs_tol=1e-12 if a == 0 else 0.0, rel_tol=1e-8)
     if type(a) is not type(b):
         return False
     if isinstance(a, list):

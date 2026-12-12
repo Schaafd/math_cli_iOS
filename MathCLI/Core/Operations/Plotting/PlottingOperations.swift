@@ -232,3 +232,83 @@ struct PlotDataOperation: PlotOperationType {
     static let name = "plot_data", help = "Plot raw observations or two table columns"
     static let arguments = ["values..."]
 }
+
+extension PlotSnapshot {
+    /// The cursor uses chart coordinates. A box plot places the value on
+    /// the horizontal axis. Heatmaps invert y so the first row stays on top.
+    func nearestIndex(x: Double, row: Double?) -> Int? {
+        if kind == .box { return points.indices.min { abs(points[$0].y - x) < abs(points[$1].y - x) } }
+        if let row, kind == .heatmap || kind == .scatter {
+            var width = 1.0, height = 1.0
+            if kind == .scatter, let first = points.first {
+                var x0 = first.x, x1 = first.x, y0 = first.y, y1 = first.y
+                for point in points {
+                    x0 = min(x0, point.x)
+                    x1 = max(x1, point.x)
+                    y0 = min(y0, point.y)
+                    y1 = max(y1, point.y)
+                }
+                width = x1 > x0 ? x1 - x0 : 1
+                height = y1 > y0 ? y1 - y0 : 1
+            }
+            let y = kind == .heatmap ? -row : row
+            func distance(_ index: Int) -> Double {
+                let point = points[index]
+                return hypot((point.x - x) / width, (point.y - y) / height)
+            }
+            return points.indices.min { distance($0) < distance($1) }
+        }
+        return points.indices.min { abs(points[$0].x - x) < abs(points[$1].x - x) }
+    }
+
+    /// Only numeric values and fixed headers go into the CSV. Labels and
+    /// formulas supplied by the user are displayed separately.
+    var samplesCSV: String {
+        var rows: [String]
+        switch kind {
+        case .heatmap:
+            rows = ["row,column,value"]
+            rows += points.map { p in "\(p.y + 1),\(p.x + 1),\(p.value.map { String($0) } ?? "")" }
+        case .box:
+            rows = ["statistic,value"]
+            let titles = ["minimum", "q1", "median", "q3", "maximum"]
+            rows += zip(titles, points).map { "\($0),\($1.y)" }
+        case .histogram:
+            if let width = binWidth {
+                rows = ["lower,upper,count"]
+                rows += points.map { p in "\(p.x - width / 2),\(p.x + width / 2),\(p.y)" }
+            } else {
+                rows = ["value,count"]
+                rows += points.map { "\($0.x),\($0.y)" }
+            }
+        case .line:
+            rows = ["x,y,interval"]
+            rows += points.map { "\($0.x),\($0.y),\($0.segment)" }
+        case .scatter, .bar:
+            rows = ["x,y"]
+            rows += points.map { "\($0.x),\($0.y)" }
+        }
+        return rows.joined(separator: "\r\n") + "\r\n"
+    }
+
+    func axisLabel(_ n: Double) -> String {
+        if let index = Int(exactly: n), labels.indices.contains(index) { return labels[index] }
+        return OperationResult.format(n + 1)
+    }
+
+    func caption(_ point: PlotSnapshot.Point) -> String {
+        if kind == .box {
+            let labels = ["Minimum", "Q1", "Median", "Q3", "Maximum"]
+            let label = labels.indices.contains(point.id) ? labels[point.id] : "Value"
+            return label + "  " + OperationResult.format(point.y)
+        }
+        if let value = point.value {
+            return "\(axisLabel(point.y)) × \(axisLabel(point.x))   \(OperationResult.format(value))"
+        }
+        if kind == .histogram, let width = binWidth {
+            let upper = point.id == points.last?.id ? "]" : ")"
+            return "[\(OperationResult.format(point.x - width / 2)), \(OperationResult.format(point.x + width / 2))\(upper)   ·   \(OperationResult.format(point.y))"
+        }
+        return "x  \(OperationResult.format(point.x))     y  \(OperationResult.format(point.y))"
+    }
+}

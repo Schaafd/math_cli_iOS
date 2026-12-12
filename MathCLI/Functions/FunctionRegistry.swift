@@ -69,6 +69,7 @@ final class FunctionRegistry {
     func getCurrentSession() -> UUID? { session }
     func getFunction(name: String) -> UserFunction? { local[name] ?? globals[name] }
     func exists(name: String) -> Bool { getFunction(name: name) != nil }
+    var sharedDefinitions: [String: UserFunction] { globals }
     func getAllFunctionNames() -> [String] { Set(local.keys).union(globals.keys).sorted() }
     func getAllFunctions() -> [UserFunction] { getAllFunctionNames().compactMap { getFunction(name: $0) } }
 

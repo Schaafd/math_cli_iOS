@@ -47,7 +47,7 @@ def check(folder: Path) -> None:
     probe = folder / "probe"
     subprocess.run(
         [
-            "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",
+            "swiftc", "-O", "-swift-version", "5", "-default-isolation", "MainActor",
             "-parse-as-library", "-Xcc", "-DACCELERATE_NEW_LAPACK",
             *sources, ROOT / "Tools/TerminalProbe.swift", "-o", probe,
         ],
@@ -55,6 +55,7 @@ def check(folder: Path) -> None:
     )
     environment = {**os.environ, "CFFIXED_USER_HOME": str(folder)}
     subprocess.run([probe, folder], check=True, env=environment)
+    subprocess.run([probe, "--timing"], check=True, env=environment)
 
     sessions.create_session("Separate")
     terminal.restore_answer()

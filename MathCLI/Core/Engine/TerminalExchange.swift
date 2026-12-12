@@ -234,7 +234,9 @@ struct TerminalDocument {
         }
         var vars = try variables(content["variables"] ?? Object(), legacy: content["functions"] is [Object])
         let defs = try functions(content["functions"] ?? Object())
-        if let answer = content["answer"] { vars["ans"] = try value(answer) }
+        if let answer = content["answer"] {
+            vars["ans"] = answer is NSNull ? nil : try value(answer).checked()
+        }
         var history: [Line]?
         if let rows {
             guard let records = rows as? [Object], records.count <= 100_000 else {

@@ -7,29 +7,53 @@
 
 import Foundation
 
-// Helper to parse boolean
-private func parseBool(_ value: Any) throws -> Bool {
-    if let boolValue = value as? Bool {
-        return boolValue
-    } else if let stringValue = value as? String {
-        let lower = stringValue.lowercased()
-        if lower == "true" { return true }
-        if lower == "false" { return false }
-        throw OperationError.invalidArgumentType(
-            argument: "value",
-            expected: "boolean",
-            got: stringValue
-        )
-    } else if let numValue = value as? Double {
-        return numValue != 0
-    } else if let intValue = value as? Int {
-        return intValue != 0
+extension OperationResult {
+    /// Apply the CLI's token coercion once. An existing value supplied through
+    /// a variable or pipe keeps its type, even for text such as "001".
+    static func controlArgument(_ raw: Any) -> Self {
+        if let typed = raw as? OperationResult { return typed }
+        let text = String(describing: raw)
+        if let bool = Bool(text.lowercased()) { return .boolean(bool) }
+        if let n = Int(text) { return .integer(n) }
+        if let n = Double(text), n.isFinite { return .number(n) }
+        return .string(text)
     }
-    throw OperationError.invalidArgumentType(
-        argument: "value",
-        expected: "boolean",
-        got: String(describing: value)
-    )
+
+    fileprivate func equals(_ other: Self) -> Bool {
+        switch (self, other) {
+        case let (.string(a), .string(b)): return a == b
+        case let (.integer(a), .integer(b)): return a == b
+        case let (.integer(a), .number(b)), let (.number(b), .integer(a)): return Int(exactly: b) == a
+        case let (.array(a), .array(b)): return a == b
+        case let (.matrix(a), .matrix(b)): return a == b
+        case let (.complex(a, b), .complex(c, d)): return a == c && b == d
+        default:
+            guard let x = scalar, let y = other.scalar else { return false }
+            return x == y
+        }
+    }
+
+    fileprivate func orderedNumber() throws -> Double {
+        switch self {
+        case .integer(let n): return Double(n)
+        case .number(let n): return n
+        case .string(let text): return try Calculation.number(text)
+        default: throw OperationError.invalidValue("Compare two numbers")
+        }
+    }
+}
+
+private func parseBool(_ raw: Any) throws -> Bool {
+    switch OperationResult.controlArgument(raw) {
+    case .boolean(let flag): return flag
+    case .integer(let n): return n != 0
+    case .number(let n): return n != 0
+    case .string(let s):
+        if ["true", "yes", "1"].contains(s.lowercased()) { return true }
+        if ["false", "no", "0"].contains(s.lowercased()) { return false }
+    default: break
+    }
+    throw OperationError.invalidValue("Use true, false, yes, no or a number")
 }
 
 // MARK: - Comparison Operations
@@ -41,9 +65,7 @@ struct EqOperation: MathOperation {
     static var category = OperationCategory.controlFlow
 
     static func execute(args: [Any]) throws -> OperationResult {
-        let a = try parseDouble(args[0], argumentName: "a")
-        let b = try parseDouble(args[1], argumentName: "b")
-        return .boolean(abs(a - b) < 1e-10) // Floating point comparison
+        .boolean(OperationResult.controlArgument(args[0]).equals(.controlArgument(args[1])))
     }
 }
 
@@ -54,9 +76,7 @@ struct NeqOperation: MathOperation {
     static var category = OperationCategory.controlFlow
 
     static func execute(args: [Any]) throws -> OperationResult {
-        let a = try parseDouble(args[0], argumentName: "a")
-        let b = try parseDouble(args[1], argumentName: "b")
-        return .boolean(abs(a - b) >= 1e-10)
+        .boolean(!OperationResult.controlArgument(args[0]).equals(.controlArgument(args[1])))
     }
 }
 
@@ -67,8 +87,8 @@ struct GtOperation: MathOperation {
     static var category = OperationCategory.controlFlow
 
     static func execute(args: [Any]) throws -> OperationResult {
-        let a = try parseDouble(args[0], argumentName: "a")
-        let b = try parseDouble(args[1], argumentName: "b")
+        let a = try OperationResult.controlArgument(args[0]).orderedNumber()
+        let b = try OperationResult.controlArgument(args[1]).orderedNumber()
         return .boolean(a > b)
     }
 }
@@ -80,8 +100,8 @@ struct GteOperation: MathOperation {
     static var category = OperationCategory.controlFlow
 
     static func execute(args: [Any]) throws -> OperationResult {
-        let a = try parseDouble(args[0], argumentName: "a")
-        let b = try parseDouble(args[1], argumentName: "b")
+        let a = try OperationResult.controlArgument(args[0]).orderedNumber()
+        let b = try OperationResult.controlArgument(args[1]).orderedNumber()
         return .boolean(a >= b)
     }
 }
@@ -93,8 +113,8 @@ struct LtOperation: MathOperation {
     static var category = OperationCategory.controlFlow
 
     static func execute(args: [Any]) throws -> OperationResult {
-        let a = try parseDouble(args[0], argumentName: "a")
-        let b = try parseDouble(args[1], argumentName: "b")
+        let a = try OperationResult.controlArgument(args[0]).orderedNumber()
+        let b = try OperationResult.controlArgument(args[1]).orderedNumber()
         return .boolean(a < b)
     }
 }
@@ -106,8 +126,8 @@ struct LteOperation: MathOperation {
     static var category = OperationCategory.controlFlow
 
     static func execute(args: [Any]) throws -> OperationResult {
-        let a = try parseDouble(args[0], argumentName: "a")
-        let b = try parseDouble(args[1], argumentName: "b")
+        let a = try OperationResult.controlArgument(args[0]).orderedNumber()
+        let b = try OperationResult.controlArgument(args[1]).orderedNumber()
         return .boolean(a <= b)
     }
 }
@@ -165,27 +185,8 @@ struct IfOperation: MathOperation {
             throw OperationError.invalidArgumentCount(expected: 3, got: args.count)
         }
 
-        let condition = try parseBool(args[0])
-
-        if condition {
-            // Try to parse then_value as number
-            if let numValue = try? parseDouble(args[1], argumentName: "then_value") {
-                return .number(numValue)
-            } else if let strValue = args[1] as? String {
-                return .string(strValue)
-            } else {
-                return .string(String(describing: args[1]))
-            }
-        } else {
-            // Try to parse else_value as number
-            if let numValue = try? parseDouble(args[2], argumentName: "else_value") {
-                return .number(numValue)
-            } else if let strValue = args[2] as? String {
-                return .string(strValue)
-            } else {
-                return .string(String(describing: args[2]))
-            }
-        }
+        let index = try parseBool(args[0]) ? 1 : 2
+        return .controlArgument(args[index])
     }
 }
 
@@ -198,17 +199,11 @@ struct IsNumberOperation: MathOperation {
     static var category = OperationCategory.controlFlow
 
     static func execute(args: [Any]) throws -> OperationResult {
-        let value = args[0]
-
-        if value is Double || value is Int || value is Float {
-            return .boolean(true)
+        switch OperationResult.controlArgument(args[0]) {
+        case .integer, .number: return .boolean(true)
+        case .string(let text): return .boolean(Double(text)?.isFinite == true)
+        default: return .boolean(false)
         }
-
-        if let stringValue = value as? String {
-            return .boolean(Double(stringValue) != nil)
-        }
-
-        return .boolean(false)
     }
 }
 
@@ -219,7 +214,8 @@ struct IsStringOperation: MathOperation {
     static var category = OperationCategory.controlFlow
 
     static func execute(args: [Any]) throws -> OperationResult {
-        return .boolean(args[0] is String)
+        if case .string = OperationResult.controlArgument(args[0]) { return .boolean(true) }
+        return .boolean(false)
     }
 }
 
@@ -230,10 +226,7 @@ struct IsBoolOperation: MathOperation {
     static var category = OperationCategory.controlFlow
 
     static func execute(args: [Any]) throws -> OperationResult {
-        if let stringValue = args[0] as? String {
-            let lower = stringValue.lowercased()
-            return .boolean(lower == "true" || lower == "false")
-        }
-        return .boolean(args[0] is Bool)
+        if case .boolean = OperationResult.controlArgument(args[0]) { return .boolean(true) }
+        return .boolean(false)
     }
 }

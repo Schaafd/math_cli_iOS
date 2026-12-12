@@ -295,15 +295,18 @@ enum Algebra {
         func sample(_ a: Double, _ b: Double, _ fa: Double, _ fm: Double, _ fb: Double,
                     _ tolerance: Double, _ depth: Int) throws -> Double {
             count += 2
-            guard depth < 18, count < 8192 else { throw OperationError.invalidValue("Integral did not converge") }
-            let mid = (a + b) / 2
-            let left = try value((a + mid) / 2), right = try value((mid + b) / 2)
+            guard depth < 32, count < 8192 else { throw OperationError.invalidValue("Integral did not converge") }
+            let mid = a / 2 + b / 2
+            let left = try value(a / 2 + mid / 2), right = try value(mid / 2 + b / 2)
             let coarse = (b - a) * (fa + 4 * fm + fb) / 6
             let fine = (b - a) * (fa + 4 * left + 2 * fm + 4 * right + fb) / 12
-            if abs(fine - coarse) <= 15 * tolerance { return fine + (fine - coarse) / 15 }
+            // A square-root endpoint can keep halving a tiny local tolerance
+            // long after its absolute contribution is negligible. Even 4096
+            // leaves at this floor contribute under 4.1e-11 estimated error.
+            if abs(fine - coarse) <= 15 * max(tolerance, 1e-14) { return fine + (fine - coarse) / 15 }
             return try sample(a, mid, fa, left, fm, tolerance / 2, depth + 1)
                 + sample(mid, b, fm, right, fb, tolerance / 2, depth + 1)
         }
-        return try sample(lo, hi, value(lo), value((lo + hi) / 2), value(hi), 1e-10, 0)
+        return try sample(lo, hi, value(lo), value(lo / 2 + hi / 2), value(hi), 5e-11, 0)
     }
 }
