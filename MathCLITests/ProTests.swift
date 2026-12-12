@@ -1,5 +1,7 @@
 import StoreKit
 import StoreKitTest
+import UIKit
+import SwiftUI
 import XCTest
 @testable import MathCLI
 
@@ -33,6 +35,26 @@ final class ProTests: XCTestCase {
         XCTAssertThrowsError(try Recipe("Broken", "3 + {width").readyToSave())
     }
 
+    func testGuidedInputRulesNeverRestrictPersonalFormulas() throws {
+        let invalid: [(RecipePack, Int, [String: String])] = [
+            (.essentials, 0, ["original": "0"]), (.essentials, 1, ["total": "0"]),
+            (.essentials, 2, ["people": "0"]), (.essentials, 2, ["people": "2.5"]),
+            (.geometry, 0, ["height": "-3"]), (.geometry, 1, ["radius": "-2"]),
+            (.analysis, 0, ["weight_a": "0", "weight_b": "0"]), (.analysis, 1, ["deviation": "-1"]),
+            (.analysis, 2, ["x2": "2"]), (.motion, 0, ["time": "0"]), (.motion, 2, ["mass": "-3"])
+        ]
+        for (pack, index, edits) in invalid {
+            let card = pack.cards[index]
+            let fields = card.example().merging(edits) { _, new in new }
+            XCTAssertThrowsError(try card.equation(fields), card.name)
+        }
+        let personal = Recipe("Signed", "{time} + {radius}")
+        XCTAssertEqual(try personal.equation(["time": "-2", "radius": "−2,5"]), "(-2) + (-2.5)")
+        let acceleration = RecipePack.motion.cards[1]
+        XCTAssertEqual(acceleration.fieldTitle("final_velocity"), "Final Velocity (m/s)")
+        XCTAssertNoThrow(try acceleration.equation(["final_velocity": "-4", "initial_velocity": "1", "time": "2"]))
+    }
+
     func testAllGuidedExamplesUseTheSameFreeMathEngine() throws {
         let engine = OperationExecutor()
         let answers: [RecipePack: [Double]] = [
@@ -64,6 +86,8 @@ final class ProTests: XCTestCase {
         defer { session.clearTransactions(); session.resetToDefaultState() }
 
         let store = ProStore()
+        let listener = Task { await store.listen() }
+        defer { listener.cancel() }
         await store.refresh()
         XCTAssertFalse(store.access.pro)
         for _ in 0..<12 {
@@ -82,28 +106,53 @@ final class ProTests: XCTestCase {
         XCTAssertFalse(store.access.pro)
         XCTAssertNotNil(store.message)
 
-        let transaction = try await session.buyProduct(identifier: ProStore.productID, options: [])
-        var result: VerificationResult<StoreKit.Transaction>?
-        for _ in 0..<30 {
-            result = await StoreKit.Transaction.latest(for: ProStore.productID)
-            if result != nil { break }
-            try await Task.sleep(for: .milliseconds(100))
+        // Drive StoreKit through the same sheet API used by the app. Looking
+        // up the latest transaction immediately after a synthetic purchase
+        // can race propagation from the test store to Transaction.latest.
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        var id: UInt64?
+        await store.purchase { offer in
+            let result = try await offer.purchase(confirmIn: scene)
+            if case let .success(.verified(transaction)) = result {
+                XCTAssertEqual(transaction.environment, .xcode)
+                id = transaction.id
+            }
+            return result
         }
-        let purchase = try XCTUnwrap(result)
-        await store.purchase { _ in .success(purchase) }
+        let transactionID = try XCTUnwrap(id, store.message ?? "Missing verified local transaction")
         XCTAssertTrue(store.access.pro)
         let reopened = ProStore()
-        await reopened.refresh()
-        XCTAssertTrue(reopened.access.pro)
+        try await waitForEntitlement(true, in: reopened)
         let restored = ProStore()
         await restored.restore()
         XCTAssertTrue(restored.access.pro, restored.message ?? "Entitlement was not restored")
-        try session.refundTransaction(identifier: UInt(transaction.id))
-        for _ in 0..<20 {
-            await reopened.refresh()
-            if !reopened.access.pro { break }
-            try await Task.sleep(for: .milliseconds(100))
+        if restored.access.pro {
+            // Verify the paid catalog under a real local entitlement. The
+            // production store never exposes a way to toggle Pro for tests.
+            let size = CGSize(width: 390, height: 792)
+            let theme = restored.access.effectiveTheme(.iris)
+            XCTAssertEqual(theme, .iris)
+            XCTAssertTrue(restored.access.allows(.motion))
+            let finish = theme.palette(.light)
+            let packs = NavigationStack { RecipesView().navigationTitle("Recipes") }
+                .environment(restored)
+                .environment(\.palette, finish)
+                .environment(\.colorScheme, .light)
+                .environment(\.horizontalSizeClass, .compact)
+                .tint(finish.tint)
+                .frame(width: size.width, height: size.height)
+            try await attachLayout(packs, size: size, name: "30-pro")
         }
-        XCTAssertFalse(reopened.access.pro)
+        try session.refundTransaction(identifier: UInt(transactionID))
+        try await waitForEntitlement(false, in: reopened)
+    }
+
+    private func waitForEntitlement(_ entitled: Bool, in store: ProStore) async throws {
+        for _ in 0..<60 {
+            await store.refresh()
+            if store.access.pro == entitled { return }
+            try await Task.sleep(for: .milliseconds(200))
+        }
+        XCTAssertEqual(store.access.pro, entitled, "Local StoreKit entitlement did not update")
     }
 }

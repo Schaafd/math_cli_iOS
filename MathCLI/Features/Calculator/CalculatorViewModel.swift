@@ -173,7 +173,8 @@ final class CalculatorViewModel {
     let engine = OperationExecutor()
     var sheet: WorkspaceSheet?
     var error: String?
-    private(set) var preview: OperationResult?
+    private(set) var previewSteps: [OperationExecutor.PreviewStep] = []
+    var preview: OperationResult? { previewSteps.last?.result }
     private(set) var keyPress = 0
     private(set) var success = 0
     private(set) var failure = 0
@@ -211,18 +212,18 @@ final class CalculatorViewModel {
     func edit(_ text: String) {
         sessions.draft = text
         error = nil
-        preview = nil
+        previewSteps = []
     }
 
     func refreshPreview() {
         let source = input.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !source.isEmpty, error == nil, Double(source) == nil else { preview = nil; return }
-        preview = engine.preview(source)
+        guard !source.isEmpty, error == nil, Double(source) == nil else { previewSteps = []; return }
+        previewSteps = engine.previewSteps(source)
     }
 
     func resetForSession() {
         error = nil
-        preview = nil
+        previewSteps = []
         copied = false
     }
 
@@ -310,11 +311,11 @@ final class CalculatorViewModel {
             if case .string(let string) = value { result = string }
             else { result = value.description }
             history.addEntry(command: command, result: result, value: value)
-            if let issue = VariableStore.shared.warning { history.saveError = issue }
+            if let issue = VariableStore.shared.takeWarning() { history.saveError = issue }
             success &+= 1
         } catch {
             self.error = error.localizedDescription
-            preview = nil
+            previewSteps = []
             failure &+= 1
         }
     }

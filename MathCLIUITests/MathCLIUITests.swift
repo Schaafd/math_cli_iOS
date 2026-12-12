@@ -6,13 +6,18 @@ final class MathCLIUITests: XCTestCase {
         let app = launchCalculator()
         hit(app, "Keyboard")
         let field = app.textFields["CalculatorInput"]
-        let keyboardTip = app.keyboards.firstMatch.buttons["Continue"].firstMatch
-        if keyboardTip.waitForExistence(timeout: 1), keyboardTip.isHittable { keyboardTip.tap() }
+        // The system presents the first-use keyboard tip outside the
+        // keyboard accessibility subtree on some simulator images.
+        let keyboardTip = app.buttons["Continue"].firstMatch
+        if keyboardTip.waitForExistence(timeout: 2), keyboardTip.isHittable { keyboardTip.tap() }
         let command = "add 2 3 | multiply 4"
         field.typeText(command)
         let typed = expectation(for: NSPredicate(format: "value == %@", command), evaluatedWith: field)
         wait(for: [typed], timeout: 10)
         XCTAssertTrue(app.staticTexts["Preview"].waitForExistence(timeout: 8))
+        if app.windows.firstMatch.frame.height >= 750 {
+            XCTAssertTrue(app.staticTexts["StepResult.0"].waitForExistence(timeout: 4))
+        }
         capture("14-keyboard")
         hit(app, "ExecuteButton")
         let result = app.buttons["LatestResult"]
@@ -74,6 +79,31 @@ final class MathCLIUITests: XCTestCase {
         hit(app, "Pack.Geometry")
         XCTAssertTrue(app.staticTexts["PlanHeading"].waitForExistence(timeout: 8))
         XCTAssertFalse(app.buttons["ApplyRecipe"].exists)
+    }
+
+    @MainActor
+    func testSaveAndUseAPersonalRecipe() {
+        let app = launchCalculator()
+        hit(app, "OpenLibrary")
+        hit(app, "Recipes")
+        hit(app, "NewRecipe")
+        let name = app.textFields["RecipeName"]
+        XCTAssertTrue(name.waitForExistence(timeout: 7))
+        name.tap()
+        name.typeText("Double")
+        let formula = app.descendants(matching: .any)["RecipeFormula"].firstMatch
+        formula.tap()
+        formula.typeText("{value} * 2")
+        hit(app, "SaveRecipe")
+        hit(app, "PersonalRecipe.Double")
+        let input = app.textFields["RecipeField.value"]
+        XCTAssertTrue(input.waitForExistence(timeout: 7))
+        input.tap()
+        input.typeText("24")
+        hit(app, "ApplyRecipe")
+        hit(app, "ExecuteButton")
+        XCTAssertTrue(app.buttons["LatestResult"].waitForExistence(timeout: 7))
+        XCTAssertTrue(app.buttons["LatestResult"].label.contains("48"))
     }
 
     @MainActor

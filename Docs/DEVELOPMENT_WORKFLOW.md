@@ -1,49 +1,66 @@
-# MathCLI Development Workflow
+# Development and verification
 
-This repo is currently an Xcode iOS/iPadOS app project. There are no maintained helper shell scripts in the repo, so use Xcode or `xcodebuild` directly.
+Open `MathCLI.xcodeproj`. Select the shared **MathCLI** scheme and an iPhone, iPhone Duo or iPad simulator. The project has no Python runtime, CocoaPods install or external package dependency. The root Swift package is an optional Mac harness for the native engine.
 
-## Daily Commands
+## Run a calculation without a simulator
 
-From `/Users/davidschaaf/projects/mathCLI_App`:
+On macOS with Swift 6.2 or later, run the following from this repository.
 
-```bash
-xcodebuild -project MathCLI.xcodeproj -scheme MathCLI -destination 'generic/platform=iOS Simulator' -quiet build
-xcodebuild -project MathCLI.xcodeproj -scheme MathCLI -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO -quiet build
-xcodebuild -project MathCLI.xcodeproj -scheme MathCLI -destination 'platform=iOS Simulator,name=iPhone 17,OS=26.5' -quiet test
-```
+~~~sh
+swift run mathcli-tool '7 + 9 * 2'
+swift run mathcli-tool 'add 7 2 | multiply 4'
+~~~
 
-The first command verifies simulator compilation. The second verifies the iOS device build graph without requiring signing. The third runs unit and UI tests on the iPhone 17 / iOS 26.5 simulator.
+The tool shares the iPhone’s Swift sources. It does not test SwiftUI, SwiftData, StoreKit, device postures or the iOS sandbox.
 
-## Xcode Use
+## Compare with the terminal
 
-Use Xcode for:
+Use a trusted checkout of [Math CLI](https://github.com/Schaafd/math_cli). The reference commit is stored in [Terminal.json](../MathCLITests/Fixtures/Terminal.json). These commands create a separate checkout in a temporary directory. Avoid reusing a terminal checkout with uncommitted work.
 
-- Interactive simulator runs.
-- Breakpoints and console debugging.
-- SwiftUI previews.
-- Profiling and Instruments.
-- Physical-device signing once an iPhone UDID is registered in Apple Developer.
+~~~sh
+work=$(mktemp -d)
+terminal="$work/terminal"
+ref=$(python3 -c 'import json; print(json.load(open("MathCLITests/Fixtures/Terminal.json"))["source"])')
+git clone --no-checkout https://github.com/Schaafd/math_cli.git "$terminal"
+git -C "$terminal" checkout --detach "$ref"
+python3.13 -m venv "$work/env"
+"$work/env/bin/python" -m pip install -e "$terminal[all]"
+"$work/env/bin/python" Tools/check_exchange.py "$terminal"
+~~~
 
-## Simulator Testing Scope
+The check runs the Python command engine, compiles the shipping Swift sources with optimizations, verifies a session in both directions and compares generated cases. It also measures 50 saved answers in an empty notebook and with a 256 × 256 matrix, then verifies the reloaded state. Timings are informational and depend on the host.
 
-The simulator-ready baseline covers:
+To refresh the reference intentionally, run `Tools/refresh_parity.py` with the same interpreter and the path to the new trusted CLI revision. Review all changes to [Commands.json](../MathCLI/Resources/Commands.json), [Terminal.json](../MathCLITests/Fixtures/Terminal.json) and [the command guide](COMMANDS.md). Implement the corresponding behavior and rerun both suites. Expected answers belong in the tests. The app bundle only needs names, categories, help, usage and examples.
 
-- Calculator launch and command execution.
-- Suggestions for partial operation names.
-- Session creation, renaming, and switching.
-- History persistence, search, bookmarks, and export schema.
-- Operation browser category/help display.
-- Settings data export/import and destructive confirmation flows.
+## Build and test the app
 
-Simulator readiness does not prove physical-device provisioning. Device deployment still depends on Apple account/device/profile setup.
+The [iOS workflow](../.github/workflows/ios.yml) selects Xcode 27.2 and the newest installed patch of its iOS 27.2 simulator runtime. See [Apple’s Xcode support matrix](https://developer.apple.com/support/xcode/) for SDK and host requirements.
 
-## Feature Scope
+~~~sh
+xcodebuild -version
+xcrun simctl list devices available
+xcodebuild build -project MathCLI.xcodeproj -scheme MathCLI \
+  -configuration Release -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO
 
-- Data analysis and transform operations are v1 array/file helpers.
-- Plotting operations return deterministic summaries suitable for later chart rendering.
-- iCloud sync is deferred and should stay documented as future work only.
-- Full DataFrame workspaces, Swift Charts rendering, widgets, Shortcuts/App Intents, and Mac Catalyst are not in the current supported build.
+xcodebuild test -project MathCLI.xcodeproj -scheme MathCLI \
+  -destination 'platform=iOS Simulator,name=iPhone 17e,OS=27.2' \
+  -parallel-testing-enabled NO
+~~~
 
-## Non-Blocking Warning
+Repeat with `iPhone Duo` and `iPad Pro 11-inch (M5)`. Use the exact installed OS or destination identifier from `simctl`. To isolate a suite, add `-only-testing:MathCLITests` or `-only-testing:MathCLIUITests`.
 
-Matrix eigenvalue operations still use an Accelerate CLAPACK symbol. Xcode emits a deprecation warning and recommends the newer LAPACK compile path with `ACCELERATE_NEW_LAPACK`. The warning does not block simulator builds or tests, but it should be handled before calling the matrix layer production-polished.
+- **Release** compiles a generic device build without signing. The app must contain the privacy manifest and exclude the local StoreKit fixture.
+- **Parity** regenerates the catalog and checks for drift, then runs the two-way exchange and numeric comparisons.
+- **Simulator** runs unit and UI tests separately per device. Attachments named `layouts-…` contain hosted views and unit results. Attachments named `screenshots-…` contain full simulator captures and UI results. Retention is seven days. Use only synthetic data in these tests.
+
+The app target uses explicit Xcode source membership. Test folders use synchronized groups. When adding engine sources, check the Xcode target, Swift package and command probe. Keep `ACCELERATE_NEW_LAPACK` consistent across all three.
+
+## Verify iPhone Duo
+
+The calculator reads [SwiftUI division regions](https://developer.apple.com/videos/play/tech-talks/111463/) on iOS 27.1 and newer. The layout resolver also works in compact windows and with no fold. Tests use actual calculator views with supplied regions for book and tabletop layouts, compact windows and a wide tablet. These samples exercise geometry and rendering, independently of the simulator’s active display.
+
+Use [Device Hub](https://developer.apple.com/documentation/xcode/interacting-with-your-app-in-device-hub) for a continuous posture check. Start closed. Type `add 7 2 | multiply 4`, partially open the device, rotate it, open it flat and close it again. Check caret position, keyboard visibility, selection and history. Run the expression and expect **36**. Repeat with the graph explorer, a numeric field, large text and a hardware keyboard. Confirm that a gesture or control never depends on touching the fold. Repeat on hardware before distribution.
+
+## Verify purchases and migration
+
+Read [Free and Pro](PRO.md) for StoreKit setup. The unit host leaves its first StoreKit connection to the local test session. UI tests launch with temporary notebooks and isolated preferences. The migration test writes the previous model schema to a temporary SQLite store and reopens it with the new models. Keep a copy of any real library before testing an upgrade on a device.

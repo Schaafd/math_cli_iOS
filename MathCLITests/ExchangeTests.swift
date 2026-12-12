@@ -109,6 +109,25 @@ final class ExchangeTests: XCTestCase {
         XCTAssertEqual(edited[0][1] as? String, "changed")
     }
 
+    func testSharedValuesAreOptInAndCannotLeakAnotherNotebook() throws {
+        let manager = try manager()
+        let first = try XCTUnwrap(manager.currentSession)
+        let engine = OperationExecutor()
+        _ = try engine.execute(command: "persist sharedRate 1.5")
+        defer { VariableStore.shared.unset(name: "sharedRate") }
+        _ = try engine.execute(command: "budget = 400")
+        _ = manager.createSession(name: "Second")
+        _ = try engine.execute(command: "other = 12")
+        let localOnly = NotebookTransfer.terminal(first)
+        XCTAssertNil(localOnly.values["sharedRate"])
+        let together = NotebookTransfer.terminal(first, includeShared: true)
+        XCTAssertEqual(together.values["budget"]?.scalar, 400)
+        XCTAssertEqual(together.values["sharedRate"]?.scalar, 1.5)
+        XCTAssertNil(together.values["other"])
+        let cleared = Data(#"{"name":"Clean","workspace":{"answer":null},"commands":[{"command":"clear_vars","result":"Cleared"}]}"#.utf8)
+        XCTAssertNil(try TerminalDocument.decode(cleared).values["ans"])
+    }
+
     func testNamedSessionAndLegacyFileCompatibility() throws {
         let named = Data(#"{"name":"Original","workspace":{"variables":{"n":3},"functions":{},"answer":4},"commands":[]}"#.utf8)
         let record = try TerminalDocument.decode(named)
@@ -145,6 +164,41 @@ final class ExchangeTests: XCTestCase {
         guard case .plot(let plot) = graphEntry.value else { return XCTFail("Missing restored plot") }
         XCTAssertEqual(plot.points.count, 241)
         XCTAssertNotEqual(recent.id, graphEntry.id)
+    }
+
+    func testBackupReopensSelectedNotebookAndRespectsClosedOnesAndClearedDisplay() throws {
+        let manager = try manager()
+        let original = try XCTUnwrap(manager.currentSession)
+        let selected = manager.createSession(name: "Notebook B")
+        manager.closeSession(original)
+        let model = CalculatorViewModel(sessions: manager)
+        model.edit("1 + 9")
+        model.submit()
+        model.clearDisplay()
+        let next = manager.createSession(name: "Notebook C")
+        manager.switchToSession(selected)
+        let backup = try makeMathCLIJSONDocument(from: [next, original, selected], selected: selected.id)
+        let data = Data(backup.text.utf8)
+        try NotebookTransfer.restore(data, to: manager)
+        XCTAssertEqual(manager.currentSession?.name, "Notebook B (2)")
+        XCTAssertNotEqual(manager.currentSession?.id, selected.id)
+        XCTAssertEqual(manager.sessions.first { $0.name == "Scratchpad (2)" }?.isActive, false)
+        XCTAssertTrue(model.visible.isEmpty)
+        XCTAssertEqual(manager.history.entries.first?.result, "10")
+        XCTAssertEqual(VariableStore.shared.get(name: "ans")?.scalar, 10)
+        model.edit("ans * 2")
+        model.submit()
+        XCTAssertEqual(model.visible.map(\.result), ["20"])
+
+        let bad = backup.text.replacingOccurrences(of: #""clearedThroughSeconds":[0-9.]+"#,
+                                                    with: #""clearedThroughSeconds":1e300"#,
+                                                    options: .regularExpression)
+        XCTAssertThrowsError(try NotebookTransfer.restore(Data(bad.utf8), to: manager))
+        XCTAssertEqual(manager.sessions.count, 6)
+        XCTAssertThrowsError(try makeMathCLIJSONDocument(from: []))
+        XCTAssertThrowsError(try makeMathCLIJSONDocument(from: Array(repeating: original, count: 501)))
+        original.draft = String(repeating: "9", count: 65_537)
+        XCTAssertThrowsError(try makeMathCLIJSONDocument(from: [original]))
     }
 
     func testHistoryRetentionNeverEvictsBookmarksOrOtherNotebooks() throws {

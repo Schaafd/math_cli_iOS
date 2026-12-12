@@ -49,6 +49,10 @@ final class WorkspaceFlowTests: XCTestCase {
         XCTAssertTrue(answer.waitForExistence(timeout: 5))
         XCTAssertTrue(answer.label.contains("25"))
         capture("02-calculate")
+        hit(app, "CopyLatest")
+        hit(app, "BookmarkLatest")
+        XCTAssertTrue(app.buttons["BookmarkLatest"].label.contains("Remove"))
+        hit(app, "BookmarkLatest")
         for key in ["×", "4"] { hit(app, "Key." + key) }
         hit(app, "ExecuteButton")
         XCTAssertTrue(answer.label.contains("100"))
@@ -71,6 +75,33 @@ final class WorkspaceFlowTests: XCTestCase {
     }
 
     @MainActor
+    func testDuoPreferenceAndContrastKeepTheDraft() {
+        let app = launchCalculator()
+        hit(app, "Key.7")
+        hit(app, "Settings")
+        hit(app, "WorkspaceMode")
+        let option = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Duo'")).firstMatch
+        XCTAssertTrue(option.waitForExistence(timeout: 8))
+        option.tap()
+        hit(app, "Themes")
+        hit(app, "Theme.high-contrast")
+        hit(app, "CloseSheet")
+        let prompt = app.textFields["CalculatorInput"]
+        XCTAssertTrue(prompt.waitForExistence(timeout: 7))
+        XCTAssertEqual(prompt.value as? String, "7")
+        let equals = app.buttons["ExecuteButton"]
+        XCTAssertTrue(equals.isHittable)
+        if app.windows.firstMatch.frame.width > 700 {
+            XCTAssertGreaterThan(equals.frame.minX, prompt.frame.maxX)
+        }
+        capture("29-contrast")
+        hit(app, "Key.×")
+        hit(app, "Key.3")
+        hit(app, "ExecuteButton")
+        XCTAssertTrue(app.buttons["LatestResult"].label.contains("21"))
+    }
+
+    @MainActor
     func testGraphAndLandscape() {
         let app = launchCalculator(["-UITestDark"])
         defer { XCUIDevice.shared.orientation = .portrait }
@@ -80,6 +111,17 @@ final class WorkspaceFlowTests: XCTestCase {
         hit(app, "InspectPlot")
         XCTAssertTrue(app.buttons["BookmarkResult"].waitForExistence(timeout: 6))
         capture("10-inspect")
+        hit(app, "ExplorePlot")
+        let reading = app.descendants(matching: .any)["SampleReading"].firstMatch
+        XCTAssertTrue(reading.waitForExistence(timeout: 8))
+        let former = reading.label
+        hit(app, "NextPoint")
+        XCTAssertNotEqual(reading.label, former)
+        XCTAssertTrue(app.buttons["ExportSamples"].exists)
+        capture("28-inspector")
+        hit(app, "PreviousPoint")
+        XCTAssertEqual(reading.label, former)
+        hit(app, "ClosePlot")
         hit(app, "BookmarkResult")
         hit(app, "CloseSheet")
         XCUIDevice.shared.orientation = .landscapeLeft

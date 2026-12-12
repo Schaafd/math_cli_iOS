@@ -138,14 +138,18 @@ private struct QuickReference: View {
 }
 
 private struct ThemePicker: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(ProStore.self) private var store
     @Environment(\.colorScheme) private var scheme
     @AppStorage("theme") private var selected = MathCLITheme.default.rawValue
     @State private var upgrade = false
     var body: some View {
         let actual = store.access.effectiveTheme(MathCLITheme(rawValue: selected) ?? .default)
+        let columns = typeSize.isAccessibilitySize
+            ? [GridItem(.flexible())]
+            : [GridItem(.adaptive(minimum: 145, maximum: 250), spacing: 16)]
         return ScrollView {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 145, maximum: 250), spacing: 16)], spacing: 18) {
+            LazyVGrid(columns: columns, spacing: 18) {
                 ForEach(MathCLITheme.allCases) { theme in
                     let finish = theme.palette(scheme)
                     let active = theme == actual
@@ -220,7 +224,7 @@ struct UpgradeView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
+            VStack(alignment: .leading, spacing: 15) {
                 VStack(alignment: .leading, spacing: 12) {
                     MathMark().frame(width: 46, height: 38)
                     Text(store.access.pro ? "Pro is active" : "Math CLI Pro")
@@ -229,14 +233,14 @@ struct UpgradeView: View {
                     Text("One purchase. No subscription.")
                         .font(.headline).foregroundStyle(palette.glow)
                 }
-                .padding(22)
+                .padding(18)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .foregroundStyle(.white)
                 .background(palette.screen, in: RoundedRectangle(cornerRadius: 26))
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Included free").font(.headline)
                     Text("All \(OperationRegistry.shared.count) commands, graphs, notebooks, variables, functions, file exchange and Duo. Eight themes, the Everyday pack and three saved recipes.")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.primary.opacity(0.72))
                 }
                 Divider()
                 Text("Pro adds").font(.headline)
@@ -245,7 +249,7 @@ struct UpgradeView: View {
                         Image(systemName: row.0).font(.title3).foregroundStyle(palette.tint).frame(width: 30)
                         VStack(alignment: .leading, spacing: 4) {
                             Text(row.1).font(.body.weight(.semibold))
-                            Text(row.2).foregroundStyle(.secondary).font(.subheadline)
+                            Text(row.2).foregroundStyle(.primary.opacity(0.72)).font(.subheadline)
                         }
                     }
                 }
@@ -266,7 +270,7 @@ struct UpgradeView: View {
                             .accessibilityIdentifier("PurchasePro")
                         }
                         if let message = store.message {
-                            Text(message).multilineTextAlignment(.center).font(.footnote).foregroundStyle(.secondary)
+                            Text(message).multilineTextAlignment(.center).font(.footnote).foregroundStyle(.primary.opacity(0.72))
                         }
                         if store.product == nil && !store.loading {
                             Button("Retry App Store") { Task { await store.loadProduct() } }.frame(minHeight: 44)
@@ -277,7 +281,7 @@ struct UpgradeView: View {
                     }.disabled(store.busy).frame(maxWidth: .infinity)
                 }
             }
-            .padding(20).frame(maxWidth: 580)
+            .padding(18).frame(maxWidth: 580)
         }
         .navigationTitle(store.access.pro ? "Your plan" : "Free and Pro")
         .task { await store.loadProduct() }

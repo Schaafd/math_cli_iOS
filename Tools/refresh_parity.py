@@ -31,6 +31,27 @@ def normalize(result):
     return result
 
 
+def guide(catalog):
+    lines = [
+        "# Command catalog", "",
+        "Pick a command in **Library** to see the syntax, pin it or open an example. "
+        "Review filenames before running import, export or script commands. "
+        "For the tables below, load the example data in **Library → Memory** first.",
+        "",
+        "Generated from the terminal reference by [refresh_parity.py](../Tools/refresh_parity.py). "
+        "Read [Compatibility and limits](PARITY.md) for platform differences.", "",
+    ]
+    for category in sorted({item["category"] for item in catalog.values()}):
+        heading = category.replace("_", " ").capitalize()
+        lines.extend([f"## {heading}", "", "| Command | Example |", "| --- | --- |"])
+        for name, item in sorted(catalog.items()):
+            if item["category"] == category:
+                example = item["example"].replace("|", r"\|").replace("\n", " ")
+                lines.append(f"| `{name}` | `{example}` |")
+        lines.append("")
+    (DEST / "Docs/COMMANDS.md").write_text("\n".join(lines), encoding="utf-8")
+
+
 def generate(cli):
     from cli.command_engine import MathCommandEngine
     from cli.command_parser import format_operation_usage
@@ -66,6 +87,7 @@ def generate(cli):
         examples.append({"input": command, "value": execute(command)})
     workflows = json.loads((fixtures / "portable_calculations.json").read_text())["cases"]
     write(DEST / "MathCLI/Resources/Commands.json", catalog)
+    guide(catalog)
     write(
         DEST / "MathCLITests/Fixtures/Terminal.json",
         {"source": revision, "samples": examples, "cases": workflows},

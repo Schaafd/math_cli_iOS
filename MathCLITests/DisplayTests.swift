@@ -64,6 +64,25 @@ final class DisplayTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(tinyPhone.display.height, 208)
     }
 
+    func testPortraitUsesFullScientificKeypadUnlessDuoOrTyping() {
+        let portrait = CGSize(width: 834, height: 1150)
+        let shape = WorkspaceGeometry.resolve(size: portrait, regular: true, mode: .automatic,
+                                               typing: false, divisions: [])
+        XCTAssertEqual(shape.layout, .stacked)
+        XCTAssertEqual(shape.controls.width, portrait.width)
+        for mode in WorkspaceMode.allCases {
+            let result = WorkspaceGeometry.resolve(size: portrait, regular: true, mode: mode,
+                                                    typing: true, divisions: [])
+            XCTAssertEqual(result.layout, mode == .stacked ? .typing : .sideBySide)
+        }
+        let duo = WorkspaceGeometry.resolve(size: portrait, regular: true, mode: .duo, typing: false, divisions: [])
+        XCTAssertEqual(duo.layout, .sideBySide)
+        let fold = CGRect(x: 410, y: 0, width: 14, height: portrait.height)
+        let book = WorkspaceGeometry.resolve(size: portrait, regular: true, mode: .stacked, typing: false, divisions: [fold])
+        XCTAssertEqual(book.layout, .book)
+        XCTAssertFalse(book.controls.intersects(fold))
+    }
+
     func testCommandCompletionKeepsThePipelineAndSeparatesVariables() throws {
         let stage = CommandCompletion("add 7 3 | mult")
         let multiply = try XCTUnwrap(stage.candidates(3).first)
@@ -154,7 +173,11 @@ final class DisplayTests: XCTestCase {
             ("20-book", CGSize(width: 764, height: 642), [CGRect(x: 374, y: 0, width: 16, height: 642)]),
             ("21-tabletop", CGSize(width: 848, height: 676), [CGRect(x: 0, y: 328, width: 848, height: 20)]),
             ("22-small", CGSize(width: 320, height: 510), []),
-            ("23-wide", CGSize(width: 1024, height: 770), [])
+            ("23-wide", CGSize(width: 1024, height: 770), []),
+            // The Duo simulator reports a 2007 x 2853 inner panel at 3x.
+            // These synthetic regions exercise both axes without device IDs.
+            ("26-book", CGSize(width: 951, height: 669), [CGRect(x: 455, y: 0, width: 40, height: 669)]),
+            ("27-tabletop", CGSize(width: 669, height: 951), [CGRect(x: 0, y: 455, width: 669, height: 40)])
         ]
         for (name, size, divisions) in configurations {
             let view = CalculatorView(testDivisions: divisions)
@@ -164,21 +187,7 @@ final class DisplayTests: XCTestCase {
                 .environment(\.palette, MathCLITheme.default.palette(.light))
                 .defaultAppStorage(WorkspaceDefaults.current)
                 .frame(width: size.width, height: size.height)
-            let host = UIHostingController(rootView: view)
-            host.safeAreaRegions = []
-            host.view.frame = CGRect(origin: .zero, size: size)
-            host.view.setNeedsLayout()
-            host.view.layoutIfNeeded()
-            try await Task.sleep(for: .milliseconds(160))
-            let format = UIGraphicsImageRendererFormat()
-            format.scale = 2
-            let image = UIGraphicsImageRenderer(size: size, format: format).image { _ in
-                host.view.drawHierarchy(in: host.view.bounds, afterScreenUpdates: true)
-            }
-            let attachment = XCTAttachment(image: image)
-            attachment.name = name
-            attachment.lifetime = .keepAlways
-            add(attachment)
+            try await attachLayout(view, size: size, name: name)
         }
     }
 
@@ -187,5 +196,28 @@ final class DisplayTests: XCTestCase {
         let container = try ModelContainer(for: Session.self, HistoryEntry.self, configurations: config)
         retainedContainer = container
         return SessionManager(modelContext: container.mainContext)
+    }
+}
+
+extension XCTestCase {
+    /// Capture the production SwiftUI hierarchy at a specific window size.
+    /// A hosted attachment is distinct from an XCUIScreen simulator capture.
+    @MainActor
+    func attachLayout<Content: View>(_ view: Content, size: CGSize, name: String) async throws {
+        let host = UIHostingController(rootView: view)
+        host.safeAreaRegions = []
+        host.view.frame = CGRect(origin: .zero, size: size)
+        host.view.setNeedsLayout()
+        host.view.layoutIfNeeded()
+        try await Task.sleep(for: .milliseconds(160))
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 2
+        let image = UIGraphicsImageRenderer(size: size, format: format).image { _ in
+            host.view.drawHierarchy(in: host.view.bounds, afterScreenUpdates: true)
+        }
+        let attachment = XCTAttachment(image: image)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
     }
 }

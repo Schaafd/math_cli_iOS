@@ -3,6 +3,32 @@ import XCTest
 
 @MainActor
 final class CommandCatalogTests: XCTestCase {
+    func testChartInspectionAndCSVUseTheSavedSamples() throws {
+        let engine = OperationExecutor()
+        func graph(_ command: String) throws -> PlotSnapshot {
+            guard case .plot(let result) = try engine.execute(command: command) else {
+                throw OperationError.executionError(command)
+            }
+            return result
+        }
+        let line = try graph("plot sin -6 6")
+        let center = try XCTUnwrap(line.nearestIndex(x: 0.01, row: nil))
+        XCTAssertEqual(line.points[center].y, 0, accuracy: 1e-12)
+        XCTAssertEqual(line.samplesCSV.split(whereSeparator: \.isNewline).count, 242)
+        let heat = try graph("plot_heatmap [[1,2],[3,4]]")
+        let i = try XCTUnwrap(heat.nearestIndex(x: 0.1, row: -0.9))
+        XCTAssertEqual(heat.points[i].value, 3)
+        XCTAssertTrue(heat.samplesCSV.contains("2.0,1.0,3.0\r\n"))
+        let histogram = try graph("plot_hist 2 0 1 2 3 4")
+        XCTAssertEqual(histogram.samplesCSV, "lower,upper,count\r\n0.0,2.0,2.0\r\n2.0,4.0,3.0\r\n")
+        XCTAssertTrue(histogram.caption(histogram.points[1]).contains("]"))
+        let scatter = try graph("plot_scatter [1,2,2,3] [100,150,900,950]")
+        XCTAssertEqual(scatter.nearestIndex(x: 2, row: 940), 2)
+        let box = try graph("plot_box 1 2 3 4 5")
+        XCTAssertEqual(box.nearestIndex(x: 3.1, row: nil), 2)
+        XCTAssertTrue(box.samplesCSV.contains("median,3.0"))
+    }
+
     func testEveryPublishedCommandHasAWiredExample() throws {
         let id = UUID()
         VariableStore.shared.setSession(id)

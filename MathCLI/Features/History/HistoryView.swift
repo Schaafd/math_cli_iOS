@@ -40,6 +40,12 @@ struct NotebookList: View {
                 if let session = sessions.currentSession {
                     Menu {
                         Button("Terminal session · JSON") { export([session], terminal: true) }
+                        if !VariableStore.shared.getPersistentVariableNames().isEmpty ||
+                            !FunctionRegistry.shared.sharedDefinitions.isEmpty {
+                            Button("Terminal with shared values · JSON") {
+                                export([session], terminal: true, includeShared: true)
+                            }
+                        }
                         Button("Notebook archive · JSON") { export([session]) }
                         Button("Readable notes · Markdown") { export([session], markdown: true) }
                     } label: { Label("Export current notebook", systemImage: "square.and.arrow.up") }
@@ -120,17 +126,17 @@ struct NotebookList: View {
         }.padding(.vertical, 4)
     }
 
-    private func export(_ items: [Session], markdown: Bool = false, terminal: Bool = false) {
+    private func export(_ items: [Session], markdown: Bool = false, terminal: Bool = false, includeShared: Bool = false) {
         do {
             let name = items.count == 1 ? items[0].name : "Math CLI notebooks"
             let clean = name.components(separatedBy: CharacterSet(charactersIn: "/:\\")).joined(separator: "-")
             fileName = String(clean.prefix(80)) + (markdown ? ".md" : ".json")
             format = markdown ? .plainText : .json
             if terminal, let first = items.first {
-                let data = try NotebookTransfer.terminal(first).encoded()
+                let data = try NotebookTransfer.terminal(first, includeShared: includeShared).encoded()
                 document = MathCLITextDocument(text: String(decoding: data, as: UTF8.self))
             } else {
-                document = markdown ? makeMathCLIMarkdownDocument(from: items) : try makeMathCLIJSONDocument(from: items)
+                document = markdown ? makeMathCLIMarkdownDocument(from: items) : try makeMathCLIJSONDocument(from: items, selected: sessions.currentSession?.id)
             }
             exporting = true
         } catch { issue = error.localizedDescription }
@@ -208,6 +214,7 @@ struct ResultDetail: View {
     @State private var copied = false
     @State private var showEditor = false
     @State private var showUpgrade = false
+    @State private var exploring = false
     let entry: HistoryEntry
 
     var body: some View {
@@ -220,7 +227,11 @@ struct ResultDetail: View {
             Section("Result") {
                 switch value {
                 case .plot(let graph):
-                    ResultChart(graph: graph).frame(height: 244).padding(.vertical, 8)
+                    ResultChart(graph: graph)
+                        .frame(height: 244).padding(.vertical, 8)
+                        .fullScreenCover(isPresented: $exploring) {
+                            PlotInspector(graph: graph).environment(\.palette, palette)
+                        }
                     VStack(alignment: .leading, spacing: 6) {
                         Text(graph.summary).font(.subheadline).foregroundStyle(.secondary)
                         if let fit = graph.fit {
@@ -228,9 +239,13 @@ struct ResultDetail: View {
                                 .monospacedDigit().textSelection(.enabled)
                         }
                     }
+                    Button { exploring = true } label: {
+                        Label("Explore graph", systemImage: "arrow.up.left.and.arrow.down.right")
+                    }
+                    .accessibilityIdentifier("ExplorePlot")
                     NavigationLink("Inspect data") {
                         List(graph.points) { dot in
-                            Text(ResultChart(graph: graph).caption(dot)).font(.system(.callout, design: .monospaced))
+                            Text(graph.caption(dot)).font(.system(.callout, design: .monospaced))
                                 .textSelection(.enabled)
                         }.navigationTitle(graph.title)
                     }

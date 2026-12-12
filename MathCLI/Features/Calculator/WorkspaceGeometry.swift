@@ -56,7 +56,10 @@ struct WorkspaceGeometry: Equatable {
             }
             return Self(layout: local.layout, display: place(local.display), controls: place(local.controls))
         }
-        let wide = regular || w > h * 1.18 || mode == .duo
+        // In portrait the full-width scientific keypad fits below the tape.
+        // Keep both panes available for command help once typing begins.
+        let portrait = w >= 620 && h >= 850 && h > w * 1.2
+        let wide = (regular && (!portrait || typing)) || w > h * 1.18 || mode == .duo
         if w >= 566, wide, mode != .stacked || h < 480, !typing || (w >= 620 && h >= 252) {
             let right = min(540, max(290, round(w * (regular ? 0.49 : 0.52))))
             let seam = max(0, w - right)

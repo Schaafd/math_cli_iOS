@@ -1,30 +1,24 @@
-# Quick Reference
+# Quick reference
 
-## Build
+| To do this | Enter or tap |
+| --- | --- |
+| Calculate | `7 + 9 * 2` → 25 |
+| Continue | `ans / 5` → 5 |
+| Chain operations | `add 2 3 \| multiply 4` → 20 |
+| Save a value | `radius = 6` |
+| Use it | `pi * radius^2` |
+| Share a value between notebooks | `persist radius` |
+| Define a function | `def double x = multiply $x 2` |
+| Run it | `double 12` → 24 |
+| Work in radians | `sin(pi / 2)` → 1 |
+| Inspect a curve | `plot sin -6 6` → tap the curve → Explore graph |
+| Try matrix math | `det 2 1 2 3 4` → −2 |
+| Analyze a table | Library → Memory → Load example data, then `groupby measures city sum` |
+| Move a notebook | Tap the notebook name → Import notebook or Export current notebook |
+| Keep a calculation | Tap its result → bookmark |
+| Use a formula template | Library → Recipes |
+| Compare plans | Settings → Compare Free and Pro |
 
-```bash
-xcodebuild -project MathCLI.xcodeproj -scheme MathCLI -destination 'generic/platform=iOS Simulator' -quiet build
-xcodebuild -project MathCLI.xcodeproj -scheme MathCLI -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO -quiet build
-```
+The keyboard button switches input modes. Hardware shortcuts are Command-L for input, Command-K for Library, Command-Y for History and Command-comma for Settings.
 
-## Test
-
-```bash
-xcodebuild -project MathCLI.xcodeproj -scheme MathCLI -destination 'platform=iOS Simulator,name=iPhone 17,OS=26.5' -quiet test
-```
-
-## App Scope
-
-- iOS/iPadOS only.
-- Calculator, History, Operations, and Settings tabs are the supported surfaces.
-- Calculator input accepts both command syntax (`add 5 10`) and scientific expressions (`7 + 9 * 2`, `sqrt(16) + sin(0)`).
-- Expressions and commands share variables, user functions, `$`, and `ans`.
-- The command bar is customizable through the Command Drawer, and the keyboard menu switches between command-bar, calculator, and scientific input panels. Calculator panels can be resized and will scroll when compressed.
-- History exports current/all sessions to JSON or Markdown.
-- Settings exports/imports app data as JSON.
-- Destructive Settings/History actions require confirmation.
-- iCloud sync, rendered charts, full DataFrame workspaces, widgets, Shortcuts/App Intents, and Mac Catalyst are future work.
-
-## Known Build Warning
-
-The matrix eigenvalue operation still emits an Accelerate CLAPACK deprecation warning. Builds and tests pass; adopting the newer LAPACK compile path is tracked as technical debt.
+[All commands](COMMANDS.md) · [App guide](IOS_APP_GUIDE.md) · [Build and test](DEVELOPMENT_WORKFLOW.md)

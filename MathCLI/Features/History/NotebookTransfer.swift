@@ -2,7 +2,7 @@
 //  NotebookTransfer.swift
 //  MathCLI
 //
-//  View for browsing calculation history organized by sessions
+//  Native archives, terminal sessions and notebook restoration
 //
 
 import SwiftUI
@@ -11,7 +11,7 @@ import UIKit
 import UniformTypeIdentifiers
 
 struct MathCLITextDocument: FileDocument {
-    static var readableContentTypes: [UTType] { [.json, .plainText] }
+    static var readableContentTypes: [UTType] { [.json, .plainText, .commaSeparatedText] }
 
     var text: String
 
@@ -37,12 +37,14 @@ struct MathCLISessionArchive: Codable {
     let version: Int
     let exportedAt: Date
     let sessions: [MathCLISessionSnapshot]
+    var selectedSessionID: UUID?
     // Older full-app backups stored these outside the sessions array.
     var variables: [String: String]?
     var functions: [UserFunction]?
 
     @MainActor
-    init(sessions: [Session]) {
+    init(sessions: [Session], selected: UUID? = nil) {
+        self.selectedSessionID = selected.flatMap { id in sessions.contains { $0.id == id } ? id : nil }
         self.version = 1
         self.exportedAt = Date()
         self.sessions = sessions
@@ -60,12 +62,14 @@ struct MathCLISessionSnapshot: Codable {
     var values: [String: OperationResult]?
     var definitions: [String: UserFunction]?
     var draft: String?
+    var clearedThroughSeconds: Double?
 
     @MainActor
     init(session: Session) {
         self.values = VariableStore.shared.values(for: session.id)
         self.definitions = FunctionRegistry.shared.functions(for: session.id)
         self.draft = session.draft
+        self.clearedThroughSeconds = session.clearedThrough?.timeIntervalSince1970
         self.id = session.id
         self.name = session.name
         self.createdAt = session.createdAt
@@ -100,12 +104,27 @@ struct MathCLIHistoryEntrySnapshot: Codable {
 }
 
 @MainActor
-func makeMathCLIJSONDocument(from sessions: [Session]) throws -> MathCLITextDocument {
-    let archive = MathCLISessionArchive(sessions: sessions)
+func makeMathCLIJSONDocument(from sessions: [Session], selected: UUID? = nil) throws -> MathCLITextDocument {
+    // An archive offered as a backup must fit the same bounds as its reader.
+    guard (1...500).contains(sessions.count) else {
+        throw OperationError.invalidValue("Export between 1 and 500 notebooks at a time.")
+    }
+    let archive = MathCLISessionArchive(sessions: sessions, selected: selected)
+    for item in archive.sessions {
+        guard !item.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              item.name.count <= 512, (item.draft?.utf8.count ?? 0) <= 65_536,
+              item.commands.count <= 100_000, item.commands.allSatisfy({ $0.command.utf8.count <= 65_536 }),
+              (item.values?.count ?? 0) <= 4096, (item.definitions?.count ?? 0) <= 1024 else {
+            throw OperationError.invalidValue("This notebook exceeds the backup limits. Export readable notes instead.")
+        }
+    }
     let encoder = JSONEncoder()
-    encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+    encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
     encoder.dateEncodingStrategy = .iso8601
     let data = try encoder.encode(archive)
+    guard data.count <= NotebookTransfer.byteLimit else {
+        throw OperationError.invalidValue("This archive exceeds 32 MB. Export notebooks individually or save readable notes.")
+    }
     return MathCLITextDocument(text: String(decoding: data, as: UTF8.self))
 }
 
@@ -151,16 +170,18 @@ enum NotebookTransfer {
     static let byteLimit = TerminalDocument.limit
 
     static func terminal(_ session: Session, includeShared: Bool = false) -> TerminalDocument {
-        let source = TerminalDocument.current()
+        var values = VariableStore.shared.values(for: session.id)
+        var functions = FunctionRegistry.shared.functions(for: session.id)
+        if includeShared {
+            values.merge(VariableStore.shared.sharedValues) { local, _ in local }
+            functions.merge(FunctionRegistry.shared.sharedDefinitions) { local, _ in local }
+        }
         let lines = session.entries.sorted { $0.timestamp < $1.timestamp }.map { entry in
             TerminalDocument.Line(command: entry.command, value: entry.value ?? .legacy(entry.result),
                                   timestamp: entry.timestamp, bookmarked: entry.isBookmarked,
                                   bookmarkName: entry.bookmarkName)
         }
-        return TerminalDocument(name: session.name,
-                                values: includeShared ? source.values : VariableStore.shared.values(for: session.id),
-                                definitions: includeShared ? source.definitions : FunctionRegistry.shared.functions(for: session.id),
-                                history: lines)
+        return TerminalDocument(name: session.name, values: values, definitions: functions, history: lines)
     }
 
     static func fromTerminal(_ input: TerminalDocument) throws -> NotebookCopy {
@@ -189,8 +210,11 @@ enum NotebookTransfer {
         guard archive.version == 1, !archive.sessions.isEmpty, archive.sessions.count <= 500 else {
             throw OperationError.importError("This is not a supported Math CLI notebook archive")
         }
-        return try archive.sessions.enumerated().map { index, source in
-            let session = Session(name: source.name, createdAt: source.createdAt, isActive: source.isActive || index == 0)
+        let active = archive.sessions.firstIndex { $0.id == archive.selectedSessionID }
+            ?? archive.sessions.firstIndex(where: \.isActive) ?? 0
+        var copies = try archive.sessions.enumerated().map { index, source in
+            let session = Session(name: source.name, createdAt: source.createdAt, isActive: source.isActive || index == active)
+            if let seconds = source.clearedThroughSeconds { session.clearedThrough = try timestamp(seconds) }
             session.draft = source.draft
             var values = source.values ?? [:]
             var definitions = source.definitions ?? [:]
@@ -201,13 +225,25 @@ enum NotebookTransfer {
                 for fn in archive.functions ?? [] { definitions[fn.name] = fn }
             }
             let entries = try source.commands.map { item in
-                let date = item.timestampSeconds.map { Date(timeIntervalSince1970: $0) } ?? item.timestamp
+                let date = try item.timestampSeconds.map(timestamp) ?? item.timestamp
                 let payload = try item.value.map { try JSONEncoder().encode($0.checked()) }
                 return HistoryEntry(command: item.command, result: item.result, timestamp: date,
                                     isBookmarked: item.isBookmarked, bookmarkName: item.bookmarkName, payload: payload)
             }
             return NotebookCopy(session: session, values: values, definitions: definitions, entries: entries)
         }
+        if active != 0 {
+            let selected = copies.remove(at: active)
+            copies.insert(selected, at: 0)
+        }
+        return copies
+    }
+
+    private static func timestamp(_ seconds: Double) throws -> Date {
+        guard (-62_135_596_800.0..<253_402_300_800.0).contains(seconds) else {
+            throw OperationError.importError("Invalid notebook timestamp")
+        }
+        return Date(timeIntervalSince1970: seconds)
     }
 
     static func restore(_ data: Data, to manager: SessionManager) throws {

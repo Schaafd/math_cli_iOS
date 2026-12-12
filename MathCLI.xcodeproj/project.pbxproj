@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		390D12867BDD32799185D6B0 /* PlotInspector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70B1A22BFDB2F3DDB37E867B /* PlotInspector.swift */; };
 		6205CE7B076125E965790718 /* CommandCompanion.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDCE8FFAA69CBD9098C64E9F /* CommandCompanion.swift */; };
 		F39FAD86D64E2DD19295986F /* MathCLI.storekit in Resources */ = {isa = PBXBuildFile; fileRef = C934F9E042CB106E34F2E207 /* MathCLI.storekit */; };
 		0ACDC22293A9E42907EC28BC /* TerminalExchange.swift in Sources */ = {isa = PBXBuildFile; fileRef = 66F964C0CE364E6920D1D7C4 /* TerminalExchange.swift */; };
@@ -79,6 +80,7 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		70B1A22BFDB2F3DDB37E867B /* PlotInspector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlotInspector.swift; sourceTree = "<group>"; };
 		CDCE8FFAA69CBD9098C64E9F /* CommandCompanion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommandCompanion.swift; sourceTree = "<group>"; };
 		C934F9E042CB106E34F2E207 /* MathCLI.storekit */ = {isa = PBXFileReference; lastKnownFileType = text; path = Resources/MathCLI.storekit; sourceTree = "<group>"; };
 		66F964C0CE364E6920D1D7C4 /* TerminalExchange.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalExchange.swift; sourceTree = "<group>"; };
@@ -462,6 +464,7 @@
 		EB937D4E2EB721A900544AFD /* Calculator */ = {
 			isa = PBXGroup;
 			children = (
+				70B1A22BFDB2F3DDB37E867B /* PlotInspector.swift */,
 				CDCE8FFAA69CBD9098C64E9F /* CommandCompanion.swift */,
 				9DB88A15DF9C15A28C2DC047 /* WorkspaceGeometry.swift */,
 				B8A33F18AC95A9565D1A4B62 /* ResultChart.swift */,
@@ -647,6 +650,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				390D12867BDD32799185D6B0 /* PlotInspector.swift in Sources */,
 				6205CE7B076125E965790718 /* CommandCompanion.swift in Sources */,
 				0ACDC22293A9E42907EC28BC /* TerminalExchange.swift in Sources */,
 				2A579F395218A3740D02B534 /* ProStore.swift in Sources */,

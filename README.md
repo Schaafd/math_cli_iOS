@@ -1,144 +1,55 @@
-# MathCLI iOS
+# Math CLI for iPhone and iPad
 
-MathCLI is an iPhone/iPad SwiftUI calculator app that combines a terminal-style math prompt with a more familiar calculator surface. You can type commands such as `add 5 10`, write scientific expressions such as `7 + 9 * 2`, chain commands, reuse the previous answer, store variables, define functions, browse supported operations, and export session history.
+Start on the keypad, type an expression or use the same 307 named commands as [Math CLI in the terminal](https://github.com/Schaafd/math_cli/tree/b76c1c98f4bd67eee5b348c25e09d8c0940a9592). Every entry goes through the same native Swift evaluator. History, variables, the previous answer and custom functions belong to the current notebook.
 
-For a full walkthrough of the app, including navigation, input modes, sessions, settings, and the built-in command reference, see [Docs/IOS_APP_GUIDE.md](Docs/IOS_APP_GUIDE.md).
+## Try it
 
-## What The App Does
+Tap the keyboard beside the readout. Enter these lines one at a time.
 
-- Calculator tab for typed command entry, scientific expressions, autocomplete suggestions, pinned command buttons, session tabs, and command history.
-- Command Drawer for browsing operations, reading command help, inserting commands into the prompt, and pinning commands to the quick command bar.
-- Adjustable calculator and scientific-calculator drawers under the keyboard menu.
-- Shared command and expression context, so variables, user functions, `$`, and `ans` work across both styles.
-- History tab for searching, bookmarking, deleting, and exporting sessions to JSON or Markdown.
-- Operations tab for category-based operation browsing and help.
-- Settings tab for themes, calculator text font/color, app-data export/import, and confirmed destructive actions.
-
-## Quick Start In The App
-
-1. Open the Calculator tab.
-2. Type either a command or a normal expression:
-
-   ```text
-   add 5 10
-   7 + 9 * 2
-   sqrt(16) + sin(0)
-   ```
-
-3. Tap the run button or use the keyboard return action.
-4. Reuse the last result with `$` or `ans`:
-
-   ```text
-   multiply $ 3
-   ans + 12
-   ```
-
-5. Store values for the session:
-
-   ```text
-   set x 7 + 9
-   multiply $x 2
-   x + ans
-   ```
-
-6. Tap the command grid button to open the Command Drawer. From there you can search commands, tap a command card for help, tap `Use` to insert it, or pin it to the command bar.
-
-## Input Styles
-
-MathCLI supports two complementary input styles in the same session.
-
-Command syntax:
-
-```text
-operation argument1 argument2
-add 5 10
-mean 4 8 15 16 23 42
-area_circle 3
-```
-
-Expression syntax:
-
-```text
-7 + 9 * 2
-(7 + 9) * 2
-sqrt(16) + power(2, 3)
+~~~text
 radius = 12
-pi * radius ^ 2
-```
+pi * radius^2
+ans / 4
+add 2 3 | multiply 4
+plot sin -6 6
+~~~
 
-Command chains use `|`. The result of each step is passed as the first argument to the next step:
+Tap a number to copy the full result, edit the calculation, bookmark it or save a reusable formula. Tap a graph to inspect individual measurements, move through saved samples or export them as CSV. The sine curve on a blank notebook runs a real example.
 
-```text
-add 7 2 | multiply 4 | subtract 6
-```
+**Library** contains searchable commands, memory and guided recipes. Hold Library for shortcuts. Tap the notebook name to switch projects or move work to another device.
 
-## Current Scope
+## Move a calculation between the terminal and the phone
 
-- iOS/iPadOS only. The Xcode project intentionally targets `iphoneos` and `iphonesimulator`.
-- 200+ registered operations across arithmetic, trigonometry, statistics, number theory, matrix, calculus, conversions, data analysis, data transform, plotting summaries, export/import, variables, and user functions.
-- Data analysis and transform operations are v1 array/file helpers, not a full DataFrame workspace.
-- Plotting operations return deterministic chart-ready summaries. There is no Swift Charts UI in this pass.
-- iCloud sync is future work and is not exposed as an active setting.
+1. Type `export_session bridge.json` in the terminal. Move the JSON file to Files on the phone.
+2. Tap the notebook name, choose **Import notebook** and select the file. Import creates a separate notebook. It never replays saved commands.
+3. Continue calculating, then choose **Export current notebook → Terminal session · JSON**. Move that file back and run `import_session bridge.json` in the terminal.
 
-## Requirements
+This is an explicit file transfer. Use **Notebook archive · JSON** for an iPhone backup that also keeps drafts and graph data. To share a named value across all your notebooks, use `persist`. To include shared values in a file, choose **Terminal with shared values · JSON**. See [Compatibility and limits](Docs/PARITY.md) for the differences between native Swift calculations and Python's scientific libraries.
 
-- Xcode 26.x with the iOS 26.5 simulator runtime installed for the current verified workflow.
-- iOS deployment target: 17.6.
-- Swift/XCTest through Xcode.
+## Free and Pro
 
-Physical-device builds require normal Apple development provisioning with a registered device. Simulator builds do not require that provisioning.
+| Feature | Free | Pro |
+| --- | --- | --- |
+| All commands, graphs, scripts, imports, exports and Duo layouts | Included | Included |
+| Notebooks, history, bookmarks, variables and custom functions | Included | Included |
+| Guided calculators | Everyday, 3 formulas | All 4 packs, 13 formulas |
+| Personal recipes | 3 | Unlimited |
+| Themes | 8 | 11 |
 
-## Build And Test
+Pro uses a one-time StoreKit purchase. The local configuration provides a test price. A live product and price require App Store Connect setup. [Read the tier decision and release checklist](Docs/PRO.md).
 
-Use Xcode or `xcodebuild` from the repo root.
+## Build
 
-```bash
-xcodebuild -project MathCLI.xcodeproj -scheme MathCLI -destination 'generic/platform=iOS Simulator' -quiet build
-xcodebuild -project MathCLI.xcodeproj -scheme MathCLI -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO -quiet build
-xcodebuild -project MathCLI.xcodeproj -scheme MathCLI -destination 'platform=iOS Simulator,name=iPhone 17,OS=26.5' -quiet test
-```
+Open `MathCLI.xcodeproj` and run the **MathCLI** scheme. The app targets iOS and iPadOS 17.6 or later. The CI workflow uses Xcode 27.2 and the latest installed iOS 27.2 simulator patch. The fold-aware layout uses the current [iPhone Duo layout APIs](https://developer.apple.com/videos/play/tech-talks/111463/) when available. An ordinary phone needs no device-specific configuration.
 
-To launch the app manually, open the project in Xcode and run the `MathCLI` scheme on an iOS simulator, or use the simulator workflow in Codex/XcodeBuildMCP if configured.
+~~~bash
+xcodebuild test -project MathCLI.xcodeproj -scheme MathCLI \
+  -destination 'platform=iOS Simulator,name=iPhone 17e,OS=27.2' \
+  -parallel-testing-enabled NO
+~~~
 
-## Export Schema
+On a Mac with Swift and the command line tools, `swift run mathcli-tool '7 + 9 * 2'` exercises the iPhone engine without a simulator. The Python CLI remains a separate project.
 
-Session export is versioned JSON:
+## Guides
 
-```json
-{
-  "version": 1,
-  "exportedAt": "ISO-8601 timestamp",
-  "sessions": [
-    {
-      "id": "UUID",
-      "name": "Session name",
-      "createdAt": "ISO-8601 timestamp",
-      "isActive": true,
-      "commands": [
-        {
-          "id": "UUID",
-          "command": "add 5 10",
-          "result": "15",
-          "timestamp": "ISO-8601 timestamp",
-          "isBookmarked": false,
-          "bookmarkName": null
-        }
-      ]
-    }
-  ]
-}
-```
-
-Settings app-data export includes the same session snapshots plus current variables and user-defined functions.
-
-## Documentation
-
-- [Detailed iOS App Guide](Docs/IOS_APP_GUIDE.md): app navigation, workflows, input modes, settings, and full command reference.
-- [Quick Reference](Docs/QUICK_REFERENCE.md): compact build/test and scope summary.
-- [Project Summary](Docs/PROJECT_SUMMARY.md): current supported surfaces, boundaries, and technical debt.
-
-## Known Technical Debt
-
-- Matrix eigenvalue operations still call the deprecated CLAPACK entry point through Accelerate. Builds pass, but Xcode warns that the newer LAPACK compile path should be adopted with `ACCELERATE_NEW_LAPACK`.
-- The repo contains older duplicate source paths for variable/function storage. The Xcode target currently builds the top-level `MathCLI/Variables` and `MathCLI/Functions` files, not the newer `MathCLI/Core/...` duplicates.
-- Full DataFrame workflows, rendered charts, iCloud sync, widgets, Shortcuts/App Intents, and Mac Catalyst are future work.
+[App guide](Docs/IOS_APP_GUIDE.md) · [Quick reference](Docs/QUICK_REFERENCE.md) · [Command catalog](Docs/COMMANDS.md) · [Parity](Docs/PARITY.md) · [Free and Pro](Docs/PRO.md) · [Development and tests](Docs/DEVELOPMENT_WORKFLOW.md)

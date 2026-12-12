@@ -48,9 +48,9 @@ enum RecipePack: String, CaseIterable, Identifiable {
             ]
         case .motion:
             [
-                Recipe("Average speed", "{distance} / {time}", ["120", "2"]),
-                Recipe("Acceleration", "({final_speed} - {initial_speed}) / {time}", ["30", "10", "5"]),
-                Recipe("Kinetic energy", "0.5 * {mass} * {speed}^2", ["10", "4"])
+                Recipe("Average speed", "{distance} / {time}", ["120", "2"], unit: " m/s"),
+                Recipe("Acceleration", "({final_velocity} - {initial_velocity}) / {time}", ["30", "10", "5"], unit: " m/s²"),
+                Recipe("Kinetic energy", "0.5 * {mass} * {speed}^2", ["10", "4"], unit: " J")
             ]
         }
     }
@@ -95,17 +95,64 @@ struct Recipe: Identifiable, Codable, Equatable {
 
     func equation(_ values: [String: String], validating: Bool = false) throws -> String {
         var expanded = formula
+        var numbers: [String: Double] = [:]
         for key in try parameters() {
             let value = validating ? "1" : (values[key] ?? "").trimmingCharacters(in: .whitespaces)
                 .replacingOccurrences(of: "−", with: "-").replacingOccurrences(of: ",", with: ".")
-            guard let number = Double(value), number.isFinite,
+            guard value.utf8.count <= 48, let number = Double(value), number.isFinite,
                   value.allSatisfy({ "0123456789eE.-+".contains($0) }) else {
                 throw OperationError.invalidValue("Enter a number for \(key.replacingOccurrences(of: "_", with: " ")).")
             }
+            numbers[key] = number
             expanded = expanded.replacingOccurrences(of: "{\(key)}", with: "(" + value + ")")
         }
+        if !validating && !defaults.isEmpty { try validateGuidedInputs(numbers) }
         _ = try Formula.parse(expanded)
         return expanded
+    }
+
+    // Constraints apply only to the packaged calculators. A user-created
+    // expression is free to give any meaning to "time", "radius" and so on.
+    private func validateGuidedInputs(_ values: [String: Double]) throws {
+        if let count = values["people"], count < 1 || count.rounded() != count {
+            throw OperationError.invalidValue("Enter a whole number of people, at least 1.")
+        }
+        for name in ["time", "mass", "radius", "height", "base", "deviation"] {
+            if let n = values[name], n <= 0 {
+                throw OperationError.invalidValue("Use a positive value for \(name).")
+            }
+        }
+        for name in ["speed", "distance", "weight_a", "weight_b"] {
+            if let n = values[name], n < 0 {
+                let label = name.replacingOccurrences(of: "_", with: " ").capitalized
+                throw OperationError.invalidValue("\(label) cannot be negative.")
+            }
+        }
+        if values["weight_a"] == 0 && values["weight_b"] == 0 {
+            throw OperationError.invalidValue("At least one weight must be positive.")
+        }
+        if let x1 = values["x1"], values["x"] != nil && x1 == values["x2"] {
+            throw OperationError.invalidValue("Use different values for x1 and x2.")
+        }
+        if values["original"] == 0 {
+            throw OperationError.invalidValue("Percentage change needs a nonzero original value.")
+        }
+        if values["part"] != nil && values["total"] == 0 {
+            throw OperationError.invalidValue("Enter a nonzero total.")
+        }
+    }
+
+    func fieldTitle(_ key: String) -> String {
+        let title = key.replacingOccurrences(of: "_", with: " ").capitalized
+        guard !defaults.isEmpty else { return title }
+        switch key {
+        case "distance": return title + " (m)"
+        case "time": return title + " (s)"
+        case "initial_velocity", "final_velocity", "speed": return title + " (m/s)"
+        case "mass": return title + " (kg)"
+        case "deviation": return "Standard deviation"
+        default: return title
+        }
     }
 
     func example() -> [String: String] {
@@ -176,6 +223,7 @@ struct RecipesView: View {
             Section {
                 ForEach(book.items) { recipe in
                     NavigationLink { RecipeForm(recipe: recipe, pack: .essentials) } label: { Text(recipe.name) }
+                        .accessibilityIdentifier("PersonalRecipe." + recipe.name)
                         .swipeActions {
                             Button(role: .destructive) { deleting = recipe } label: { Label("Delete", systemImage: "trash") }
                             Button { editing = recipe } label: { Label("Edit", systemImage: "pencil") }.tint(.blue)
@@ -348,7 +396,7 @@ private struct RecipeForm: View {
                 if !keys.isEmpty {
                     Section("Inputs") {
                         ForEach(keys, id: \.self) { key in
-                            let title = key.replacingOccurrences(of: "_", with: " ").capitalized
+                            let title = recipe.fieldTitle(key)
                             LabeledContent(title) {
                                 TextField("Value", text: Binding(get: { fields[key] ?? "" }, set: { fields[key] = $0; problem = nil }))
                                     .font(.system(.title3, design: .rounded, weight: .medium)).monospacedDigit()
@@ -374,7 +422,7 @@ private struct RecipeForm: View {
                         do {
                             let input = try recipe.equation(fields)
                             if !recipe.defaults.isEmpty && number == nil {
-                                problem = "Check the inputs. A divisor or the time interval may be zero."
+                                problem = "Check the inputs. This result can’t be calculated."
                                 return
                             }
                             model.use(input)
@@ -384,7 +432,7 @@ private struct RecipeForm: View {
                             .font(.headline).frame(maxWidth: .infinity, minHeight: 44)
                     }
                     .accessibilityIdentifier("ApplyRecipe")
-                    if let problem { Text(problem).foregroundStyle(.red) }
+                    if let problem { Text(problem).foregroundStyle(.red).accessibilityIdentifier("RecipeError") }
                 } footer: {
                     Text("Review the expression on the keypad. Press equals to add it to your notebook.")
                 }

@@ -88,7 +88,10 @@ final class SessionManager {
         VariableStore.shared.setSession(session.id)
         FunctionRegistry.shared.setSession(session.id)
         history.setCurrentSession(session)
-        if history.saveHistory() { defaults.set(session.id.uuidString, forKey: selectedKey) }
+        if history.saveHistory() {
+            defaults.set(session.id.uuidString, forKey: selectedKey)
+            if let issue = VariableStore.shared.takeWarning() { history.saveError = issue }
+        }
     }
 
     func closeSession(_ session: Session) {

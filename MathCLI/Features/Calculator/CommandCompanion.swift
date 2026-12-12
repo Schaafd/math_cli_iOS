@@ -150,3 +150,56 @@ struct CommandExamples: View {
         .buttonStyle(.plain)
     }
 }
+
+/// The intermediate values are read-only. They leave ans, the tape and
+/// notebook storage untouched until the user submits the entire expression.
+struct PipelinePreview: View {
+    @Environment(\.palette) private var palette
+    let steps: [OperationExecutor.PreviewStep]
+    let places: Int
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                Label("Live preview", systemImage: "point.3.connected.trianglepath.dotted")
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(palette.glow)
+                    .padding(.bottom, 14)
+                ForEach(steps.indices, id: \.self) { index in
+                    let step = steps[index]
+                    let last = index == steps.indices.last
+                    HStack(spacing: 14) {
+                        Circle()
+                            .fill(last ? palette.highlight : palette.glow)
+                            .frame(width: 8, height: 8)
+                            .background(Circle().fill((last ? palette.highlight : palette.glow).opacity(0.14)).padding(-5))
+                            .accessibilityHidden(true)
+                        Text(step.command)
+                            .font(.system(.body, design: .monospaced))
+                            .foregroundStyle(.white.opacity(0.84))
+                            .lineLimit(2).truncationMode(.middle)
+                        Spacer(minLength: 0)
+                        Text(step.result.summary(places: places))
+                            .font(.system(.title2, design: .rounded, weight: .medium))
+                            .lineLimit(1).minimumScaleFactor(0.7).monospacedDigit()
+                            .accessibilityIdentifier("StepResult." + String(index))
+                    }
+                    .frame(minHeight: 45)
+                    .background(alignment: .leading) {
+                        VStack(spacing: 0) {
+                            Rectangle().fill(index == 0 ? Color.clear : palette.glow.opacity(0.30))
+                            Color.clear.frame(height: 18)
+                            Rectangle().fill(last ? Color.clear : palette.glow.opacity(0.30))
+                        }.frame(width: 1).offset(x: 3.5)
+                    }
+                }
+            }
+            .padding(.horizontal, 10)
+            .frame(maxWidth: 530, alignment: .leading)
+            .frame(maxWidth: .infinity)
+        }
+        .defaultScrollAnchor(.bottom)
+        .scrollDismissesKeyboard(.never)
+        .scrollBounceBehavior(.basedOnSize)
+    }
+}

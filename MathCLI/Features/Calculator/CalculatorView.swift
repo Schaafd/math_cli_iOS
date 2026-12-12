@@ -112,7 +112,11 @@ struct CalculatorView: View {
         }
         return VStack(spacing: 0) {
             if !hideHeader { header(inset: inset, narrow: size.width < 225).padding(.top, compact ? 0 : 4) }
-            if typing && !separateControls && suggestions && model.input.isEmpty &&
+            if typing && suggestions && size.height >= 310 && model.previewSteps.count > 1 {
+                PipelinePreview(steps: model.previewSteps, places: places)
+                    .padding(.horizontal, inset)
+                    .padding(.vertical, 10)
+            } else if typing && !separateControls && suggestions && model.input.isEmpty &&
                 model.visible.isEmpty && size.height > 333 && !typeSize.isAccessibilitySize {
                 VStack(alignment: .leading, spacing: 4) {
                     Spacer(minLength: 0)
@@ -133,7 +137,7 @@ struct CalculatorView: View {
                 contextLine(number: numeric, latest: readout, compact: compact)
                     .padding(.horizontal, inset)
             }
-            entryRow(number: numeric, latest: readout, compact: compact || typing)
+            entryRow(number: numeric, latest: readout, compact: compact || typing, width: size.width)
                 .padding(.horizontal, inset)
                 .padding(.top, compact ? 0 : 3)
                 .padding(.bottom, compact || typing ? 4 : 15)
@@ -245,24 +249,48 @@ struct CalculatorView: View {
         }
     }
 
-    private func entryRow(number: String?, latest: HistoryEntry?, compact: Bool) -> some View {
+    private func entryRow(number: String?, latest: HistoryEntry?, compact: Bool, width: CGFloat) -> some View {
         let long = model.input.count > 12
         let idle = model.input.isEmpty && !typing
         let placeholder = idle && latest != nil && number == nil ? "Calculate" : "0"
-        let size: CGFloat = typing ? 25 : (compact ? 37 : (long ? 35 : 56))
+        let size: CGFloat = typing ? 25 : (compact ? 37 : (long ? 35 : (width >= 600 ? 65 : 56)))
         let face = (MathCLITextFont(rawValue: font) ?? .rounded).design
         return HStack(spacing: 9) {
-            Button { typing.toggle() } label: {
-                Image(systemName: typing ? "keyboard.chevron.compact.down" : "keyboard")
-                    .font(.system(size: typeSize.isAccessibilitySize ? 25 : 20, weight: .medium))
-                    .frame(width: 46, height: 46)
-                    .background(.white.opacity(0.08), in: Circle())
-                    .overlay(Circle().strokeBorder(.white.opacity(0.13)))
+            HStack(spacing: 0) {
+                Button { typing.toggle() } label: {
+                    Image(systemName: typing ? "keyboard.chevron.compact.down" : "keyboard")
+                        .font(.system(size: typeSize.isAccessibilitySize ? 25 : 20, weight: .medium))
+                        .frame(width: 46, height: 46)
+                }
+                .accessibilityLabel(typing ? "Show keypad" : "Type a command")
+                .keyboardShortcut("l", modifiers: .command)
+                .accessibilityIdentifier("Keyboard")
+                if let latest, let number, width >= 305,
+                   CGFloat(number.count) * size * 0.57 + 200 < width {
+                    Button {
+                        UIPasteboard.general.string = latest.copyText
+                        model.copied = true
+                        UIAccessibility.post(notification: .announcement, argument: "Result copied")
+                    } label: {
+                        Image(systemName: model.copied ? "checkmark" : "doc.on.doc")
+                            .frame(width: 46, height: 46)
+                    }
+                    .accessibilityIdentifier("CopyLatest")
+                    .accessibilityLabel("Copy full result")
+                    Button { model.history.toggleBookmark(latest) } label: {
+                        Image(systemName: latest.isBookmarked ? "bookmark.fill" : "bookmark")
+                            .foregroundStyle(latest.isBookmarked ? palette.highlight : .white)
+                            .frame(width: 46, height: 46)
+                    }
+                    .accessibilityIdentifier("BookmarkLatest")
+                    .accessibilityLabel(latest.isBookmarked ? "Remove bookmark" : "Bookmark result")
+                }
             }
+            .font(.system(size: 17, weight: .medium))
             .buttonStyle(.plain)
-            .accessibilityLabel(typing ? "Show keypad" : "Type a command")
-            .keyboardShortcut("l", modifiers: .command)
-            .accessibilityIdentifier("Keyboard")
+            .background(.white.opacity(0.08), in: Capsule())
+            .overlay(Capsule().strokeBorder(.white.opacity(0.13)))
+            .fixedSize()
             ZStack(alignment: .trailing) {
                 TextField("", text: Binding(get: { model.input }, set: { model.edit($0) }),
                           prompt: Text(typing ? "Expression or command" : "").foregroundColor(.white.opacity(0.68)))
@@ -312,7 +340,7 @@ struct CalculatorView: View {
             }
             .monospacedDigit()
             .frame(maxWidth: .infinity)
-            .frame(height: compact ? 48 : 69)
+            .frame(height: compact ? 48 : (width >= 600 ? 79 : 69))
             if typing {
                 Button(action: submit) {
                     Image(systemName: "arrow.up").font(.headline.bold())
@@ -396,9 +424,14 @@ private struct TapeView: View {
                 model.submit()
             }
             .padding(.vertical, 6)
-            .frame(maxWidth: 640)
+            .frame(maxWidth: 740)
         } else if rows.count == 1, let entry = rows.first, case .plot(let graph) = entry.value {
-            plot(entry, graph: graph).padding(.horizontal, inset).padding(.vertical, 6)
+            GeometryReader { space in
+                plot(entry, graph: graph)
+                    .frame(maxHeight: max(126, space.size.width * 0.8))
+                    .frame(maxHeight: .infinity, alignment: .center)
+            }
+            .padding(.horizontal, inset).padding(.vertical, 6)
         } else if !rows.isEmpty {
             GeometryReader { space in
                 let height = min(max(54, space.size.height - 20), max(150, space.size.height * 0.5))

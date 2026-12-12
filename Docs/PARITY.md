@@ -1,0 +1,53 @@
+# Terminal compatibility
+
+The reference is [Schaafd/math_cli at b76c1c9](https://github.com/Schaafd/math_cli/tree/b76c1c98f4bd67eee5b348c25e09d8c0940a9592). The iPhone app implements the calculation language natively. The catalog is shared as generated metadata. There is no Python process on the phone.
+
+## What is tested
+
+| Check | What a passing run establishes |
+| --- | --- |
+| Catalog | The names of all 307 registered operations match the reference. Each documented example runs with its dependencies prepared in isolation. |
+| Portable examples | 199 checked-in results are evaluated through the same parser as the app. |
+| Workflows | 23 ordered scenarios exercise 88 steps, including state, commands, pipes and expressions. |
+| Differential comparisons | 3,220 generated inputs across 240 commands. This includes 627 inputs rejected by both implementations. A shared rejection checks the outcome, not the wording of an error. |
+| File exchange | A Python session is exported, read and extended by the native engine, then imported by the Python CLI. Ten history entries, typed prime factors, a variable, a function, the previous answer, a NumPy matrix, an indexed pandas table and a Series are checked. |
+| iOS persistence | Separate tests exercise SwiftData migration, legacy defaults, native and terminal notebook restoration, bookmarks, drafts, history retention and opening malformed input. |
+
+These checks cover different things and overlap. Running an example establishes that its command works for that input. It does not establish numerical equivalence for every possible argument or every optional Python dependency. The differential suite compares integers exactly, other numbers using a relative tolerance of `1e-8` and results expected to be zero using an absolute tolerance of `1e-12`. The checked-in reference tests have their own tolerances.
+
+## Round trip
+
+On the terminal, run the following in a named session.
+
+~~~text
+radius = 12
+def double x = multiply $x 2
+double $radius
+export_session bridge.json
+~~~
+
+Transfer the JSON using Files. Tap the notebook name → **Import notebook** on the phone. Enter `ans + 1` and expect **25**. Export **Terminal session · JSON**, copy the result to the terminal and run `import_session bridge.json`. Check `double $radius`. It should still return **24**.
+
+| Format or action | Behavior |
+| --- | --- |
+| Terminal session · JSON | Local variables, functions, `ans` and history. The phone adds optional bookmark and chart metadata. Other clients may discard extra fields. |
+| Terminal with shared values · JSON | Adds shared variables and legacy shared functions. Locals win on a name collision. Appears only when there is something shared. |
+| `export_session file.json` | Includes currently visible shared values, like `export_vars`. Check the contents before sharing. `markdown` and `latex` are also available as the final format argument. |
+| Import notebook | Always creates a new notebook, with a unique name and identifiers. It checks data before inserting and never replays history. |
+| `import_session file.json` | With history, opens a separate notebook in the app. With no history, merges variables and functions into the current notebook. Passing `false` for a workspace-only file replaces local definitions and values. |
+| Notebook archive · JSON | Phone-specific backup of one or more notebooks. Preserves the selected notebook, open and closed state, drafts, clear-display position, bookmarks, typed values, definitions and saved graph samples. |
+| Tables and scripts | Save open tables separately with `save_data`. Transfer script files explicitly. Opening a notebook does not execute a script. |
+
+A notebook archive covers notebook contents. Global preferences, personal recipe collections, shared bindings, live table handles and StoreKit rights are separate. Export shared values explicitly when needed. Moving files is manual. There is no background sync or conflict resolution across devices.
+
+## Expected differences
+
+- Numeric expressions use finite Swift `Double` values. Integer algorithms have machine limits. Python’s arbitrary precision, exact fractions and full symbolic algebra are outside this engine. Rounding the display leaves the underlying answer unchanged.
+- Native algebra supports bounded polynomial operations, symbolic derivatives and antiderivatives for supported polynomials, selected series, numerical integration and finite limits. Unsupported symbolic forms may produce a useful error where a full SymPy installation can continue.
+- Real matrices are bounded to 256 rows and 256 columns. Complex eigenpairs are unsupported. Eigenvectors can differ in sign or order. Matrices export as numeric arrays with a NumPy float64 tag. Simple sequences can lose tuple, set or dtype distinctions.
+- The table engine accepts UTF-8 CSV and JSON records, up to 8 MiB, 64 columns, 10,000 rows and 100,000 cells. It preserves original indexed pandas payloads on an unchanged round trip. Edited tables use inferred numeric columns and a new index. Null handling, sorting, sampling, date inference, object columns and other pandas-specific behavior may differ.
+- Graphs use saved Swift Charts samples. Formula plots start with 241 positions, omit non-finite samples and break detected discontinuities. A plot is a sample of the function and can miss narrow features. Histogram intervals include the lower bound and exclude the upper bound except for the final bin.
+- Commands and UTF-8 scripts are bounded to 64 KiB. The evaluator limits nested calls, pipeline length and work. Typed file paths use the app’s Files folder. Importers can also open documents chosen in the system picker. Notebook JSON is bounded to 32 MiB.
+- The command catalog describes built-in math operations. Terminal host commands, external Python plugins, shell behavior, console rendering and direct paths to a Mac are platform-specific. The app provides native controls for search, settings, history, plotting, files and notebook management.
+
+See [development and tests](DEVELOPMENT_WORKFLOW.md) to reproduce the comparison or update the pinned revision.
