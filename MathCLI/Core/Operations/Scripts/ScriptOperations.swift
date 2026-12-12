@@ -1,11 +1,10 @@
 import Foundation
 
 enum ScriptSource {
-    static func load(_ file: String) throws -> String {
-        let url = try WorkspaceFiles.resolve(file)
+    static func load(_ url: URL) throws -> String {
         let data = try WorkspaceFiles.read(url, limit: 65536)
         guard let text = String(data: data, encoding: .utf8) else { throw OperationError.importError("Use a UTF-8 script") }
-        return text
+        return text.first == "\u{feff}" ? String(text.dropFirst()) : text
     }
 }
 
@@ -39,12 +38,13 @@ enum WorkspaceFiles {
 
 struct RunOperation: MathOperation {
     static let name = "run"
-    static let arguments = ["filepath"]
-    static let help = "Run a UTF-8 script from the Math CLI folder"
+    static let arguments = ["filepath", "verbose"]
+    static let help = "Run a UTF-8 script. Add true to see each step."
     static let category = OperationCategory.scripts
     static func execute(args: [Any]) throws -> OperationResult {
         guard let path = args.first as? String else { throw OperationError.invalidValue("Enter a file name") }
-        return try OperationExecutor().execute(command: "run " + String(decoding: JSONEncoder().encode(path), as: UTF8.self))
+        let option = args.count == 2 ? " " + String(describing: args[1]) : ""
+        return try OperationExecutor().execute(command: "run " + String(decoding: JSONEncoder().encode(path), as: UTF8.self) + option)
     }
 }
 

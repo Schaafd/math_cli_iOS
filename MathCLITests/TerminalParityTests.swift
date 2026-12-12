@@ -141,6 +141,78 @@ final class TerminalParityTests: XCTestCase {
     }
 
     @MainActor
+    func testScriptAssignmentsAreScopedAndOnlyExplicitPersistenceSurvives() throws {
+        let engine = newEngine()
+        func run(_ source: String) throws -> OperationResult { try engine.execute(command: source) }
+        _ = try run("radius = 12")
+        XCTAssertEqual(try run("eval 'set radius 8; multiply $radius 5'").scalar, 40)
+        XCTAssertEqual(engine.lastResult.scalar, 40)
+        XCTAssertThrowsError(try run("eval 'set radius 0; divide 1 0'"))
+        XCTAssertEqual(engine.lastResult.scalar, 40)
+        XCTAssertEqual(try run("get radius").scalar, 12)
+        XCTAssertEqual(try run("eval 'clear_vars false; get radius'").scalar, 12)
+        XCTAssertThrowsError(try run("eval 'ans + 1'"))
+        XCTAssertEqual(try run("eval '2+3; ans * 9'").scalar, 45)
+        XCTAssertEqual(try run("eval 'persist fromTest 42; get fromTest'").scalar, 42)
+        defer { VariableStore.shared.unset(name: "fromTest") }
+        XCTAssertEqual(VariableStore.shared.sharedValues["fromTest"]?.scalar, 42)
+    }
+
+    @MainActor
+    func testNestedFilesResolveFromTheCallingScriptAndProtectTheNotebook() throws {
+        let engine = newEngine()
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        func write(_ file: String, _ data: String) throws -> String {
+            let url = folder.appendingPathComponent(file)
+            try data.write(to: url, atomically: true, encoding: .utf8)
+            return "run \"\(url.path)\""
+        }
+        let script = try write("outer.mathcli", "a = 7\nrun inner.mathcli\nget a")
+        _ = try write("inner.mathcli", "\u{feff}a = 6\r\na * 2\r\n")
+        let loop = try write("loop.mathcli", "run loop.mathcli")
+        _ = try engine.execute(command: "a = 19")
+        let output = try engine.execute(command: script + " true").argument
+        XCTAssertTrue(output.contains("[2] run inner.mathcli"))
+        XCTAssertTrue(output.contains("= 12"))
+        XCTAssertTrue(output.hasSuffix("→ 7"))
+        XCTAssertEqual(try engine.execute(command: "get a").scalar, 19)
+        XCTAssertThrowsError(try engine.execute(command: script + " wrong"))
+        XCTAssertThrowsError(try engine.execute(command: loop)) { error in
+            XCTAssertTrue(error.localizedDescription.contains("Recursive script"))
+        }
+        XCTAssertEqual(engine.lastResult.scalar, 19)
+    }
+
+    @MainActor
+    func testNumericCategoriesAndUnobservedCombinations() throws {
+        let engine = newEngine()
+        let id = try XCTUnwrap(VariableStore.shared.getCurrentSession())
+        defer { TableLibrary.shared.removeSession(id) }
+        let data = DataFrame(columns: ["city", "bucket", "amount"], data: [
+            ["A", "10", "1"], ["A", "2", nil], ["B", "1", "3"], ["B", "2", "5"]
+        ])
+        try TableLibrary.shared.store(data, as: "prices")
+        func frame(_ source: String) throws -> DataFrame {
+            guard case let .dataFrame(value) = try engine.execute(command: source) else {
+                throw OperationError.executionError(source)
+            }
+            return value
+        }
+        let cross = try frame("crosstab prices city bucket")
+        XCTAssertEqual(cross.columns, ["city", "1", "2", "10"])
+        XCTAssertEqual(cross.data[0], ["A", "0", "1", "1"])
+        let totals = try frame("pivot_table prices amount city bucket sum")
+        XCTAssertEqual(totals.data[0], ["A", nil, "0", "1"])
+        XCTAssertEqual(totals.data[1], ["B", "3", "5", nil])
+        let groups = try frame("groupby prices bucket sum")
+        XCTAssertEqual(groups.data.map { $0[0] }, ["1", "2", "10"])
+        _ = try frame("bin_data prices amount 3 bins")
+        XCTAssertEqual(try frame("bin_data bins amount 2").columns.count, 4)
+    }
+
+    @MainActor
     func testDomainBoundariesAndTiedModes() throws {
         let engine = newEngine()
         func scalar(_ command: String) throws -> Double {

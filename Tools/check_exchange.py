@@ -4,13 +4,16 @@ Run with the trusted terminal checkout's Python virtualenv on macOS.
 """
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
-from numeric_parity import compare
+from numeric_parity import CATALOG, compare
+from table_parity import compare_tables
+from workflow_parity import compare_graphs, compare_math, compare_notebook
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -48,7 +51,7 @@ def check(folder: Path) -> None:
     subprocess.run(
         [
             "swiftc", "-O", "-swift-version", "5", "-default-isolation", "MainActor",
-            "-parse-as-library", "-Xcc", "-DACCELERATE_NEW_LAPACK",
+            "-parse-as-library", "-DMATHCLI_PROBE", "-Xcc", "-DACCELERATE_NEW_LAPACK",
             *sources, ROOT / "Tools/TerminalProbe.swift", "-o", probe,
         ],
         check=True,
@@ -78,7 +81,15 @@ def check(folder: Path) -> None:
     np.testing.assert_array_equal(matrix, [[1, 2], [3, 4]])
     print("Passed CLI → iPhone engine → CLI with history, ans, variable, function, factors, matrix, indexed table and series")
     numbers = MathCommandEngine(manager, manager.get_operations_metadata(), record_history=False)
-    compare(numbers, probe, environment)
+    covered = {"export_session", "import_session"}
+    for suite in (compare, compare_tables, compare_math, compare_graphs, compare_notebook):
+        commands = suite(numbers, probe, environment)
+        covered.update(command.split()[0] for command in commands)
+    catalog = set(json.loads(CATALOG.read_text()))
+    missing = sorted(catalog - covered)
+    if missing:
+        raise AssertionError(f"Commands without a terminal and native behavior check: {missing}")
+    print(f"Covered all {len(catalog)} registered commands across the different suites")
 
 
 if __name__ == "__main__":

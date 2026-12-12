@@ -91,6 +91,7 @@ final class OperationExecutor {
     private let functionRegistry: FunctionRegistry
     private var depth = 0
     private var remainingCalls = 0
+    private var scriptFiles: [URL] = []
     var sessionForExport: (() -> TerminalDocument)?
     var importNotebook: ((TerminalDocument) throws -> Void)?
 
@@ -173,7 +174,7 @@ final class OperationExecutor {
         let administrative: Set<String> = [
             "def", "funcs", "vars", "undef", "unset", "clear_vars", "import_vars", "import_funcs",
             "import_session", "export_session", "export_vars", "export_funcs", "load_data", "save_data",
-            "list_datasets", "run", "eval"
+            "list_datasets"
         ]
         if parts.count > 1 || !administrative.contains(first) {
             if case .void = value { return value }
@@ -241,11 +242,11 @@ final class OperationExecutor {
             if mode != .commit && !Self.safeCategories.contains(op.category) {
                 throw OperationError.invalidValue("Only calculations can run inside a formula")
             }
-            if name == "eval" || name == "run" {
+            if name == "eval" {
                 guard arguments.count == 1 else { throw OperationError.invalidArgumentCount(expected: 1, got: arguments.count) }
-                let script = name == "run" ? try ScriptSource.load(arguments[0]) : arguments[0]
-                return try run(script, previous: previous)
+                return try run(arguments[0], fromFile: false)
             }
+            if name == "run" { return try runFile(arguments) }
         }
 
         let explicit = arguments.contains { ["$", "ans", "$ans"].contains($0.lowercased()) }
@@ -339,21 +340,62 @@ final class OperationExecutor {
         return try evaluate(fn.body, previous: previous, mode: .function)
     }
 
-    private func run(_ script: String, previous: OperationResult?) throws -> OperationResult {
+    private func runFile(_ arguments: [String]) throws -> OperationResult {
+        guard let filename = arguments.first, !filename.isEmpty, arguments.count <= 2 else {
+            throw OperationError.invalidValue("Use run filename.mathcli with an optional true or false")
+        }
+        let flag = arguments.count == 2 ? arguments[1].lowercased() : "false"
+        guard ["true", "false", "yes", "no", "1", "0"].contains(flag) else {
+            throw OperationError.invalidValue("Use true or false for verbose output")
+        }
+        // Nested scripts resolve paths relative to the calling file, then
+        // go through the same sandbox check as a top-level file.
+        let path = scriptFiles.last.map { URL(fileURLWithPath: filename, relativeTo: $0.deletingLastPathComponent()).path }
+        let url = try WorkspaceFiles.resolve(path ?? filename).standardizedFileURL.resolvingSymlinksInPath()
+        guard !scriptFiles.contains(url) else {
+            throw OperationError.invalidValue("Recursive script call to \(url.lastPathComponent)")
+        }
+        scriptFiles.append(url)
+        defer { scriptFiles.removeLast() }
+        return try run(ScriptSource.load(url), fromFile: true, verbose: ["true", "yes", "1"].contains(flag))
+    }
+
+    private func run(_ script: String, fromFile: Bool, verbose: Bool = false) throws -> OperationResult {
         guard script.utf8.count <= 65536 else { throw OperationError.invalidValue("Script too long") }
-        var last = previous
-        for (number, line) in script.components(separatedBy: "\n").enumerated() {
+        // A script can read the notebook, but ordinary assignments (including
+        // intermediate answers) must unwind on success and on error.
+        variableStore.pushScope()
+        defer { variableStore.popScope() }
+        var last: OperationResult?
+        var previous: OperationResult?
+        var trace = ""
+        var count = 0
+        let lines = script.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: .newlines)
+        for (number, line) in lines.enumerated() {
             let source = line.trimmingCharacters(in: .whitespacesAndNewlines)
             if source.isEmpty || source.hasPrefix("#") { continue }
             do {
                 for statement in try CommandText.split(source, separator: ";") where !statement.isEmpty {
-                    last = try evaluate(statement, previous: last, mode: .commit)
+                    let result = try evaluate(statement, previous: previous, mode: .commit)
+                    count += 1
+                    if verbose && trace.utf8.count < 65536 {
+                        trace += "\n[\(number + 1)] \(statement)\n  → \(result.description.prefix(1024))"
+                    }
+                    last = result
+                    let command = statement.split(whereSeparator: \.isWhitespace).first
+                    if command == "clear_vars" { previous = nil }
+                    else if !["def", "funcs", "vars", "undef", "unset", "export_vars", "export_funcs", "export_session"].contains(command ?? "") {
+                        previous = result
+                    }
                 }
             } catch {
                 throw OperationError.executionError("Line \(number + 1) · \(error.localizedDescription)")
             }
         }
-        return last ?? .void
+        guard fromFile else { return last ?? .string("Script completed (no output)") }
+        let noun = count == 1 ? "command" : "commands"
+        if !verbose, let last { trace = "\n  = " + String(last.description.prefix(65536)) }
+        return .string("Script completed · \(count) \(noun)" + trace)
     }
 
     private static let unary: Set<String> = ["sin", "cos", "tan", "sqrt", "abs", "ln", "log10",

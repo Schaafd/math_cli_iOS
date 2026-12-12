@@ -9,8 +9,11 @@ struct TerminalProbe {
         var error: String?
     }
 
-    private static func compareNumbers() throws {
+    private static func runBatch() throws {
         let commands = try JSONDecoder().decode([String].self, from: FileHandle.standardInput.readDataToEndOfFile())
+        let id = UUID()
+        VariableStore.shared.setSession(id)
+        FunctionRegistry.shared.setSession(id)
         let engine = OperationExecutor()
         let answers = commands.map { input -> Answer in
             do { return Answer(value: try engine.execute(command: input)) }
@@ -52,8 +55,9 @@ struct TerminalProbe {
     }
 
     static func main() throws {
+        defer { WorkspaceDefaults.discardProbe() }
         if CommandLine.arguments[1] == "--timing" { return try measureNotebook() }
-        if CommandLine.arguments[1] == "--numbers" { return try compareNumbers() }
+        if CommandLine.arguments[1] == "--batch" { return try runBatch() }
         let address = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
         let id = UUID()
         VariableStore.shared.setSession(id)

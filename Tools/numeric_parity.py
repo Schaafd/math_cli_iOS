@@ -165,17 +165,22 @@ def equivalent(a, b):
     return a == b
 
 
-def compare(engine, probe, environment):
-    from utils.serialization import to_json_compatible
-
-    commands = list(dict.fromkeys(inputs()))
+def native_batch(commands, probe, environment, folder=None):
     batch = subprocess.run(
-        [probe, "--numbers"], input=json.dumps(commands), text=True,
-        stdout=subprocess.PIPE, check=True, env=environment,
+        [probe, "--batch"], input=json.dumps(commands), text=True,
+        stdout=subprocess.PIPE, check=True, env=environment, cwd=folder,
     )
     native = json.loads(batch.stdout)
     if len(native) != len(commands):
         raise RuntimeError("The Swift probe returned an incomplete batch")
+    return native
+
+
+def compare(engine, probe, environment):
+    from utils.serialization import to_json_compatible
+
+    commands = list(dict.fromkeys(inputs()))
+    native = native_batch(commands, probe, environment)
     differences = []
     rejected = 0
     for command, answer in zip(commands, native):
@@ -199,3 +204,4 @@ def compare(engine, probe, environment):
         raise AssertionError(f"{len(differences)} different results\n" + "\n".join(differences[:20]))
     names = {c.split()[0] for c in commands}
     print(f"Matched {len(commands)} inputs across {len(names)} commands, including {rejected} shared rejections")
+    return commands

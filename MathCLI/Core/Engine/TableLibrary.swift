@@ -135,24 +135,42 @@ final class TableLibrary {
             let split: Int? = try name == "crosstab" ? col(1) : (name == "pivot_table" && rest.count > 2 ? col(2) : nil)
             let value: Int? = try name == "pivot_table" ? col(0) : nil
             let method = try arg(name == "groupby" ? 1 : 3, "mean")
-            let keys = Set(table.data.compactMap { $0[grouping] }).sorted()
             let numeric = Set(table.numericColumns)
+            let source = table.data.filter { row in
+                row[grouping] != nil && (split.map { row[$0] != nil } ?? true)
+            }
+            func categories(_ column: Int) -> [String] {
+                let labels = Set(source.compactMap { $0[column] })
+                guard numeric.contains(column) else { return labels.sorted() }
+                // A table stores cell text for display. Numeric groups still
+                // need to follow numeric order on both axes (1, 2, 10).
+                return labels.sorted { a, b in
+                    if let x = Double(a), let y = Double(b), x != y { return x < y }
+                    return a < b
+                }
+            }
+            let keys = categories(grouping)
             let allowText = name == "groupby" && ["min", "max", "count"].contains(method)
             let indices = table.columns.indices.filter { $0 != grouping && (allowText || numeric.contains($0)) }
-            let fields = split.map { i in Set(table.data.compactMap { $0[i] }).sorted() }
+            let fields = split.map(categories)
                 ?? (value.map { [table.columns[$0]] } ?? indices.map { table.columns[$0] })
-            guard !fields.isEmpty, fields.count <= 64, fields.count * keys.count <= 100_000 else {
+            guard !fields.isEmpty, fields.count < 64, (fields.count + 1) * keys.count <= 100_000 else {
                 throw OperationError.invalidValue("Check the number of categories or value columns")
             }
-            let groups = Dictionary(grouping: table.data, by: { $0[grouping] })
+            let groups = Dictionary(grouping: source, by: { $0[grouping] })
             var rows = [[String?]]()
             for key in keys {
                 var row: [String?] = [key]
                 let group = groups[key] ?? []
+                let cells = split.map { i in Dictionary(grouping: group, by: { $0[i] }) }
                 for (n, label) in fields.enumerated() {
-                    let subset = split.map { i in group.filter { $0[i] == label } } ?? group
+                    let subset = cells.map { $0[label] ?? [] } ?? group
                     if name == "crosstab" {
                         row.append(String(subset.count))
+                    } else if subset.isEmpty {
+                        // No row has this pair, distinct from a group whose
+                        // observations are all missing (its sum is zero).
+                        row.append(nil)
                     } else {
                         let column = value ?? indices[n]
                         let fields = subset.compactMap { $0[column] }
@@ -164,9 +182,17 @@ final class TableLibrary {
                         }
                     }
                 }
-                rows.append(row)
+                if name != "pivot_table" || row.dropFirst().contains(where: { $0 != nil }) {
+                    rows.append(row)
+                }
             }
-            return .dataFrame(DataFrame(columns: [table.columns[grouping]] + fields, data: rows))
+            let headers = [table.columns[grouping]] + fields
+            if name == "pivot_table" {
+                let keep = headers.indices.filter { i in i == 0 || rows.contains { $0[i] != nil } }
+                return .dataFrame(DataFrame(columns: keep.map { headers[$0] },
+                                            data: rows.map { row in keep.map { row[$0] } }))
+            }
+            return .dataFrame(DataFrame(columns: headers, data: rows))
         case "filter_data":
             let i = try col(0), op = try arg(1), target = try arg(2)
             guard ["==","!=",">",">=","<","<="].contains(op) else { throw OperationError.invalidValue("Unknown comparison") }
@@ -249,7 +275,7 @@ final class TableLibrary {
             for i in indices {
                 let numbers = try table.numbers(i)
                 guard let lo = numbers.min(), let hi = numbers.max(), lo != hi else { continue }
-                let mean = numbers.reduce(0, +) / Double(numbers.count)
+                let mean = SampleSum.mean(numbers)
                 let sd = sqrt(numbers.reduce(0.0) { $0 + pow($1 - mean, 2) } / Double(numbers.count - 1))
                 for j in table.data.indices {
                     if let raw = table.data[j][i], let x = Double(raw) {
@@ -266,13 +292,16 @@ final class TableLibrary {
             guard let lo = values.min(), let hi = values.max(), (1...1000).contains(n), (hi - lo).isFinite else {
                 throw OperationError.invalidValue("Use a numeric column and 1 to 1000 bins")
             }
-            table.columns.append(table.columns[i] + "_binned")
+            let label = table.columns[i] + "_binned"
+            let existing = table.columns.firstIndex(of: label)
+            if existing == nil { table.columns.append(label) }
             for j in table.data.indices {
                 let bin = table.data[j][i].flatMap(Double.init).map { x -> String in
                     let t = hi == lo ? 0.5 : (x - lo) / (hi - lo)
                     return String(max(1, min(n, Int(ceil(t * Double(n))))))
                 }
-                table.data[j].append(bin)
+                if let existing { table.data[j][existing] = bin }
+                else { table.data[j].append(bin) }
             }
             try table.validate()
             return try finish(2)
@@ -282,16 +311,16 @@ final class TableLibrary {
 
     private static func aggregate(_ function: String, _ values: [Double]) throws -> String? {
         if function == "count" { return String(values.count) }
-        guard !values.isEmpty else { return nil }
+        if values.isEmpty { return function == "sum" ? "0" : nil }
         let result: Double
         switch function {
-        case "sum": result = values.reduce(0, +)
+        case "sum": result = SampleSum.sum(values)
         case "min": result = values.min() ?? 0
         case "max": result = values.max() ?? 0
-        case "mean": result = values.reduce(0, +) / Double(values.count)
+        case "mean": result = SampleSum.mean(values)
         case "std", "var":
             if values.count < 2 { return nil }
-            let mean = values.reduce(0, +) / Double(values.count)
+            let mean = SampleSum.mean(values)
             let variance = values.reduce(0) { $0 + pow($1 - mean, 2) } / Double(values.count - 1)
             result = function == "var" ? variance : sqrt(variance)
         case "25%","75%","50%","median":

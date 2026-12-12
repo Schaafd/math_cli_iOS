@@ -91,7 +91,9 @@ Tap the notebook name at the top. Each notebook keeps its own draft, history, fu
 
 Use **Import notebook** for terminal sessions and native archives. Imported work receives a new identity and, if needed, a numbered name. Import never runs the saved commands. Use the terminal’s `export_session project.json` and `import_session project.json` to move a project in either direction. [Compatibility and limits](PARITY.md) covers typed file commands, shared values and transfer boundaries.
 
-A script is different from a notebook. Put a trusted UTF-8 file named `budget.mathcli` in **On My iPhone → Math CLI** in Files, then enter `run budget.mathcli`. Running the file executes its instructions, including any saves or changes to variables.
+A script is different from a notebook. Put a trusted UTF-8 file named `budget.mathcli` in **On My iPhone → Math CLI** in Files, then enter `run budget.mathcli`. Use `run budget.mathcli true` to see each step. A nested `run` looks in the calling file’s folder. You can also enter a few steps directly, such as `eval 'price = 20; price * 1.08'`, which returns 21.6.
+
+A script can read your notebook. Ordinary assignments inside it disappear when it finishes or stops on an error. An explicit `persist`, a function definition or a file write can survive it. Review a file before running it.
 
 ## Fit the screen
 

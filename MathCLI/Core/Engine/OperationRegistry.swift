@@ -18,7 +18,7 @@ struct CalculatorOperation: Identifiable {
 
     func execute(args: [Any]) throws -> OperationResult {
         let count = arguments.count
-        let optionalLast = ["log", "round", "import_session", "export_session"].contains(name)
+        let optionalLast = ["log", "round", "import_session", "export_session", "run"].contains(name)
         if !isVariadic && args.count != count && !(optionalLast && args.count == count - 1) {
             throw OperationError.invalidArgumentCount(expected: count, got: args.count)
         }

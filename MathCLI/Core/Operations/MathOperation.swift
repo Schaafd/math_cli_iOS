@@ -172,7 +172,7 @@ enum Calculation {
         return .number((2...n).reduce(1.0) { $0 * Double($1) })
     }
 
-    static func null(_ raw: Any) -> Bool {
+    nonisolated static func null(_ raw: Any) -> Bool {
         ["null", "none", "na", "nan"].contains(String(describing: raw).lowercased())
     }
 }

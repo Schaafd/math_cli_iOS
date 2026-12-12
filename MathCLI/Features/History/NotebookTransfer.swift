@@ -239,7 +239,7 @@ enum NotebookTransfer {
         return copies
     }
 
-    private static func timestamp(_ seconds: Double) throws -> Date {
+    nonisolated private static func timestamp(_ seconds: Double) throws -> Date {
         guard (-62_135_596_800.0..<253_402_300_800.0).contains(seconds) else {
             throw OperationError.importError("Invalid notebook timestamp")
         }

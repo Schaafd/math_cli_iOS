@@ -149,15 +149,15 @@ final class VariableStore {
 
     func set(name: String, value: OperationResult, persist: Bool = false) {
         let key = name == "$" ? "ans" : name
-        if !scopes.isEmpty {
-            scopes[scopes.count - 1][key] = value
-            return
-        }
-        if persist && key.lowercased() != "ans" {
+        let shared = persist && key.lowercased() != "ans"
+        if shared {
             globals[key] = value
             save(globals, key: persistentKey)
             if variables.removeValue(forKey: key) != nil { mark(key) }
-        } else {
+        }
+        if !scopes.isEmpty {
+            scopes[scopes.count - 1][key] = value
+        } else if !shared {
             variables[key] = value
             mark(key)
         }
@@ -191,13 +191,16 @@ final class VariableStore {
     func pushScope() { scopes.append([:]) }
     func popScope() { _ = scopes.popLast() }
     func clearSessionVariables() {
+        if !scopes.isEmpty {
+            scopes[scopes.count - 1].removeAll()
+            return
+        }
         variables.removeAll()
         changed = [.values, .answer]
         if batchDepth == 0 { flush() }
     }
 
     func clearAll() {
-        scopes.removeAll()
         clearSessionVariables()
         globals.removeAll()
         save(globals, key: persistentKey)
@@ -247,6 +250,13 @@ enum WorkspaceDefaults {
     static let hostingTests = false
     #endif
 
+    #if MATHCLI_PROBE
+    // cfprefsd can cache the executable's preferences across processes on
+    // macOS even when the test runner gives each one a different HOME.
+    private static let probeDomain = "MathCLI.Probe." + UUID().uuidString
+    static let current = UserDefaults(suiteName: probeDomain)!
+    static func discardProbe() { current.removePersistentDomain(forName: probeDomain) }
+    #else
     static let current: UserDefaults = {
         #if DEBUG
         if testingUI || hostingTests {
@@ -257,4 +267,5 @@ enum WorkspaceDefaults {
         #endif
         return .standard
     }()
+    #endif
 }
