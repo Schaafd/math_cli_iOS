@@ -16,7 +16,7 @@ concurrency:
 jobs:
   simulator:
     runs-on: xcode-27
-    timeout-minutes: 20
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -28,24 +28,24 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Inspect simulator runtime
+      - name: Start the selected iOS simulator
         run: |
           xcodebuild -version
-          xcrun simctl list devices available
-          xcrun simctl help io || true
-          xcrun simctl help ui || true
-          xcrun simctl help || true
-          sdk=$(xcrun --sdk iphonesimulator --show-sdk-path)
-          grep -h -e 'func reservedRegions' -e 'struct ArrangementView' "$sdk"/System/Library/Frameworks/SwiftUI*.framework/Modules/*.swiftmodule/arm64-apple-ios-simulator.swiftinterface | head -15 || true
-          grep -riE 'pose|fold' "$DEVELOPER_DIR"/Platforms/iPhoneSimulator.platform/Developer/Library/Frameworks/XCUIAutomation.framework/Headers/ | head -20 || true
+          id=$(xcrun simctl list devices available | awk -v name="$DEVICE (" '
+            /^-- / { current = ($0 == "-- iOS 27.2 --") }
+            current && index($0,name) { print $0; exit }
+          ' | grep -Eo '[0-9A-F-]{36}')
+          echo "SIMULATOR_ID=$id" >> "$GITHUB_ENV"
+          xcrun simctl boot "$id"
+          xcrun simctl io "$id" enumerate || true
       - name: Run calculator tests
         run: |
           set -o pipefail
           xcodebuild test -project MathCLI.xcodeproj -scheme MathCLI \
-            -destination "platform=iOS Simulator,name=$DEVICE,OS=27.2" \
+            -destination "platform=iOS Simulator,id=$SIMULATOR_ID" \
             -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/Math.xcresult" \
             -only-testing:MathCLITests -only-testing:MathCLIUITests/WorkspaceFlowTests \
-            | tee "$RUNNER_TEMP/xcode.log" | grep -E 'Test (Suite|Case)|warning:|error:|failed|Executed |\*\*'
+            | tee "$RUNNER_TEMP/xcode.log" | grep -E 'Test (Suite|Case)|: warning:|: error:|failed|Executed |\*\*'
       - name: Collect screenshots
         if: always()
         run: |

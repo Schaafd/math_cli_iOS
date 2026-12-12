@@ -77,6 +77,6 @@ struct UndefOperation: MathOperation {
         }
 
         FunctionRegistry.shared.undefine(name: name)
-        return .void
+        return .string("Removed " + name)
     }
 }

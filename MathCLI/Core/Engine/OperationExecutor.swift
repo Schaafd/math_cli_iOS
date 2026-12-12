@@ -78,7 +78,7 @@ enum CommandText {
     }
 
     static func validate(_ fn: UserFunction) throws {
-        guard valid(fn.name), fn.parameters.allSatisfy(valid), Set(fn.parameters).count == fn.parameters.count,
+        guard valid(fn.name), fn.parameters.allSatisfy({ valid($0) }), Set(fn.parameters).count == fn.parameters.count,
               fn.parameters.count <= 32, !fn.body.isEmpty, fn.body.utf8.count <= 8192 else {
             throw OperationError.invalidValue("Use a name, distinct parameters and a formula. Try def double x = 2*x")
         }
@@ -159,6 +159,8 @@ final class OperationExecutor {
         ]
         if parts.count > 1 || !administrative.contains(first) {
             if case .void = value { return value }
+            if case .plot = value { return value }
+            if case .dataFrame = value { return value }
             variableStore.set(name: "ans", value: value)
         }
         return value
@@ -364,8 +366,22 @@ final class OperationExecutor {
     }
 
     private func invoke(_ op: CalculatorOperation, args: [String], previous: OperationResult?, mode: Mode) throws -> OperationResult {
+        if op.category == .dataAnalysis || op.category == .dataTransform {
+            if let table = try TableLibrary.shared.execute(op.name, args) { return try table.checked() }
+        }
+        if op.category == .plotting {
+            let plot = try PlotSnapshot.make(op.name, args, engine: self)
+            guard plot.valid else { throw OperationError.invalidValue("Too many samples or invalid plot range") }
+            return .plot(plot)
+        }
         if op.category == .matrix { return try MatrixInput.invoke(op, args) }
-        if op.name == "partial" && args.count == 3 { return try DerivativeOperation.execute(args: args) }
+        if op.category == .calculus, let result = try Algebra.calculate(op.name, args, using: self) {
+            return try result.checked()
+        }
+        if op.name == "partial" {
+            guard args.count == 3 else { throw OperationError.invalidArgumentCount(expected: 3, got: args.count) }
+            return try DerivativeOperation.execute(args: args)
+        }
         var values = args
         if op.isVariadic && !["divergence", "correlation_matrix", "plot_scatter"].contains(op.name) {
             values = try args.flatMap { text -> [String] in

@@ -3,7 +3,7 @@ import Foundation
 extension OperationRegistry {
     func registerAdditionalOperations() {
         register("matrix", ["matrix"], .matrix) { .matrix(try MatrixInput.parse($0[0])) }
-        register("mmul", ["left", "right"], .matrix, action: MatrixMultiplyOperation.execute)
+        register("mmul", ["left", "right"], .matrix) { try MatrixMultiplyOperation.execute(args: $0) }
         register("madd", ["left", "right"], .matrix) { args in
             let a = try MatrixInput.parse(args[0]), b = try MatrixInput.parse(args[1])
             guard a.count == b.count, a[0].count == b[0].count else { throw OperationError.matrixDimensionMismatch }
@@ -84,6 +84,8 @@ extension OperationRegistry {
             throw OperationError.executionError("Prime index is out of range")
         }
         ExtendedStatistics.register(in: self)
+        Algebra.register(in: self)
+        TableLibrary.shared.register(in: self)
     }
 }
 

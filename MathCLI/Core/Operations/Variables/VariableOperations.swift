@@ -109,8 +109,9 @@ struct UnsetOperation: MathOperation {
         }
 
         let name = args[0] as? String ?? String(describing: args[0])
+        guard VariableStore.shared.exists(name: name) else { throw OperationError.variableNotFound(name) }
         VariableStore.shared.unset(name: name)
-        return .void
+        return .string("Removed " + name)
     }
 }
 
@@ -119,11 +120,16 @@ struct UnsetOperation: MathOperation {
 struct ClearVarsOperation: MathOperation {
     static var name = "clear_vars"
     static var arguments: [String] = []
-    static var help = "Clear all variables: clear_vars"
+    static var help = "Clear this session. Use true to clear persistent variables too."
+    static var isVariadic = true
     static var category = OperationCategory.variables
 
     static func execute(args: [Any]) throws -> OperationResult {
-        VariableStore.shared.clearAll()
-        return .void
+        guard args.count <= 1, let persistent = Bool(String(describing: args.first ?? "false").lowercased()) else {
+            throw OperationError.invalidValue("Use clear_vars true or clear_vars false")
+        }
+        if persistent { VariableStore.shared.clearAll() }
+        else { VariableStore.shared.clearSessionVariables() }
+        return .string(persistent ? "Cleared all variables" : "Cleared session variables")
     }
 }

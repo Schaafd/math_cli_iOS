@@ -1,225 +1,184 @@
-//
-//  PlottingOperations.swift
-//  MathCLI
-//
-//  Plotting operations - prepare deterministic chart-ready summaries (8 operations)
-//
-
 import Foundation
 
-// These operations return chart-ready summaries. Rendering is intentionally out of scope for v1.
+/// Stored alongside the calculation that produced it. Reopening history never
+/// evaluates an old expression with new variables or a changed dataset.
+struct PlotSnapshot: Codable {
+    enum Kind: String, Codable { case line, scatter, bar, histogram, box, heatmap }
+    struct Point: Codable, Identifiable {
+        var id: Int
+        let x: Double
+        let y: Double
+        var segment = 0
+        var value: Double?
+    }
+    let kind: Kind
+    let title: String
+    var points: [Point]
+    var labels: [String] = []
+    var detail = ""
+    var summary: String { detail.isEmpty ? title : "\(title) · \(detail)" }
 
-// MARK: - Plot Histogram
+    var valid: Bool {
+        !points.isEmpty && points.count <= 10_000 && Set(points.map(\.id)).count == points.count &&
+        points.allSatisfy { $0.x.isFinite && $0.y.isFinite && ($0.value?.isFinite ?? true) } &&
+        (kind != .box || points.count == 5)
+    }
 
-struct PlotHistOperation: MathOperation {
-    static var name = "plot_hist"
-    static var arguments = ["bins", "values..."]
-    static var help = "Prepare histogram data: plot_hist bins val1 val2 val3 ..."
-    static var category = OperationCategory.plotting
-    static var isVariadic = true
-
-    static func execute(args: [Any]) throws -> OperationResult {
-        guard args.count >= 2 else {
-            throw OperationError.invalidArgumentCount(expected: 2, got: args.count)
+    static func make(_ name: String, _ args: [String], engine: OperationExecutor) throws -> PlotSnapshot {
+        guard let first = args.first else { throw OperationError.invalidValue("Supply a formula or data series") }
+        let table = TableLibrary.shared.table(named: first)
+        func column(_ position: Int) throws -> Int {
+            guard let table, args.count > position else { throw OperationError.invalidValue("Choose a table column") }
+            return try table.index(args[position])
+        }
+        func numbers(_ tokens: ArraySlice<String>) throws -> [Double] {
+            try tokens.flatMap { try PlotHistOperation.parseDoubleArray($0, argumentName: "values") }
+        }
+        func indexed(_ values: [Double]) -> [Point] {
+            values.enumerated().map { Point(id: $0.offset, x: Double($0.offset), y: $0.element) }
         }
 
-        let bins = try parseInt(args[0], argumentName: "bins")
-        var values: [Double] = []
-
-        for i in 1..<args.count {
-            values.append(try parseDouble(args[i], argumentName: "value"))
+        if name == "plot", Double(first) == nil, !first.hasPrefix("[") {
+            guard args.count == 3 else { throw OperationError.invalidValue("Try plot sin -6 6") }
+            let start = try Calculation.number(args[1]), end = try Calculation.number(args[2])
+            guard end > start, (end - start).isFinite else { throw OperationError.invalidValue("Choose a larger end value") }
+            let plain = ["sin", "cos", "tan", "log", "ln", "log10", "sqrt", "abs", "exp", "sinh", "cosh", "tanh"]
+            let source = plain.contains(first) ? "\(first)(x)" : first
+            let formula = try Formula.parse(source)
+            var segment = 0
+            var points = [Point]()
+            for i in 0...240 {
+                let x = start + (end - start) * (Double(i) / 240)
+                if let y = try? engine.numeric(formula, bindings: ["x": x]) {
+                    points.append(Point(id: i, x: x, y: y, segment: segment))
+                } else { segment += 1 }
+            }
+            guard points.count > 1 else { throw OperationError.invalidValue("No curve in this range. Check the formula and variables.") }
+            return PlotSnapshot(kind: .line, title: source, points: points,
+                                detail: "\(OperationResult.format(start)) to \(OperationResult.format(end))")
+        }
+        if name == "plot_heatmap" {
+            var labels: [String] = []
+            var points: [Point] = []
+            if let table {
+                let grid = try table.correlations()
+                labels = Array(grid.columns.dropFirst())
+                for (row, cells) in grid.data.enumerated() {
+                    for (col, cell) in cells.dropFirst().enumerated() {
+                        if let n = cell.flatMap(Double.init) {
+                            points.append(Point(id: points.count, x: Double(col), y: Double(row), value: n))
+                        }
+                    }
+                }
+            } else {
+                let matrix = try MatrixInput.parse(first)
+                guard matrix.count * matrix[0].count <= 4096 else { throw OperationError.invalidValue("Use a smaller heatmap") }
+                for (row, cells) in matrix.enumerated() {
+                    for (col, n) in cells.enumerated() {
+                        points.append(Point(id: points.count, x: Double(col), y: Double(row), value: n))
+                    }
+                }
+            }
+            guard !points.isEmpty else { throw OperationError.invalidValue("Choose columns with varying numeric values") }
+            return PlotSnapshot(kind: .heatmap, title: table == nil ? "Heatmap" : "Correlation", points: points, labels: labels)
+        }
+        if name == "plot_scatter" || (name == "plot_data" && table != nil) {
+            let points: [Point]
+            var title = "Scatter"
+            if let table {
+                let i = try column(1), j = try column(2)
+                points = table.data.enumerated().compactMap { k, row in
+                    guard let x = row[i].flatMap(Double.init), let y = row[j].flatMap(Double.init),
+                          x.isFinite, y.isFinite else { return nil }
+                    return Point(id: k, x: x, y: y)
+                }
+                title = "\(table.columns[i]) vs \(table.columns[j])"
+            } else {
+                guard args.count == 2 else { throw OperationError.invalidArgumentCount(expected: 2, got: args.count) }
+                let xs = try numbers(args[0...0]), ys = try numbers(args[1...1])
+                guard xs.count == ys.count else { throw OperationError.invalidValue("The x and y lists need the same length") }
+                points = xs.indices.map { Point(id: $0, x: xs[$0], y: ys[$0]) }
+            }
+            guard !points.isEmpty else { throw OperationError.invalidValue("No numeric pairs to plot") }
+            return PlotSnapshot(kind: .scatter, title: title, points: points, detail: "\(points.count) points")
         }
 
-        guard !values.isEmpty && bins > 0 else {
-            throw OperationError.invalidValue("Need values and positive bins")
+        let histogram = name == "plot_hist"
+        let values = try table.map { try $0.numbers(column(1)) } ?? numbers(args.dropFirst(histogram ? 1 : 0))
+        guard let lo = values.min(), let hi = values.max(), (hi - lo).isFinite else {
+            throw OperationError.invalidValue("Enter at least one finite measurement")
         }
-
-        let minValue = values.min()!
-        let maxValue = values.max()!
-
-        if minValue == maxValue {
-            var histogram = Array(repeating: 0, count: bins)
-            histogram[0] = values.count
-            return .string("Histogram: \(bins) bins, constant value \(minValue), counts: \(histogram)")
+        if histogram {
+            let count = try Calculation.integer(table == nil ? first : (args.count > 2 ? args[2] : "10"))
+            guard (1...1000).contains(count) else { throw OperationError.invalidValue("Use between 1 and 1000 bins") }
+            if lo == hi {
+                return PlotSnapshot(kind: .histogram, title: "Histogram", points: [Point(id: 0, x: lo, y: Double(values.count))],
+                                    detail: "constant value \(OperationResult.format(lo))")
+            }
+            var bins = [Double](repeating: 0, count: count)
+            for n in values {
+                let t = (n - lo) / (hi - lo)
+                bins[min(count - 1, Int(t * Double(count)))] += 1
+            }
+            let points = bins.indices.map { i in
+                Point(id: i, x: lo + (hi - lo) * ((Double(i) + 0.5) / Double(count)), y: bins[i])
+            }
+            return PlotSnapshot(kind: .histogram, title: "Histogram", points: points, detail: "\(count) bins")
         }
-
-        let binWidth = (maxValue - minValue) / Double(bins)
-
-        var histogram = Array(repeating: 0, count: bins)
-
-        for value in values {
-            let binIndex = min(Int((value - minValue) / binWidth), bins - 1)
-            histogram[binIndex] += 1
+        if name == "plot_box" {
+            let sorted = values.sorted()
+            let q = try [0.0, 25, 50, 75, 100].map { try ExtendedStatistics.percentile($0, sorted: sorted) }
+            return PlotSnapshot(kind: .box, title: "Box plot", points: indexed(q),
+                                detail: "Median \(OperationResult.format(q[2]))")
         }
-
-        return .string("Histogram: \(bins) bins, range [\(minValue), \(maxValue)], counts: \(histogram)")
+        let kind: Kind = name == "plot_bar" ? .bar : (name == "plot_data" ? .scatter : .line)
+        return PlotSnapshot(kind: kind, title: kind.rawValue.capitalized, points: indexed(values), detail: "\(values.count) values")
     }
 }
 
-// MARK: - Plot Box
+protocol PlotOperationType: MathOperation {}
 
-struct PlotBoxOperation: MathOperation {
-    static var name = "plot_box"
-    static var arguments = ["values..."]
-    static var help = "Prepare box plot data: plot_box val1 val2 val3 ..."
-    static var category = OperationCategory.plotting
-    static var isVariadic = true
-
+extension PlotOperationType {
+    static var category: OperationCategory { .plotting }
+    static var isVariadic: Bool { true }
     static func execute(args: [Any]) throws -> OperationResult {
-        var values: [Double] = []
-        for arg in args {
-            values.append(try parseDouble(arg, argumentName: "value"))
+        let tokens = args.map { arg -> String in
+            if let array = arg as? [Double] { return OperationResult.array(array).argument }
+            return String(describing: arg)
         }
-
-        guard !values.isEmpty else {
-            throw OperationError.invalidValue("No data provided")
-        }
-
-        let sorted = values.sorted()
-        let count = sorted.count
-
-        let min = sorted.first!
-        let max = sorted.last!
-        let q1 = sorted[count / 4]
-        let median = count % 2 == 0 ?
-            (sorted[count / 2 - 1] + sorted[count / 2]) / 2 :
-            sorted[count / 2]
-        let q3 = sorted[3 * count / 4]
-
-        return .string("Box Plot: Min=\(min), Q1=\(q1), Median=\(median), Q3=\(q3), Max=\(max)")
+        return .plot(try PlotSnapshot.make(name, tokens, engine: OperationExecutor()))
     }
 }
 
-// MARK: - Plot Scatter
-
-struct PlotScatterOperation: MathOperation {
-    static var name = "plot_scatter"
-    static var arguments = ["x_values", "y_values"]
-    static var help = "Prepare scatter plot: plot_scatter x_vals y_vals"
-    static var category = OperationCategory.plotting
-
-    static func execute(args: [Any]) throws -> OperationResult {
-        let xValues = try parseDoubleArray(args[0], argumentName: "x_values")
-        let yValues = try parseDoubleArray(args[1], argumentName: "y_values")
-
-        guard xValues.count == yValues.count else {
-            throw OperationError.invalidValue("X and Y arrays must have same length")
-        }
-        guard !xValues.isEmpty else {
-            throw OperationError.invalidValue("No data provided")
-        }
-
-        let points = zip(xValues, yValues).map { "(\($0), \($1))" }.joined(separator: ", ")
-        return .string("Scatter Plot: \(xValues.count) points: \(points)")
-    }
+struct PlotHistOperation: PlotOperationType {
+    static let name = "plot_hist", help = "Group measurements into a histogram"
+    static let arguments = ["bins", "values..."]
 }
-
-// MARK: - Plot Heatmap
-
-struct PlotHeatmapOperation: MathOperation {
-    static var name = "plot_heatmap"
-    static var arguments = ["matrix"]
-    static var help = "Prepare heatmap from matrix: plot_heatmap matrix"
-    static var category = OperationCategory.plotting
-
-    static func execute(args: [Any]) throws -> OperationResult {
-        // Parse matrix
-        let matrixStr = args[0] as? String ?? String(describing: args[0])
-
-        return .string("Heatmap prepared from matrix: \(matrixStr)")
-    }
+struct PlotBoxOperation: PlotOperationType {
+    static let name = "plot_box", help = "Show the median, quartiles, minimum and maximum"
+    static let arguments = ["values..."]
 }
-
-// MARK: - Plot (Generic)
-
-struct PlotOperation: MathOperation {
-    static var name = "plot"
-    static var arguments = ["values..."]
-    static var help = "Generic plot of values: plot val1 val2 val3 ..."
-    static var category = OperationCategory.plotting
-    static var isVariadic = true
-
-    static func execute(args: [Any]) throws -> OperationResult {
-        var values: [Double] = []
-        for arg in args {
-            values.append(try parseDouble(arg, argumentName: "value"))
-        }
-
-        guard !values.isEmpty else {
-            throw OperationError.invalidValue("No data provided")
-        }
-
-        return .string("Plot: \(values.count) data points")
-    }
+struct PlotScatterOperation: PlotOperationType {
+    static let name = "plot_scatter", help = "Plot two columns or two lists of equal length"
+    static let arguments = ["x", "y"]
 }
-
-// MARK: - Plot Line
-
-struct PlotLineOperation: MathOperation {
-    static var name = "plot_line"
-    static var arguments = ["values..."]
-    static var help = "Prepare line plot: plot_line val1 val2 val3 ..."
-    static var category: OperationCategory = .plotting
-    static var isVariadic = true
-
-    static func execute(args: [Any]) throws -> OperationResult {
-        var values: [Double] = []
-        for arg in args {
-            values.append(try parseDouble(arg, argumentName: "value"))
-        }
-
-        guard !values.isEmpty else {
-            throw OperationError.invalidValue("No data provided")
-        }
-
-        let min = values.min()!
-        let max = values.max()!
-        let mean = values.reduce(0, +) / Double(values.count)
-
-        return .string("Line Plot: \(values.count) points, range [\(min), \(max)], mean=\(mean)")
-    }
+struct PlotHeatmapOperation: PlotOperationType {
+    static let name = "plot_heatmap", help = "Show a matrix or table correlations as a heatmap"
+    static let arguments = ["dataset or matrix"]
 }
-
-// MARK: - Plot Bar
-
-struct PlotBarOperation: MathOperation {
-    static var name = "plot_bar"
-    static var arguments = ["values..."]
-    static var help = "Prepare bar chart: plot_bar val1 val2 val3 ..."
-    static var category = OperationCategory.plotting
-    static var isVariadic = true
-
-    static func execute(args: [Any]) throws -> OperationResult {
-        var values: [Double] = []
-        for arg in args {
-            values.append(try parseDouble(arg, argumentName: "value"))
-        }
-
-        guard !values.isEmpty else {
-            throw OperationError.invalidValue("No data provided")
-        }
-
-        return .string("Bar Chart: \(values.count) bars")
-    }
+struct PlotOperation: PlotOperationType {
+    static let name = "plot", help = "Draw a function of x over a range"
+    static let arguments = ["formula", "start", "end"]
 }
-
-// MARK: - Plot Data
-
-struct PlotDataOperation: MathOperation {
-    static var name = "plot_data"
-    static var arguments = ["data_source", "x_column", "y_column"]
-    static var help = "Plot data from source: plot_data source x_col y_col"
-    static var category = OperationCategory.plotting
-
-    static func execute(args: [Any]) throws -> OperationResult {
-        guard args.count >= 1 else {
-            throw OperationError.invalidArgumentCount(expected: 1, got: args.count)
-        }
-
-        let dataSource = args[0] as? String ?? String(describing: args[0])
-        let xCol = args.count > 1 ? (args[1] as? String ?? "x") : "x"
-        let yCol = args.count > 2 ? (args[2] as? String ?? "y") : "y"
-
-        return .string("Plot from '\(dataSource)': x=\(xCol), y=\(yCol)")
-    }
+struct PlotLineOperation: PlotOperationType {
+    static let name = "plot_line", help = "Draw a line through consecutive values"
+    static let arguments = ["values..."]
+}
+struct PlotBarOperation: PlotOperationType {
+    static let name = "plot_bar", help = "Compare a series using bars"
+    static let arguments = ["values..."]
+}
+struct PlotDataOperation: PlotOperationType {
+    static let name = "plot_data", help = "Plot raw observations or two table columns"
+    static let arguments = ["values..."]
 }

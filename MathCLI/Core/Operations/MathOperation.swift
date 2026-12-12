@@ -42,6 +42,7 @@ enum OperationResult: Codable {
     case complex(real: Double, imaginary: Double)
     case dictionary([String: Double])
     case dataFrame(DataFrame)
+    case plot(PlotSnapshot)
     case void
 
     var description: String {
@@ -68,6 +69,7 @@ enum OperationResult: Codable {
             let pairs = dict.keys.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
                 .map { "\"\($0)\": \(formatNumber(dict[$0] ?? 0))" }
             return "{\(pairs.joined(separator: ", "))}"
+        case .plot(let graph): return graph.summary
         case .dataFrame(let df):
             return df.description
         case .void:
@@ -104,6 +106,8 @@ enum OperationResult: Codable {
         case .complex(let r, let i): finite = r.isFinite && i.isFinite
         case .array(let values): finite = values.allSatisfy(\.isFinite)
         case .matrix(let rows): finite = rows.allSatisfy { $0.allSatisfy(\.isFinite) }
+        case .plot(let graph): finite = graph.valid
+        case .dataFrame(let table): try table.validate(); finite = true
         case .dictionary(let dict): finite = dict.values.allSatisfy(\.isFinite)
         default: finite = true
         }

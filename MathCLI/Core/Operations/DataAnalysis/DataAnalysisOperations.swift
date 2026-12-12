@@ -350,7 +350,7 @@ struct SaveDataOperation: MathOperation {
         }
 
         let csv = values.joined(separator: ",")
-        try csv.write(toFile: filepath, atomically: true, encoding: .utf8)
+        try csv.write(to: WorkspaceFiles.resolve(filepath), atomically: true, encoding: .utf8)
 
         return .string("Data saved to \(filepath)")
     }

@@ -28,7 +28,7 @@ final class VariableStore {
     }
 
     private static func legacy(_ raw: [String: Any]?) -> [String: OperationResult] {
-        let values = (raw ?? [:]).compactMapValues { ($0 as? String).map(OperationResult.legacy) }
+        let values = (raw ?? [:]).compactMapValues { ($0 as? String).map { OperationResult.legacy($0) } }
         return values.filter { $0.key != "$" }
     }
 
