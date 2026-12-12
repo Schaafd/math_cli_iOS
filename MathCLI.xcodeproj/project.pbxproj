@@ -7,6 +7,13 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		2A579F395218A3740D02B534 /* ProStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 48BAAFEF3DE5609BC04D1120 /* ProStore.swift */; };
+		E7DA54B2058C9F30E40A6B22 /* NotebookTransfer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C711AE9A59F062414B8FF98 /* NotebookTransfer.swift */; };
+		E92A7AB8E8853EF4E3856349 /* WorkspaceGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9DB88A15DF9C15A28C2DC047 /* WorkspaceGeometry.swift */; };
+		D98D4BC147AAE91D4778F821 /* ResultChart.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8A33F18AC95A9565D1A4B62 /* ResultChart.swift */; };
+		15329BF76155C21D80BBD267 /* Recipes.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAAB8740638C2643C1C18512 /* Recipes.swift */; };
+		9C5A462C707CD9F3EF623591 /* Keypad.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E838473CF15A0CA85390E58 /* Keypad.swift */; };
+		4852C28467686B7A8266A078 /* Appearance.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3CE390250CD71BB644865EA1 /* Appearance.swift */; };
 		873BA23A65EBBB96298966D5 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 5674B697FF0560A7F292D9E5 /* PrivacyInfo.xcprivacy */; };
 		5FEC62DB38D8D5F21C1383E1 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 99F061ECA3B42128CEDA4965 /* Assets.xcassets */; };
 		925A70066E1977B728C2952E /* TableLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E8F98DD48F06591C49D6AC0 /* TableLibrary.swift */; };
@@ -71,6 +78,13 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		48BAAFEF3DE5609BC04D1120 /* ProStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProStore.swift; sourceTree = "<group>"; };
+		9C711AE9A59F062414B8FF98 /* NotebookTransfer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotebookTransfer.swift; sourceTree = "<group>"; };
+		9DB88A15DF9C15A28C2DC047 /* WorkspaceGeometry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkspaceGeometry.swift; sourceTree = "<group>"; };
+		B8A33F18AC95A9565D1A4B62 /* ResultChart.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ResultChart.swift; sourceTree = "<group>"; };
+		DAAB8740638C2643C1C18512 /* Recipes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Recipes.swift; sourceTree = "<group>"; };
+		7E838473CF15A0CA85390E58 /* Keypad.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Keypad.swift; sourceTree = "<group>"; };
+		3CE390250CD71BB644865EA1 /* Appearance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Appearance.swift; sourceTree = "<group>"; };
 		5674B697FF0560A7F292D9E5 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = Resources/PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		99F061ECA3B42128CEDA4965 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Resources/Assets.xcassets; sourceTree = "<group>"; };
 		3E8F98DD48F06591C49D6AC0 /* TableLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TableLibrary.swift; sourceTree = "<group>"; };
@@ -202,6 +216,7 @@
 		EB937D332EB717B100544AFD /* App */ = {
 			isa = PBXGroup;
 			children = (
+				3CE390250CD71BB644865EA1 /* Appearance.swift */,
 				EBB62D852EB7C9A300DCAECA /* MathCLIApp.swift */,
 			);
 			path = App;
@@ -453,6 +468,10 @@
 		EB937D4E2EB721A900544AFD /* Calculator */ = {
 			isa = PBXGroup;
 			children = (
+				9DB88A15DF9C15A28C2DC047 /* WorkspaceGeometry.swift */,
+				B8A33F18AC95A9565D1A4B62 /* ResultChart.swift */,
+				DAAB8740638C2643C1C18512 /* Recipes.swift */,
+				7E838473CF15A0CA85390E58 /* Keypad.swift */,
 				EBB62DB52EB7CAD200DCAECA /* CalculatorView.swift */,
 				EBB62DB62EB7CAD200DCAECA /* CalculatorViewModel.swift */,
 				EBB62DB72EB7CAD200DCAECA /* OperationBrowserView.swift */,
@@ -463,6 +482,7 @@
 		EB937D4F2EB721AE00544AFD /* History */ = {
 			isa = PBXGroup;
 			children = (
+				9C711AE9A59F062414B8FF98 /* NotebookTransfer.swift */,
 				EBB62DBB2EB7CAD900DCAECA /* HistoryView.swift */,
 				EB877A492EC041C7003BF8AD /* Session.swift */,
 			);
@@ -472,6 +492,7 @@
 		EB937D502EB721B100544AFD /* Settings */ = {
 			isa = PBXGroup;
 			children = (
+				48BAAFEF3DE5609BC04D1120 /* ProStore.swift */,
 				EBB62DBD2EB7CADF00DCAECA /* SettingsView.swift */,
 			);
 			path = Settings;
@@ -682,6 +703,13 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				2A579F395218A3740D02B534 /* ProStore.swift in Sources */,
+				E7DA54B2058C9F30E40A6B22 /* NotebookTransfer.swift in Sources */,
+				E92A7AB8E8853EF4E3856349 /* WorkspaceGeometry.swift in Sources */,
+				D98D4BC147AAE91D4778F821 /* ResultChart.swift in Sources */,
+				15329BF76155C21D80BBD267 /* Recipes.swift in Sources */,
+				9C5A462C707CD9F3EF623591 /* Keypad.swift in Sources */,
+				4852C28467686B7A8266A078 /* Appearance.swift in Sources */,
 				925A70066E1977B728C2952E /* TableLibrary.swift in Sources */,
 				15B3EFC9485751F6894CBB3C /* Algebra.swift in Sources */,
 				BBBF457D1B23787145760AAE /* MatrixInput.swift in Sources */,

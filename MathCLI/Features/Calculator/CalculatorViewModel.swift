@@ -1,292 +1,246 @@
-//
-//  CalculatorViewModel.swift
-//  MathCLI
-//
-//  View model for calculator logic
-//
-
 import Foundation
-import SwiftUI
-import Combine
+import Observation
+
+enum WorkspaceSheet: Identifiable {
+    case notebooks, history, settings, commands, memory, recipes, pro, detail(HistoryEntry)
+
+    var id: String {
+        switch self {
+        case .notebooks: "notebooks"
+        case .history: "history"
+        case .settings: "settings"
+        case .commands: "commands"
+        case .memory: "memory"
+        case .recipes: "recipes"
+        case .pro: "pro"
+        case .detail(let entry): entry.id.uuidString
+        }
+    }
+}
+
+extension OperationResult {
+    var copyText: String {
+        switch self {
+        case .number, .array, .matrix, .string: return argument
+        case .dataFrame(let table):
+            if let data = try? table.write(format: "csv") { return String(decoding: data, as: UTF8.self) }
+            return description
+        default: return description
+        }
+    }
+
+    func displayed(places: Int) -> String {
+        switch self {
+        case .string(let text): return text
+        case .number(let n):
+            guard n.isFinite, n != 0, Int(exactly: n) == nil else { return description }
+            let count = min(max(0, places), 15)
+            if abs(n) < pow(10.0, -Double(max(1, count))) || abs(n) >= 1e15 {
+                return String(format: "%.*g", max(1, count), n)
+            }
+            var text = String(format: "%.*f", count, n)
+            if text.contains(".") {
+                while text.hasSuffix("0") { text.removeLast() }
+                if text.hasSuffix(".") { text.removeLast() }
+            }
+            return text == "-0" ? "0" : text
+        default: return description
+        }
+    }
+}
+
+/// Keypad input stays valid as calculator language. A hardware keyboard,
+/// pasted command, recipe and keypad all go through the same execution path.
+enum KeypadEdit {
+    private static let operators = "+-−*/×÷^%"
+    private static let endings = ")π!"
+    private static let functions = ["sqrt", "ln", "log", "sin", "cos", "tan", "abs", "exp", "asin", "acos", "atan"]
+
+    static func insert(_ key: String, into source: String, continueAnswer: Bool) -> String {
+        var text = source
+        let last = text.last ?? " "
+        let endsValue = last.isNumber || endings.contains(last) || text.hasSuffix("ans") || last == "."
+        if key == "AC" { return "" }
+        if key == "delete" {
+            if let fn = functions.first(where: { text.hasSuffix($0 + "(") }) {
+                // Delete the full inverse trig function instead of leaving an "a".
+                let count = ["sin", "cos", "tan"].contains(fn) && text.hasSuffix("a" + fn + "(") ? 2 : 1
+                return String(text.dropLast(fn.count + count))
+            }
+            return String(text.dropLast(text.hasSuffix("ans") ? 3 : 1))
+        }
+        if key == "±" {
+            if text.isEmpty { return continueAnswer ? "−ans" : "−" }
+            if text == "−" || text == "-" { return "" }
+            if operators.contains(last) && last != "-" && last != "−" { return text + "−" }
+            let index = text.lastIndex { operators.contains($0) || $0 == "(" || $0 == "," || $0.isWhitespace }
+            if let index, text[index] == "−" || text[index] == "-" {
+                let before = text[..<index].last
+                if before == nil || before.map({ operators.contains($0) || $0 == "(" || $0 == "," }) == true {
+                    text.remove(at: index)
+                    return text
+                }
+            }
+            let start = index.map { text.index(after: $0) } ?? text.startIndex
+            text.insert("−", at: start)
+            return text
+        }
+        if key == "()" {
+            let depth = text.reduce(0) { $0 + ($1 == "(" ? 1 : ($1 == ")" ? -1 : 0)) }
+            if endsValue && depth > 0 { return text + ")" }
+            return text + (endsValue ? "×(" : "(")
+        }
+        if key != "%", key.count == 1, let symbol = key.first, operators.contains(symbol) {
+            if text.isEmpty {
+                if continueAnswer { return "ans" + key }
+                return symbol == "−" || symbol == "-" ? key : ""
+            }
+            if operators.contains(last) {
+                if (symbol == "−" || symbol == "-") && "×÷*/^".contains(last) { return text + key }
+                if text.count == 1 { return text }
+                text.removeLast()
+            }
+            return text + key
+        }
+        if key == "x²" || key == "!" || key == "%" {
+            let suffix = key == "x²" ? "^2" : (key == "%" ? "÷100" : "!")
+            if text.isEmpty { return continueAnswer ? "ans" + suffix : "" }
+            return endsValue ? text + suffix : text
+        }
+        if key == "." {
+            if endings.contains(last) || text.hasSuffix("ans") { return text + "×0." }
+            let trailing = text.reversed().prefix { $0.isNumber || $0 == "." }
+            if trailing.contains(".") { return text }
+            return text + (trailing.isEmpty ? "0." : ".")
+        }
+        if key.first?.isNumber == true {
+            if endings.contains(last) || text.hasSuffix("ans") { return text + "×" + key }
+            if text == "0" { return key }
+            return text + key
+        }
+        if key.hasSuffix("("), text.isEmpty && continueAnswer { return key + "ans)" }
+        if key == "π" || key == "ans" || key.hasSuffix("(") {
+            return text + (endsValue ? "×" : "") + key
+        }
+        return text + key
+    }
+}
 
 @MainActor
-class CalculatorViewModel: ObservableObject {
-    @Published var inputText: String = ""
-    @Published var outputLines: [OutputLine] = []
-    @Published var suggestions: [String] = []
-    @Published var showSuggestions: Bool = false
-    @Published var errorMessage: String?
+@Observable
+final class CalculatorViewModel {
+    let sessions: SessionManager
+    let engine = OperationExecutor()
+    var sheet: WorkspaceSheet?
+    var error: String?
+    private(set) var preview: OperationResult?
+    private(set) var keyPress = 0
+    private(set) var success = 0
+    private(set) var failure = 0
+    var commandFilter = ""
+    var requestKeyboard = 0
+    var copied = false
+    private let defaults: UserDefaults
 
-    private let executor: OperationExecutor
-    private let registry: OperationRegistry
-    private let variableStore: VariableStore
-    var historyManager: HistoryManager?
+    init(sessions: SessionManager, defaults: UserDefaults? = nil) {
+        self.sessions = sessions
+        self.defaults = defaults ?? WorkspaceDefaults.current
+    }
 
-    struct OutputLine: Identifiable {
-        let id = UUID()
-        let type: LineType
-        let text: String
-        let timestamp: Date
+    var history: HistoryManager { sessions.history }
+    var input: String { sessions.draft }
+    var visible: [HistoryEntry] {
+        let cut = sessions.currentSession?.clearedThrough ?? .distantPast
+        return Array(history.entries.prefix(60).prefix { $0.timestamp > cut })
+    }
+    var last: HistoryEntry? {
+        guard let entry = history.entries.first,
+              entry.timestamp > (sessions.currentSession?.clearedThrough ?? .distantPast) else { return nil }
+        return entry
+    }
 
-        enum LineType {
-            case command
-            case result
-            case error
-            case info
-        }
+    func edit(_ text: String) {
+        sessions.draft = text
+        error = nil
+        preview = nil
+    }
 
-        var color: Color {
-            switch type {
-            case .command: return .cyan
-            case .result: return .green
-            case .error: return .red
-            case .info: return .orange
-            }
+    func refreshPreview() {
+        let source = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !source.isEmpty, error == nil, Double(source) == nil else { preview = nil; return }
+        preview = engine.preview(source)
+    }
+
+    func resetForSession() {
+        error = nil
+        preview = nil
+        copied = false
+    }
+
+    func press(_ key: String) {
+        keyPress &+= 1
+        if key == "AC" && input.isEmpty {
+            clearDisplay()
+        } else if key == "delete" && input.isEmpty {
+            if let previous = last { edit(previous.command) }
+        } else {
+            let hasAnswer = input.isEmpty && last != nil && engine.lastResult.scalar != nil
+            edit(KeypadEdit.insert(key, into: input, continueAnswer: hasAnswer))
         }
     }
 
-    init(historyManager: HistoryManager? = nil) {
-        self.executor = OperationExecutor()
-        self.registry = OperationRegistry.shared
-        self.variableStore = VariableStore.shared
-        self.historyManager = historyManager
-
-        // Welcome message will be added by loadSessionHistory when session is set up
-        // This keeps the init clean and allows proper history restoration
+    func clearDisplay() {
+        edit("")
+        sessions.currentSession?.clearedThrough = max(history.entries.first?.timestamp ?? .distantPast, Date())
+        history.saveHistory()
     }
 
-    func executeCommand() {
-        let command = inputText.trimmingCharacters(in: .whitespacesAndNewlines)
+    func use(_ text: String, type: Bool = false) {
+        edit(text)
+        sheet = nil
+        if type { requestKeyboard &+= 1 }
+    }
+
+    func openCommands(_ query: String = "") {
+        commandFilter = query
+        sheet = .commands
+    }
+
+    func submit() {
+        let command = input.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !command.isEmpty else { return }
-
-        // Add command to output
-        addOutputLine("> \(command)", type: .command)
-
-        // Handle special commands
-        if handleSpecialCommand(command) {
-            inputText = ""
+        let tuple = command.split(maxSplits: 1, whereSeparator: \.isWhitespace)
+        switch tuple.first?.lowercased() {
+        case "help", "categories", "ops", "operations":
+            edit("")
+            openCommands(tuple.count > 1 ? String(tuple[1]) : "")
             return
-        }
-
-        // Execute the command
-        do {
-            let result = try executor.execute(command: command)
-
-            // Add result to output
-            let resultText = result.description
-            if !resultText.isEmpty {
-                addOutputLine(resultText, type: .result)
-            }
-
-            // Add to history
-            historyManager?.addEntry(command: command, result: resultText)
-
-            errorMessage = nil
-        } catch {
-            let errorText = error.localizedDescription
-            addOutputLine(errorText, type: .error)
-            errorMessage = errorText
-
-            // Suggest similar operations if not found
-            if case OperationError.operationNotFound(let name) = error {
-                suggestSimilarOperations(name)
-            }
-        }
-
-        inputText = ""
-    }
-
-    func updateSuggestions() {
-        let trimmed = inputText.trimmingCharacters(in: .whitespacesAndNewlines)
-
-        guard !trimmed.isEmpty else {
-            suggestions = []
-            showSuggestions = false
-            return
-        }
-
-        // Get operation name (first word)
-        let components = trimmed.components(separatedBy: " ")
-        let operationName = components[0]
-
-        // Search for matching operations
-        let matches = registry.searchOperations(query: operationName)
-
-        suggestions = matches.prefix(5).map { $0.0 }
-        showSuggestions = !suggestions.isEmpty && !trimmed.contains(" ")
-    }
-
-    func selectSuggestion(_ suggestion: String) {
-        inputText = suggestion + " "
-        suggestions = []
-        showSuggestions = false
-    }
-
-    func addOutputLine(_ text: String, type: OutputLine.LineType) {
-        let line = OutputLine(type: type, text: text, timestamp: Date())
-        outputLines.append(line)
-
-        // Limit output lines to prevent memory issues
-        if outputLines.count > 500 {
-            outputLines.removeFirst(100)
-        }
-    }
-
-    func loadSessionHistory(_ session: Session) {
-        // Clear current output
-        outputLines.removeAll()
-
-        // Add welcome message
-        addOutputLine("Welcome to Math CLI", type: .info)
-        addOutputLine("Type an operation or 'help' for commands", type: .info)
-        addOutputLine("", type: .info)
-
-        // Load history entries from session and recreate output lines
-        let sortedEntries = session.entries.sorted(by: { $0.timestamp < $1.timestamp })
-        for entry in sortedEntries {
-            // Add command line
-            addOutputLine("> \(entry.command)", type: .command)
-            // Add result line (with original timestamp)
-            let resultLine = OutputLine(type: .result, text: entry.result, timestamp: entry.timestamp)
-            outputLines.append(resultLine)
-        }
-    }
-
-    private func handleSpecialCommand(_ command: String) -> Bool {
-        let components = command.components(separatedBy: " ")
-        let cmd = components[0].lowercased()
-
-        switch cmd {
-        case "help":
-            showHelp()
-            return true
-
         case "clear", "cls":
-            clearOutput()
-            return true
-
-        case "vars":
-            showVariables()
-            return true
-
-        case "funcs":
-            showFunctions()
-            return true
-
-        case "categories":
-            showCategories()
-            return true
-
-        case "ops", "operations":
-            if components.count > 1 {
-                showOperationsInCategory(components[1])
-            } else {
-                showAllOperations()
-            }
-            return true
-
-        default:
-            return false
-        }
-    }
-
-    private func showHelp() {
-        addOutputLine("Available Commands:", type: .info)
-        addOutputLine("  help - Show this help message", type: .info)
-        addOutputLine("  clear - Clear output", type: .info)
-        addOutputLine("  vars - Show all variables", type: .info)
-        addOutputLine("  funcs - Show all user functions", type: .info)
-        addOutputLine("  categories - Show operation categories", type: .info)
-        addOutputLine("  ops [category] - Show operations", type: .info)
-        addOutputLine("", type: .info)
-        addOutputLine("Examples:", type: .info)
-        addOutputLine("  add 5 10", type: .info)
-        addOutputLine("  set x 42", type: .info)
-        addOutputLine("  multiply $x 2", type: .info)
-        addOutputLine("  add 5 10 | multiply 2", type: .info)
-    }
-
-    private func clearOutput() {
-        outputLines.removeAll()
-        addOutputLine("Output cleared", type: .info)
-    }
-
-    private func showVariables() {
-        let vars = variableStore.getAllVariables()
-
-        if vars.isEmpty {
-            addOutputLine("No variables defined", type: .info)
-        } else {
-            addOutputLine("Variables:", type: .info)
-            for (name, value) in vars.sorted(by: { $0.key < $1.key }) {
-                addOutputLine("  \(name) = \(value.description)", type: .info)
-            }
-        }
-    }
-
-    private func showFunctions() {
-        let functions = FunctionRegistry.shared.getAllFunctions()
-
-        if functions.isEmpty {
-            addOutputLine("No user functions defined", type: .info)
-        } else {
-            addOutputLine("User Functions:", type: .info)
-            for function in functions {
-                let params = function.parameters.joined(separator: ", ")
-                addOutputLine("  \(function.name)(\(params)) = \(function.body)", type: .info)
-            }
-        }
-    }
-
-    private func showCategories() {
-        let categories = registry.getAvailableCategories()
-        addOutputLine("Operation Categories:", type: .info)
-        for category in categories {
-            let count = registry.getOperations(in: category).count
-            addOutputLine("  \(category.rawValue) (\(count) operations)", type: .info)
-        }
-    }
-
-    private func showAllOperations() {
-        let allOps = registry.getAllOperationNames()
-        addOutputLine("All Operations (\(allOps.count)):", type: .info)
-
-        let columns = 3
-        var current = ""
-        for (index, op) in allOps.enumerated() {
-            current += op.padding(toLength: 25, withPad: " ", startingAt: 0)
-            if (index + 1) % columns == 0 {
-                addOutputLine("  \(current)", type: .info)
-                current = ""
-            }
-        }
-        if !current.isEmpty {
-            addOutputLine("  \(current)", type: .info)
-        }
-    }
-
-    private func showOperationsInCategory(_ categoryName: String) {
-        guard let category = OperationCategory.allCases.first(where: {
-            $0.rawValue.lowercased() == categoryName.lowercased()
-        }) else {
-            addOutputLine("Category not found: \(categoryName)", type: .error)
+            clearDisplay()
             return
+        case "history":
+            edit("")
+            sheet = .history
+            return
+        default: break
         }
-
-        let ops = registry.getOperations(in: category)
-        addOutputLine("\(category.rawValue) Operations:", type: .info)
-        for (name, _) in ops {
-            addOutputLine("  \(name)", type: .info)
-        }
-    }
-
-    private func suggestSimilarOperations(_ name: String) {
-        let similar = registry.searchOperations(query: name)
-        if !similar.isEmpty {
-            addOutputLine("Did you mean:", type: .info)
-            for (opName, _) in similar.prefix(3) {
-                addOutputLine("  \(opName)", type: .info)
+        do {
+            let value = try engine.execute(command: command)
+            edit("")
+            history.maxEntries = (defaults.object(forKey: "historyLimit") as? Int).map { max(0, $0) } ?? 1000
+            if let cut = sessions.currentSession?.clearedThrough, cut >= Date() {
+                sessions.currentSession?.clearedThrough = Date().addingTimeInterval(-0.001)
             }
+            let result: String
+            if case .string(let string) = value { result = string }
+            else { result = value.description }
+            history.addEntry(command: command, result: result, value: value)
+            if let issue = VariableStore.shared.warning { history.saveError = issue }
+            success &+= 1
+        } catch {
+            self.error = error.localizedDescription
+            preview = nil
+            failure &+= 1
         }
     }
 }

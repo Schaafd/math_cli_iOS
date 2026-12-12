@@ -1,23 +1,13 @@
-//
-//  MathCLIUITestsLaunchTests.swift
-//  MathCLIUITests
-//
-
 import XCTest
 
 final class MathCLIUITestsLaunchTests: XCTestCase {
-    override func setUpWithError() throws {
-        continueAfterFailure = false
-    }
-
     @MainActor
-    func testLaunchShowsCalculator() throws {
-        let app = XCUIApplication()
-        app.launchArguments = ["-UITestMode"]
-        app.launch()
-
-        XCTAssertTrue(app.tabBars.buttons["Calculator"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.textFields["CalculatorInput"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["Welcome to Math CLI"].exists)
+    func testLaunchShowsCalculatorAtLargeType() {
+        let app = launchCalculator(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityExtraExtraLarge"])
+        XCTAssertFalse(app.keyboards.firstMatch.exists)
+        XCTAssertTrue(app.buttons["OpenLibrary"].isHittable)
+        XCTAssertTrue(app.buttons["ExecuteButton"].isHittable)
+        XCTAssertTrue(app.buttons["Key.9"].isHittable)
+        capture("13-large-text")
     }
 }

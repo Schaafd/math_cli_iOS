@@ -1,15 +1,5 @@
-//
-//  Session.swift
-//  MathCLI
-//
-//  SwiftData model for calculation sessions
-//
-
 import Foundation
 import SwiftData
-import OSLog
-
-private let sessionLogger = Logger(subsystem: "com.codingzen.MathCLI", category: "Session")
 
 @Model
 final class Session {
@@ -17,197 +7,115 @@ final class Session {
     var name: String
     var createdAt: Date
     var isActive: Bool
+    var draft: String?
+    var clearedThrough: Date?
     @Relationship(deleteRule: .cascade, inverse: \HistoryEntry.session)
     var entries: [HistoryEntry] = []
 
     init(name: String, createdAt: Date = Date(), isActive: Bool = false) {
-        self.id = UUID()
+        id = UUID()
         self.name = name
         self.createdAt = createdAt
         self.isActive = isActive
     }
-
-    var entryCount: Int {
-        return entries.count
-    }
 }
-
-// MARK: - Session Manager
 
 @MainActor
 @Observable
-class SessionManager {
-    var currentSession: Session?
-    var sessions: [Session] = []
-    private let modelContext: ModelContext
+final class SessionManager {
+    private(set) var currentSession: Session?
+    private(set) var sessions: [Session] = []
+    let history: HistoryManager
+    let modelContext: ModelContext
+    private let defaults: UserDefaults
+    private let selectedKey = "MathCLI.ActiveNotebook"
+    var activeSession: Session? { currentSession }
 
-    // Computed property to match CalculatorView expectations
-    var activeSession: Session? {
-        return currentSession
-    }
-
-    init(modelContext: ModelContext) {
+    init(modelContext: ModelContext, defaults: UserDefaults? = nil) {
         self.modelContext = modelContext
-        loadSessions()
-        loadCurrentSession()
-
-        // Ensure there's always an initial active session
-        if currentSession == nil {
-            let _ = createNewSession(name: "Session \(Date().formatted(date: .abbreviated, time: .shortened))")
-        }
-    }
-
-    func createSession(name: String? = nil) -> Session {
-        return createNewSession(name: name)
-    }
-
-    func createNewSession(name: String? = nil) -> Session {
-        // Don't close existing sessions - keep them as active tabs
-        // Just create a new active session and add it to the tabs
-
-        let sessionName = name ?? "Session \(Date().formatted(date: .abbreviated, time: .shortened))"
-        let session = Session(name: sessionName, isActive: true)
-
-        modelContext.insert(session)
-        currentSession = session
-
+        self.defaults = defaults ?? WorkspaceDefaults.current
+        self.history = HistoryManager(modelContext: modelContext)
         do {
-            try modelContext.save()
-            loadSessions() // Refresh the sessions array
+            sessions = try modelContext.fetch(FetchDescriptor<Session>(sortBy: [SortDescriptor(\.createdAt, order: .reverse)]))
+            let selected = self.defaults.string(forKey: selectedKey)
+            if let saved = sessions.first(where: { $0.isActive && $0.id.uuidString == selected }) ??
+                sessions.first(where: \.isActive) ?? sessions.first {
+                switchToSession(saved)
+            } else {
+                createSession(name: "Scratchpad")
+            }
         } catch {
-            sessionLogger.error("Failed to save new session: \(error.localizedDescription)")
+            history.saveError = "Notebooks couldn’t be read. Please reopen Math CLI. Your saved data hasn’t been replaced."
         }
+    }
 
+    var draft: String {
+        get { currentSession?.draft ?? "" }
+        set {
+            if newValue != draft { currentSession?.draft = newValue.isEmpty ? nil : newValue }
+        }
+    }
+
+    @discardableResult
+    func createSession(name: String? = nil) -> Session {
+        let title = name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        var n = sessions.count + 1
+        let names = Set(sessions.map(\.name))
+        while names.contains("Notebook \(n)") { n += 1 }
+        let session = Session(name: title.isEmpty ? "Notebook \(n)" : String(title.prefix(80)), isActive: true)
+        modelContext.insert(session)
+        sessions.insert(session, at: 0)
+        switchToSession(session)
         return session
     }
 
     func switchToSession(_ session: Session) {
-        // Just switch the current session without deactivating others
-        // This allows multiple sessions to remain active (open in tabs)
+        if !session.isActive { session.isActive = true }
         currentSession = session
-
-        do {
-            try modelContext.save()
-            loadSessions() // Refresh the sessions array
-        } catch {
-            sessionLogger.error("Failed to switch session: \(error.localizedDescription)")
-        }
-    }
-
-    func reopenSession(_ session: Session) {
-        // Activate the session without deactivating others
-        session.isActive = true
-
-        // Switch to this session
-        currentSession = session
-
-        do {
-            try modelContext.save()
-            loadSessions() // Refresh the sessions array
-        } catch {
-            sessionLogger.error("Failed to reopen session: \(error.localizedDescription)")
-        }
+        VariableStore.shared.setSession(session.id)
+        FunctionRegistry.shared.setSession(session.id)
+        history.setCurrentSession(session)
+        if history.saveHistory() { defaults.set(session.id.uuidString, forKey: selectedKey) }
     }
 
     func closeSession(_ session: Session) {
-        // Don't allow closing the last active session
-        let activeSessions = sessions.filter { $0.isActive }
-        guard activeSessions.count > 1 || !session.isActive else {
-            sessionLogger.info("Ignored request to close the last active session.")
-            return
-        }
-
-        // Mark session as inactive (close the tab)
         session.isActive = false
-
-        // If closing the current session, switch to another active one
-        if currentSession?.id == session.id {
-            if let nextSession = sessions.first(where: { $0.isActive && $0.id != session.id }) {
-                currentSession = nextSession
-            } else {
-                currentSession = nil
-            }
-        }
-
-        do {
-            try modelContext.save()
-            loadSessions() // Refresh the sessions array
-        } catch {
-            sessionLogger.error("Failed to close session: \(error.localizedDescription)")
-        }
+        selectReplacement(for: session.id)
     }
 
     func deleteSession(_ session: Session) {
-        // If deleting the current session, set current to nil
-        if currentSession?.id == session.id {
-            currentSession = nil
-        }
-
+        let id = session.id
+        sessions.removeAll { $0.id == id }
         modelContext.delete(session)
+        selectReplacement(for: id)
+        guard history.saveError == nil else { return }
+        VariableStore.shared.removeSession(id)
+        FunctionRegistry.shared.removeSession(id)
+        TableLibrary.shared.removeSession(id)
+    }
 
-        do {
-            try modelContext.save()
-            loadSessions() // Refresh the sessions array
-        } catch {
-            sessionLogger.error("Failed to delete session: \(error.localizedDescription)")
+    private func selectReplacement(for id: UUID) {
+        if currentSession?.id == id {
+            if let next = sessions.first(where: { $0.isActive && $0.id != id }) {
+                switchToSession(next)
+            } else {
+                createSession(name: sessions.isEmpty ? "Scratchpad" : nil)
+            }
+        } else {
+            history.saveHistory()
         }
     }
 
     func renameSession(_ session: Session, newName: String) {
-        session.name = newName
-        
-        do {
-            try modelContext.save()
-            loadSessions() // Refresh the sessions array
-        } catch {
-            sessionLogger.error("Failed to rename session: \(error.localizedDescription)")
-        }
+        let trimmed = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        session.name = String(trimmed.prefix(80))
+        history.saveHistory()
     }
 
-    func closeCurrentSession() {
-        currentSession?.isActive = false
-        currentSession = nil
-        
-        do {
-            try modelContext.save()
-            loadSessions() // Refresh the sessions array
-        } catch {
-            sessionLogger.error("Failed to close session: \(error.localizedDescription)")
-        }
-    }
-
-    private func loadSessions() {
-        do {
-            let descriptor = FetchDescriptor<Session>(
-                sortBy: [SortDescriptor(\.createdAt, order: .reverse)]
-            )
-            sessions = try modelContext.fetch(descriptor)
-        } catch {
-            sessionLogger.error("Failed to load sessions: \(error.localizedDescription)")
-            sessions = []
-        }
-    }
-
-    private func loadCurrentSession() {
-        do {
-            let descriptor = FetchDescriptor<Session>(
-                predicate: #Predicate<Session> { session in
-                    session.isActive == true
-                },
-                sortBy: [SortDescriptor(\.createdAt, order: .reverse)]
-            )
-            let activeSessions = try modelContext.fetch(descriptor)
-            currentSession = activeSessions.first
-        } catch {
-            sessionLogger.error("Failed to load current session: \(error.localizedDescription)")
-        }
-    }
-
-    func ensureActiveSession() -> Session {
-        if let current = currentSession, current.isActive {
-            return current
-        } else {
-            return createNewSession()
-        }
+    func didImport(_ notebooks: [Session]) {
+        guard let first = notebooks.first else { return }
+        sessions.insert(contentsOf: notebooks, at: 0)
+        switchToSession(first)
     }
 }

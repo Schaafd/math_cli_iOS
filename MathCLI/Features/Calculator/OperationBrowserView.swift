@@ -1,201 +1,280 @@
-//
-//  OperationBrowserView.swift
-//  MathCLI
-//
-//  Browse all available operations by category
-//
-
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct OperationBrowserView: View {
-    @Environment(\.mathCLITheme) private var appTheme
-    @State private var searchText = ""
-    @State private var selectedCategory: OperationCategory?
-
+    enum Page: String, CaseIterable { case commands = "Commands", memory = "Memory", recipes = "Recipes" }
+    @Environment(CalculatorViewModel.self) private var model
+    @Environment(\.palette) private var palette
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var page = Page.commands
+    @State private var query = ""
+    @State private var category: OperationCategory?
+    @AppStorage("pinnedCommands") private var saved = ""
     private let registry = OperationRegistry.shared
 
-    var filteredCategories: [OperationCategory] {
-        registry.getAvailableCategories()
+    private var pinned: [CalculatorOperation] {
+        let names = (try? JSONDecoder().decode([String].self, from: Data(saved.utf8))) ?? []
+        return names.compactMap { registry.getOperation(name: $0) }
+    }
+
+    private var results: [CalculatorOperation] {
+        let candidates = query.isEmpty ? registry.sorted : registry.searchOperations(query: query).map(\.1)
+        if let category { return candidates.filter { $0.category == category } }
+        return candidates
     }
 
     var body: some View {
-        NavigationStack {
-            List {
-                ForEach(filteredCategories, id: \.self) { category in
-                    NavigationLink {
-                        CategoryDetailView(category: category)
-                    } label: {
-                        CategoryRow(category: category)
+        VStack(spacing: 0) {
+            Picker("Library", selection: $page) {
+                ForEach(Page.allCases, id: \.self) { choice in Text(choice.rawValue).tag(choice) }
+            }
+            .pickerStyle(.segmented)
+            .padding(.horizontal).padding(.vertical, 8)
+            .accessibilityIdentifier("LibraryPages")
+            switch page {
+            case .commands: commandList
+            case .memory: MemoryView()
+            case .recipes: RecipesView()
+            }
+        }
+        .background(Color(uiColor: .systemGroupedBackground))
+        .navigationTitle("Library")
+        .onAppear {
+            if !model.commandFilter.isEmpty {
+                query = model.commandFilter
+                model.commandFilter = ""
+            }
+        }
+    }
+
+    private var commandList: some View {
+        let items = results
+        let favorites = pinned
+        return VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                    TextField("Search \(registry.count) commands", text: $query)
+                        .autocorrectionDisabled().textInputAutocapitalization(.never)
+                        .submitLabel(.search)
+                        .accessibilityIdentifier("SearchCommands")
+                    if !query.isEmpty {
+                        Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
+                            .accessibilityLabel("Clear search")
                     }
                 }
-                .listRowBackground(appTheme.surface)
+                .padding(.horizontal, 12).frame(minHeight: 44)
+                .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
+                Menu {
+                    Picker("Category", selection: $category) {
+                        Text("All categories").tag(Optional<OperationCategory>.none)
+                        ForEach(registry.getAvailableCategories(), id: \.self) { item in
+                            Text(item.rawValue).tag(Optional(item))
+                        }
+                    }
+                } label: {
+                    Image(systemName: category == nil ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
+                        .font(.title2).frame(width: 44, height: 44)
+                }.accessibilityLabel("Filter by category")
             }
-            .searchable(text: $searchText, prompt: "Search operations")
-            .navigationTitle("Operations")
-            .scrollContentBackground(.hidden)
-            .background(appTheme.background)
+            .padding(.horizontal)
+            .padding(.top, 4)
+            if let category {
+                Button { self.category = nil } label: {
+                    Label(category.rawValue, systemImage: "xmark.circle.fill")
+                        .font(.callout.weight(.medium)).frame(minHeight: 44)
+                }
+            }
+            if items.isEmpty {
+                ContentUnavailableView.search(text: query)
+            } else {
+                List {
+                    if query.isEmpty && category == nil {
+                        if !favorites.isEmpty {
+                            Section("Pinned") {
+                                ForEach(favorites) { command in commandRow(command, pinned: true) }
+                            }
+                        } else {
+                            Section("Start here") {
+                                ForEach(["mean", "plot", "set"].compactMap { registry.getOperation(name: $0) }) { command in
+                                    commandRow(command, pinned: false)
+                                }
+                            }
+                        }
+                    }
+                    Section(query.isEmpty && category == nil ? "All commands" : "\(items.count) matches") {
+                        ForEach(items) { command in
+                            commandRow(command, pinned: favorites.contains { $0.name == command.name })
+                        }
+                    }
+                }
+                .listSectionSpacing(16)
+                .contentMargins(.top, 12)
+                .scrollDismissesKeyboard(.interactively)
+            }
         }
+    }
+
+    private func commandRow(_ command: CalculatorOperation, pinned: Bool) -> some View {
+        let ref = registry.references[command.name]
+        return NavigationLink {
+            CommandGuide(command: command, reference: ref, togglePin: { toggle(command) },
+                         pinned: self.pinned.contains { $0.name == command.name })
+        } label: {
+            VStack(alignment: .leading, spacing: 5) {
+                HStack {
+                    Text(command.name)
+                        .font(.system(.body, design: .monospaced, weight: .semibold))
+                        .foregroundStyle(palette.tint)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if pinned {
+                        Image(systemName: "pin.fill").font(.caption).foregroundStyle(palette.tint).accessibilityLabel("Pinned")
+                    }
+                }
+                Text(ref?.help ?? command.help).font(.subheadline).foregroundStyle(.secondary)
+                    .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+            }
+            .padding(.vertical, 5)
+        }
+        .accessibilityIdentifier("Command." + command.name)
+        .swipeActions {
+            Button { toggle(command) } label: {
+                Label(pinned ? "Unpin" : "Pin", systemImage: pinned ? "pin.slash" : "pin")
+            }.tint(palette.tint)
+        }
+    }
+
+    private func toggle(_ command: CalculatorOperation) {
+        var names = pinned.map(\.name)
+        if names.contains(command.name) { names.removeAll { $0 == command.name } }
+        else { names.append(command.name) }
+        if let data = try? JSONEncoder().encode(names) { saved = String(decoding: data, as: UTF8.self) }
     }
 }
 
-struct CategoryRow: View {
-    @Environment(\.mathCLITheme) private var appTheme
-
-    let category: OperationCategory
-
-    private let registry = OperationRegistry.shared
-
-    var operationCount: Int {
-        registry.getOperations(in: category).count
-    }
+private struct CommandGuide: View {
+    @Environment(CalculatorViewModel.self) private var model
+    @Environment(\.palette) private var palette
+    let command: CalculatorOperation
+    let reference: CommandReference?
+    let togglePin: () -> Void
+    let pinned: Bool
 
     var body: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(category.rawValue)
-                    .font(.headline)
-                    .foregroundColor(appTheme.primaryText)
-
-                Text("\(operationCount) operations")
-                    .font(.caption)
-                    .foregroundColor(appTheme.secondaryText)
+        Form {
+            Section(command.category.rawValue) {
+                Text(reference?.help ?? command.help)
+                Text(reference?.usage ?? command.name)
+                    .font(.system(.body, design: .monospaced)).textSelection(.enabled)
+                    .foregroundStyle(palette.tint)
+                Button {
+                    let fragment = command.name + (command.arguments.isEmpty ? "" : " ")
+                    let input = model.input
+                    let insertion = input.hasSuffix("|") || input.hasSuffix("| ") ? input.trimmingCharacters(in: .whitespaces) + " " + fragment : fragment
+                    model.use(insertion, type: true)
+                } label: { Label("Insert command", systemImage: "text.cursor") }
+                .accessibilityIdentifier("InsertCommand")
             }
-
-            Spacer()
-
-            Image(systemName: categoryIcon)
-                .foregroundColor(appTheme.accent)
-                .font(.title2)
+            if let example = reference?.example, !example.isEmpty {
+                Section {
+                    Text(example).font(.system(.body, design: .monospaced)).textSelection(.enabled)
+                    Button {
+                        model.use(example)
+                    } label: { Label("Use example", systemImage: "arrow.down.left.square") }
+                    .accessibilityIdentifier("UseExample")
+                } header: { Text("Example") } footer: {
+                    Text("Opens in the calculator. Edit the values or press equals to run.")
+                }
+            }
+            Section {
+                Button(action: togglePin) {
+                    Label(pinned ? "Unpin command" : "Pin command", systemImage: pinned ? "pin.slash" : "pin")
+                }.accessibilityIdentifier("PinCommand")
+            }
         }
-        .padding(.vertical, 4)
-    }
-
-    private var categoryIcon: String {
-        switch category {
-        case .basicArithmetic: return "plus.forwardslash.minus"
-        case .trigonometry: return "waveform"
-        case .advancedMath: return "function"
-        case .statistics: return "chart.bar"
-        case .complexNumbers: return "number.circle"
-        case .matrix: return "grid"
-        case .calculus: return "infinity"
-        case .numberTheory: return "number.square"
-        case .combinatorics: return "shuffle"
-        case .geometry: return "triangle"
-        case .constants: return "c.circle"
-        case .conversions: return "arrow.left.arrow.right"
-        case .variables: return "x.squareroot"
-        case .controlFlow: return "arrow.triangle.branch"
-        case .userFunctions: return "curlybraces"
-        case .scripts: return "doc.text"
-        case .dataAnalysis: return "tablecells"
-        case .dataTransform: return "arrow.up.arrow.down"
-        case .plotting: return "chart.xyaxis.line"
-        case .export: return "square.and.arrow.up"
-        }
+        .navigationTitle(command.name)
     }
 }
 
-struct CategoryDetailView: View {
-    @Environment(\.mathCLITheme) private var appTheme
-
-    let category: OperationCategory
-
-    private let registry = OperationRegistry.shared
-
-    var operations: [(String, CalculatorOperation)] {
-        registry.getOperations(in: category)
-    }
-
+struct MemoryView: View {
+    @Environment(CalculatorViewModel.self) private var model
+    @State private var picker = false
+    @State private var issue: String?
+    @State private var tableNames = TableLibrary.shared.names
+    private let variables = VariableStore.shared
+    private let functions = FunctionRegistry.shared
     var body: some View {
         List {
-            ForEach(operations, id: \.0) { operation in
-                OperationDetailRow(
-                    name: operation.0,
-                    operationType: operation.1
-                )
+            Section {
+                ForEach(variables.getAllVariableNames(), id: \.self) { key in
+                    if let value = variables.get(name: key) {
+                        Button {
+                            model.use(model.input + (key == "ans" ? "ans" : "$" + key))
+                        } label: {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Label(key, systemImage: variables.getPersistentVariableNames().contains(key) ? "globe" : "x.squareroot")
+                                    .font(.system(.body, design: .monospaced))
+                                Text(String(value.displayed(places: 10).prefix(100)))
+                                    .font(.subheadline).lineLimit(2).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
+                Button { model.use("radius = 12", type: true) } label: { Label("Define a variable", systemImage: "plus") }
+            } header: { Text("Variables") } footer: {
+                Text("Use ans for the last answer. To share a value with all notebooks, type persist followed by the variable name.")
             }
-            .listRowBackground(appTheme.surface)
-        }
-        .navigationTitle(category.rawValue)
-        .scrollContentBackground(.hidden)
-        .background(appTheme.background)
-    }
-}
-
-struct OperationDetailRow: View {
-    @Environment(\.mathCLITheme) private var appTheme
-    @AppStorage("calculatorTextFont") private var calculatorTextFont = MathCLITextFont.monospaced.rawValue
-    @AppStorage("calculatorTextColor") private var calculatorTextColor = MathCLITextColor.theme.rawValue
-
-    let name: String
-    let operationType: CalculatorOperation
-
-    @State private var showDetails = false
-
-    private var textFont: MathCLITextFont {
-        MathCLITextFont(rawValue: calculatorTextFont) ?? .monospaced
-    }
-
-    private var bodyTextColor: Color {
-        MathCLITextColor(rawValue: calculatorTextColor)?.color ?? appTheme.primaryText
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text(name)
-                    .font(.system(.body, design: textFont.design))
-                    .fontWeight(.semibold)
-                    .foregroundColor(bodyTextColor)
-
-                Spacer()
-
+            Section {
+                ForEach(functions.getAllFunctions(), id: \.name) { function in
+                    Button { model.use(function.name + " ", type: true) } label: {
+                        VStack(alignment: .leading) {
+                            Text("\(function.name)(\(function.parameters.joined(separator: ", ")))")
+                                .font(.system(.body, design: .monospaced))
+                            Text(function.body).font(.subheadline).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                Button { model.use("def double x = multiply $x 2", type: true) } label: { Label("Define a function", systemImage: "plus") }
+            } header: { Text("Functions") }
+            Section {
+                ForEach(tableNames, id: \.self) { name in
+                    Button { model.use("data_info \"\(name)\"") } label: {
+                        Label(name, systemImage: "tablecells")
+                    }
+                }
+                Button { picker = true } label: { Label("Open CSV or JSON table", systemImage: "folder") }
                 Button {
-                    showDetails.toggle()
-                } label: {
-                    Image(systemName: showDetails ? "chevron.up" : "chevron.down")
-                        .foregroundColor(appTheme.accent)
-                }
-                .accessibilityIdentifier("OperationDetailToggle_\(name)")
-            }
-
-            if showDetails {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Help:")
-                        .font(.caption)
-                        .foregroundColor(appTheme.secondaryText)
-
-                    Text(operationType.help)
-                        .font(.system(.caption, design: textFont.design))
-                        .foregroundColor(bodyTextColor)
-
-                    if !operationType.arguments.isEmpty {
-                        Text("Arguments:")
-                            .font(.caption)
-                            .foregroundColor(appTheme.secondaryText)
-                            .padding(.top, 4)
-
-                        Text(operationType.arguments.joined(separator: ", "))
-                            .font(.system(.caption, design: textFont.design))
-                            .foregroundColor(bodyTextColor)
-                    }
-
-                    if operationType.isVariadic {
-                        Text("Accepts variable number of arguments")
-                            .font(.caption)
-                            .foregroundColor(appTheme.infoText)
-                            .padding(.top, 4)
-                    }
-                }
-                .padding(.leading, 8)
-                .padding(.vertical, 4)
+                    let csv = "city,day,units,cost\nA,Mon,2,5\nB,Tue,4,8\nA,Tue,6,13\nB,Mon,8,16\n"
+                    load(Data(csv.utf8), name: "measures", format: "csv")
+                } label: { Label("Load example data", systemImage: "tablecells.badge.ellipsis") }
+            } header: { Text("Tables") } footer: {
+                Text("Tables stay in this notebook until you close the app. Use save_data to keep a copy in Files.")
             }
         }
-        .padding(.vertical, 4)
+        .contentMargins(.top, 10)
+        .fileImporter(isPresented: $picker, allowedContentTypes: [.commaSeparatedText, .json]) { result in
+            do {
+                let url = try result.get()
+                let accessed = url.startAccessingSecurityScopedResource()
+                defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+                let name = url.deletingPathExtension().lastPathComponent
+                load(try WorkspaceFiles.read(url), name: name, format: url.pathExtension)
+            } catch { issue = error.localizedDescription }
+        }
+        .alert("Can’t open table", isPresented: Binding(get: { issue != nil }, set: { _ in issue = nil })) {
+            Button("OK", role: .cancel) {}
+        } message: { Text(issue ?? "") }
     }
-}
 
-#Preview {
-    OperationBrowserView()
+    private func load(_ data: Data, name: String, format: String) {
+        let base = String(name.map { $0.isLetter || $0.isNumber || $0 == "_" ? $0 : "_" })
+        var label = base
+        var index = 2
+        while tableNames.contains(label) { label = base + "_\(index)"; index += 1 }
+        do {
+            let frame = try DataFrame.read(data, format: format)
+            try TableLibrary.shared.store(frame, as: label)
+            tableNames = TableLibrary.shared.names
+        } catch { issue = error.localizedDescription }
+    }
 }

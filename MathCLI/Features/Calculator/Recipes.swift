@@ -1,0 +1,309 @@
+import SwiftUI
+
+enum RecipePack: String, CaseIterable, Identifiable {
+    case essentials = "Everyday"
+    case geometry = "Geometry"
+    case analysis = "Data analysis"
+    case motion = "Motion"
+
+    var id: String { rawValue }
+    var icon: String {
+        switch self {
+        case .essentials: "percent"
+        case .geometry: "triangle"
+        case .analysis: "chart.xyaxis.line"
+        case .motion: "speedometer"
+        }
+    }
+
+    var cards: [Recipe] {
+        switch self {
+        case .essentials:
+            [
+                Recipe("Percentage change", "({new} - {original}) / abs({original}) * 100", ["120", "80"], unit: "%"),
+                Recipe("Share of a total", "{part} / {total} * 100", ["18", "72"], unit: "%"),
+                Recipe("Split evenly", "{total} / {people}", ["84", "4"])
+            ]
+        case .geometry:
+            [
+                Recipe("Right triangle · hypotenuse", "sqrt({base}^2 + {height}^2)", ["3", "4"]),
+                Recipe("Circle area", "pi * {radius}^2", ["5"]),
+                Recipe("Cylinder volume", "pi * {radius}^2 * {height}", ["2", "8"]),
+                Recipe("Distance between points", "sqrt(({x2}-{x1})^2 + ({y2}-{y1})^2)", ["4", "1", "6", "2"])
+            ]
+        case .analysis:
+            [
+                Recipe("Weighted mean", "({a}*{weight_a} + {b}*{weight_b}) / ({weight_a} + {weight_b})", ["82", "2", "94", "3"]),
+                Recipe("Z-score", "({value} - {mean}) / {deviation}", ["24", "18", "3"]),
+                Recipe("Linear interpolation", "{y1} + ({x}-{x1}) * ({y2}-{y1}) / ({x2}-{x1})", ["6", "4", "2", "10", "6"])
+            ]
+        case .motion:
+            [
+                Recipe("Average speed", "{distance} / {time}", ["120", "2"]),
+                Recipe("Acceleration", "({final_speed} - {initial_speed}) / {time}", ["30", "10", "5"]),
+                Recipe("Kinetic energy", "0.5 * {mass} * {speed}^2", ["10", "4"])
+            ]
+        }
+    }
+}
+
+struct Recipe: Identifiable, Codable, Equatable {
+    var id: UUID
+    var name: String
+    var formula: String
+    var defaults: [String]
+    var unit: String
+
+    init(_ name: String, _ formula: String, _ defaults: [String] = [], unit: String = "") {
+        self.id = UUID()
+        self.name = name
+        self.formula = formula
+        self.defaults = defaults
+        self.unit = unit
+    }
+
+    /// Only numeric parameters are substituted, so an entry cannot add a
+    /// pipeline, assignment or file operation. Repeated names share one field.
+    func parameters() throws -> [String] {
+        guard !formula.isEmpty, formula.utf8.count <= 512 else {
+            throw OperationError.invalidValue("Use a formula of up to 512 bytes.")
+        }
+        var names: [String] = []
+        var field: String?
+        for c in formula {
+            if c == "{" && field == nil { field = "" }
+            else if c == "}" {
+                guard let key = field, CommandText.valid(key) else {
+                    throw OperationError.invalidValue("Put a name like {width} inside each pair of braces.")
+                }
+                if !names.contains(key) { names.append(key) }
+                field = nil
+            } else if field != nil { field?.append(c) }
+        }
+        guard field == nil, names.count <= 12 else { throw OperationError.invalidValue("Use up to 12 fields and close each brace.") }
+        return names
+    }
+
+    func equation(_ values: [String: String], validating: Bool = false) throws -> String {
+        var expanded = formula
+        for key in try parameters() {
+            let value = validating ? "1" : (values[key] ?? "").trimmingCharacters(in: .whitespaces)
+                .replacingOccurrences(of: "−", with: "-").replacingOccurrences(of: ",", with: ".")
+            guard let number = Double(value), number.isFinite,
+                  value.allSatisfy({ "0123456789eE.-+".contains($0) }) else {
+                throw OperationError.invalidValue("Enter a number for \(key.replacingOccurrences(of: "_", with: " ")).")
+            }
+            expanded = expanded.replacingOccurrences(of: "{\(key)}", with: "(" + value + ")")
+        }
+        _ = try Formula.parse(expanded)
+        return expanded
+    }
+
+    func example() -> [String: String] {
+        let names = (try? parameters()) ?? []
+        return Dictionary(uniqueKeysWithValues: zip(names, defaults))
+    }
+
+    func readyToSave() throws {
+        guard !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, name.count <= 80 else {
+            throw OperationError.invalidValue("Give the recipe a name of up to 80 characters.")
+        }
+        _ = try equation([:], validating: true)
+    }
+}
+
+@MainActor
+@Observable
+final class RecipeBook {
+    static let shared = RecipeBook()
+    static let storageKey = "MathCLI.Recipes"
+    private let defaults: UserDefaults
+    private(set) var items: [Recipe]
+    private(set) var unreadable = false
+
+    init(defaults: UserDefaults? = nil) {
+        let prefs = defaults ?? WorkspaceDefaults.current
+        self.defaults = prefs
+        if let data = prefs.data(forKey: Self.storageKey) {
+            do { items = try JSONDecoder().decode([Recipe].self, from: data) }
+            catch { items = []; unreadable = true }
+        } else { items = [] }
+    }
+
+    func save(_ recipe: Recipe, access: FeatureAccess) throws {
+        try recipe.readyToSave()
+        var next = items
+        if let index = next.firstIndex(where: { $0.id == recipe.id }) {
+            next[index] = recipe
+        } else {
+            guard access.mayAddRecipe(currentCount: items.count) else {
+                throw OperationError.invalidValue("The free library includes three recipes. Pro unlocks more slots.")
+            }
+            next.append(recipe)
+        }
+        try store(next)
+    }
+
+    func remove(_ recipe: Recipe) throws { try store(items.filter { $0.id != recipe.id }) }
+
+    private func store(_ next: [Recipe]) throws {
+        guard !unreadable else { throw OperationError.invalidValue("Can’t read saved recipes. Your library hasn’t been replaced.") }
+        let data = try JSONEncoder().encode(next)
+        defaults.set(data, forKey: Self.storageKey)
+        items = next
+    }
+}
+
+struct RecipesView: View {
+    @Environment(ProStore.self) private var store
+    @State private var book = RecipeBook.shared
+    @State private var editing: Recipe?
+    @State private var deleting: Recipe?
+    @State private var problem: String?
+    var body: some View {
+        List {
+            Section {
+                ForEach(book.items) { recipe in
+                    NavigationLink { RecipeForm(recipe: recipe, pack: .essentials) } label: { Text(recipe.name) }
+                        .swipeActions {
+                            Button(role: .destructive) { deleting = recipe } label: { Label("Delete", systemImage: "trash") }
+                            Button { editing = recipe } label: { Label("Edit", systemImage: "pencil") }.tint(.blue)
+                        }
+                }
+                if store.access.mayAddRecipe(currentCount: book.items.count) {
+                    Button { editing = Recipe("", "") } label: { Label("New recipe", systemImage: "plus") }
+                        .accessibilityIdentifier("NewRecipe")
+                } else {
+                    NavigationLink { UpgradeView() } label: { Label("More saved recipes with Pro", systemImage: "lock") }
+                }
+            } header: { Text("My recipes") } footer: {
+                if book.unreadable { Text("Existing recipes couldn’t be read. Your library is unchanged.") }
+                else if !store.access.pro { Text("Save three of your own formulas for free. Existing recipes always stay available.") }
+            }
+            Section("Calculation packs") {
+                ForEach(RecipePack.allCases) { pack in
+                    let unlocked = store.access.allows(pack)
+                    NavigationLink {
+                        if unlocked { PackList(pack: pack) }
+                        else { UpgradeView() }
+                    } label: {
+                        HStack {
+                            Label(pack.rawValue, systemImage: pack.icon)
+                            Spacer()
+                            if !unlocked { LockLabel() }
+                        }
+                    }
+                    .accessibilityIdentifier("Pack." + pack.rawValue)
+                }
+            }
+        }
+        .contentMargins(.top, 12)
+        .sheet(item: $editing) { recipe in
+            NavigationStack { RecipeEditor(recipe: recipe, book: book) }
+        }
+        .confirmationDialog("Delete this recipe?", isPresented: Binding(get: { deleting != nil }, set: { _ in deleting = nil }), presenting: deleting) { recipe in
+            Button("Delete recipe", role: .destructive) {
+                do { try book.remove(recipe) } catch { problem = error.localizedDescription }
+            }
+        }
+        .alert("Can’t change recipes", isPresented: Binding(get: { problem != nil }, set: { _ in problem = nil })) {
+            Button("OK", role: .cancel) {}
+        } message: { Text(problem ?? "") }
+    }
+}
+
+private struct PackList: View {
+    @Environment(ProStore.self) private var store
+    let pack: RecipePack
+    var body: some View {
+        if store.access.allows(pack) {
+            List(pack.cards) { recipe in
+                NavigationLink(recipe.name) { RecipeForm(recipe: recipe, pack: pack) }
+            }.navigationTitle(pack.rawValue)
+        } else { UpgradeView() }
+    }
+}
+
+struct RecipeEditor: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(ProStore.self) private var store
+    @State var recipe: Recipe
+    let book: RecipeBook
+    @State private var problem: String?
+    var body: some View {
+        Form {
+            Section {
+                TextField("Recipe name", text: $recipe.name).accessibilityIdentifier("RecipeName")
+                TextField("Formula", text: $recipe.formula, axis: .vertical)
+                    .font(.system(.body, design: .monospaced))
+                    .lineLimit(2...8).autocorrectionDisabled().textInputAutocapitalization(.never)
+                    .accessibilityIdentifier("RecipeFormula")
+            } footer: {
+                Text("Use braces for inputs. For example, {width} * {height} gives you two number fields.")
+            }
+            if let problem { Text(problem).foregroundStyle(.red) }
+        }
+        .navigationTitle("Save formula").navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Save") {
+                    do { try book.save(recipe, access: store.access); dismiss() }
+                    catch { problem = error.localizedDescription }
+                }
+                .accessibilityIdentifier("SaveRecipe")
+            }
+        }
+    }
+}
+
+private struct RecipeForm: View {
+    @Environment(CalculatorViewModel.self) private var model
+    @Environment(ProStore.self) private var store
+    let recipe: Recipe
+    let pack: RecipePack
+    @State private var fields: [String: String]
+    @State private var problem: String?
+
+    init(recipe: Recipe, pack: RecipePack) {
+        self.recipe = recipe
+        self.pack = pack
+        _fields = State(initialValue: recipe.example())
+    }
+
+    var body: some View {
+        if store.access.allows(pack) {
+            Form {
+                Section("Formula") {
+                    Text(recipe.formula).font(.system(.body, design: .monospaced)).textSelection(.enabled)
+                }
+                let keys = (try? recipe.parameters()) ?? []
+                if !keys.isEmpty {
+                    Section("Inputs") {
+                        ForEach(keys, id: \.self) { key in
+                            let title = key.replacingOccurrences(of: "_", with: " ").capitalized
+                            LabeledContent(title) {
+                                TextField(title, text: Binding(get: { fields[key] ?? "" }, set: { fields[key] = $0; problem = nil }))
+                                    .multilineTextAlignment(.trailing)
+                                    .keyboardType(.numbersAndPunctuation)
+                                    .autocorrectionDisabled().textInputAutocapitalization(.never)
+                            }
+                        }
+                    }
+                }
+                Section {
+                    if let formula = try? recipe.equation(fields), let number = model.engine.preview(formula) {
+                        LabeledContent("Preview", value: number.displayed(places: 10) + recipe.unit).monospacedDigit()
+                    }
+                    Button {
+                        guard store.access.allows(pack) else { return }
+                        do { model.use(try recipe.equation(fields)) }
+                        catch { problem = error.localizedDescription }
+                    } label: { Label("Use calculation", systemImage: "arrow.down.left.square") }
+                    .accessibilityIdentifier("ApplyRecipe")
+                    if let problem { Text(problem).foregroundStyle(.red) }
+                }
+            }.navigationTitle(recipe.name)
+        } else { UpgradeView() }
+    }
+}

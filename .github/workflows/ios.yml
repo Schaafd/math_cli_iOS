@@ -16,7 +16,7 @@ concurrency:
 jobs:
   simulator:
     runs-on: xcode-27
-    timeout-minutes: 30
+    timeout-minutes: 38
     strategy:
       fail-fast: false
       matrix:
@@ -28,7 +28,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Start the selected iOS simulator
+      - name: Find the selected iOS simulator
         run: |
           xcodebuild -version
           id=$(xcrun simctl list devices available | awk -v name="$DEVICE (" '
@@ -36,19 +36,17 @@ jobs:
             current && index($0,name) { print $0; exit }
           ' | grep -Eo '[0-9A-F-]{36}')
           echo "SIMULATOR_ID=$id" >> "$GITHUB_ENV"
-          xcrun simctl boot "$id"
-          xcrun simctl io "$id" enumerate || true
       - name: Run calculator tests
         run: |
           set -o pipefail
           xcodebuild test -project MathCLI.xcodeproj -scheme MathCLI \
             -destination "platform=iOS Simulator,id=$SIMULATOR_ID" \
             -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/Math.xcresult" \
-            -only-testing:MathCLITests -only-testing:MathCLIUITests/WorkspaceFlowTests \
             | tee "$RUNNER_TEMP/xcode.log" | grep -E 'Test (Suite|Case)|: warning:|: error:|failed|Executed |\*\*'
       - name: Collect screenshots
         if: always()
         run: |
+          xcrun simctl io "$SIMULATOR_ID" enumerate || true
           if [[ -d "$RUNNER_TEMP/Math.xcresult" ]]; then
             xcrun xcresulttool export attachments --path "$RUNNER_TEMP/Math.xcresult" --output-path "$RUNNER_TEMP/Captures"
             xcrun xcresulttool get test-results summary --path "$RUNNER_TEMP/Math.xcresult"

@@ -1,637 +1,300 @@
-//
-//  HistoryView.swift
-//  MathCLI
-//
-//  View for browsing calculation history organized by sessions
-//
-
 import SwiftUI
-import SwiftData
-import UIKit
 import UniformTypeIdentifiers
 
-struct MathCLITextDocument: FileDocument {
-    static var readableContentTypes: [UTType] { [.json, .plainText] }
-
-    var text: String
-
-    init(text: String = "") {
-        self.text = text
-    }
-
-    init(configuration: ReadConfiguration) throws {
-        guard let data = configuration.file.regularFileContents else {
-            text = ""
-            return
-        }
-        text = String(decoding: data, as: UTF8.self)
-    }
-
-    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
-        let data = Data(text.utf8)
-        return FileWrapper(regularFileWithContents: data)
-    }
-}
-
-struct MathCLISessionArchive: Codable {
-    let version: Int
-    let exportedAt: Date
-    let sessions: [MathCLISessionSnapshot]
-
-    @MainActor
-    init(sessions: [Session]) {
-        self.version = 1
-        self.exportedAt = Date()
-        self.sessions = sessions
-            .sorted { $0.createdAt < $1.createdAt }
-            .map(MathCLISessionSnapshot.init(session:))
-    }
-}
-
-struct MathCLISessionSnapshot: Codable {
-    let id: UUID
-    let name: String
-    let createdAt: Date
-    let isActive: Bool
-    let commands: [MathCLIHistoryEntrySnapshot]
-
-    @MainActor
-    init(session: Session) {
-        self.id = session.id
-        self.name = session.name
-        self.createdAt = session.createdAt
-        self.isActive = session.isActive
-        self.commands = session.entries
-            .sorted { $0.timestamp < $1.timestamp }
-            .map(MathCLIHistoryEntrySnapshot.init(entry:))
-    }
-}
-
-struct MathCLIHistoryEntrySnapshot: Codable {
-    let id: UUID
-    let command: String
-    let result: String
-    let timestamp: Date
-    let isBookmarked: Bool
-    let bookmarkName: String?
-
-    @MainActor
-    init(entry: HistoryEntry) {
-        self.id = entry.id
-        self.command = entry.command
-        self.result = entry.result
-        self.timestamp = entry.timestamp
-        self.isBookmarked = entry.isBookmarked
-        self.bookmarkName = entry.bookmarkName
-    }
-}
-
-struct MathCLIAppDataArchive: Codable {
-    let version: Int
-    let exportedAt: Date
-    let variables: [String: String]
-    let functions: [UserFunction]
-    let sessions: [MathCLISessionSnapshot]
-}
-
-enum MathCLIExportFormat {
-    case json
-    case markdown
-}
-
-@MainActor
-func makeMathCLIJSONDocument(from sessions: [Session]) throws -> MathCLITextDocument {
-    let archive = MathCLISessionArchive(sessions: sessions)
-    let encoder = JSONEncoder()
-    encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-    encoder.dateEncodingStrategy = .iso8601
-    let data = try encoder.encode(archive)
-    return MathCLITextDocument(text: String(decoding: data, as: UTF8.self))
-}
-
-@MainActor
-func makeMathCLIMarkdownDocument(from sessions: [Session]) -> MathCLITextDocument {
-    let dateFormatter = ISO8601DateFormatter()
-    var markdown = "# MathCLI Sessions\n\n"
-    markdown += "Exported: \(dateFormatter.string(from: Date()))\n\n"
-
-    for session in sessions.sorted(by: { $0.createdAt < $1.createdAt }) {
-        markdown += "## \(session.name)\n\n"
-        markdown += "- ID: `\(session.id.uuidString)`\n"
-        markdown += "- Created: \(dateFormatter.string(from: session.createdAt))\n"
-        markdown += "- Active: \(session.isActive ? "yes" : "no")\n\n"
-
-        let entries = session.entries.sorted { $0.timestamp < $1.timestamp }
-        if entries.isEmpty {
-            markdown += "_No commands recorded._\n\n"
-            continue
-        }
-
-        for entry in entries {
-            markdown += "### \(dateFormatter.string(from: entry.timestamp))\n\n"
-            if entry.isBookmarked {
-                markdown += "- Bookmark: \(entry.bookmarkName ?? "yes")\n"
-            }
-            markdown += "```text\n\(entry.command)\n```\n\n"
-            markdown += "Result:\n\n```text\n\(entry.result)\n```\n\n"
-        }
-    }
-
-    return MathCLITextDocument(text: markdown)
-}
-
-@MainActor
-func makeMathCLIAppDataDocument(sessions: [Session]) throws -> MathCLITextDocument {
-    let archive = MathCLIAppDataArchive(
-        version: 1,
-        exportedAt: Date(),
-        variables: VariableStore.shared.exportVariables(),
-        functions: FunctionRegistry.shared.getAllFunctions(),
-        sessions: sessions.sorted { $0.createdAt < $1.createdAt }.map(MathCLISessionSnapshot.init(session:))
-    )
-    let encoder = JSONEncoder()
-    encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-    encoder.dateEncodingStrategy = .iso8601
-    let data = try encoder.encode(archive)
-    return MathCLITextDocument(text: String(decoding: data, as: UTF8.self))
-}
-
-struct HistoryView: View {
-    @Environment(\.modelContext) private var modelContext
-    @Environment(SessionManager.self) private var sessionManager
-    @Query(sort: \Session.createdAt, order: .reverse) private var allSessions: [Session]
-    @State private var selectedSession: Session?
-    @State private var searchText = ""
-    @State private var showBookmarksOnly = false
-    @State private var exportDocument: MathCLITextDocument?
-    @State private var exportFilename = "MathCLI-Sessions.json"
-    @State private var exportContentType: UTType = .json
-    @State private var showClearInactiveConfirmation = false
-    @State private var exportErrorMessage: String?
-
-    var activeSessions: [Session] {
-        allSessions.filter { $0.isActive }
-    }
-
-    var inactiveSessions: [Session] {
-        allSessions.filter { !$0.isActive }
-    }
-
-    var body: some View {
-        NavigationStack {
-            List {
-                // Active Sessions Section
-                if !activeSessions.isEmpty {
-                    Section("Active Session") {
-                        ForEach(activeSessions) { session in
-                            SessionRow(
-                                session: session,
-                                isActive: true,
-                                onTap: {
-                                    selectedSession = session
-                                },
-                                onReopen: nil
-                            )
-                        }
-                    }
-                }
-
-                // Inactive Sessions Section
-                if !inactiveSessions.isEmpty {
-                    Section("Past Sessions") {
-                        ForEach(inactiveSessions) { session in
-                            SessionRow(
-                                session: session,
-                                isActive: false,
-                                onTap: {
-                                    selectedSession = session
-                                },
-                                onReopen: {
-                                    reopenSession(session)
-                                }
-                            )
-                        }
-                        .onDelete(perform: deleteInactiveSessions)
-                    }
-                }
-
-                // Empty state
-                if allSessions.isEmpty {
-                    ContentUnavailableView(
-                        "No Sessions",
-                        systemImage: "clock.badge.questionmark",
-                        description: Text("Start calculating to create your first session")
-                    )
-                }
-            }
-            .navigationTitle("Sessions")
-            .navigationDestination(item: $selectedSession) { session in
-                SessionDetailView(session: session)
-            }
-            .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Menu {
-                        Button {
-                            exportAllSessions(format: .json)
-                        } label: {
-                            Label("Export All as JSON", systemImage: "square.and.arrow.up")
-                        }
-
-                        Button {
-                            exportAllSessions(format: .markdown)
-                        } label: {
-                            Label("Export All as Markdown", systemImage: "doc.plaintext")
-                        }
-
-                        Divider()
-
-                        Button(role: .destructive) {
-                            showClearInactiveConfirmation = true
-                        } label: {
-                            Label("Clear Inactive Sessions", systemImage: "trash")
-                        }
-                    } label: {
-                        Image(systemName: "ellipsis.circle")
-                    }
-                }
-            }
-            .confirmationDialog(
-                "Clear inactive sessions?",
-                isPresented: $showClearInactiveConfirmation,
-                titleVisibility: .visible
-            ) {
-                Button("Clear Inactive Sessions", role: .destructive) {
-                    clearInactiveSessions()
-                }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text("This deletes all closed sessions and their history.")
-            }
-            .fileExporter(
-                isPresented: Binding(
-                    get: { exportDocument != nil },
-                    set: { if !$0 { exportDocument = nil } }
-                ),
-                document: exportDocument,
-                contentType: exportContentType,
-                defaultFilename: exportFilename
-            ) { result in
-                if case .failure(let error) = result {
-                    exportErrorMessage = error.localizedDescription
-                }
-            }
-            .alert("Export Failed", isPresented: Binding(
-                get: { exportErrorMessage != nil },
-                set: { if !$0 { exportErrorMessage = nil } }
-            )) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text(exportErrorMessage ?? "")
-            }
-        }
-    }
-
-    private func reopenSession(_ session: Session) {
-        sessionManager.reopenSession(session)
-        // Show a confirmation
-        let generator = UINotificationFeedbackGenerator()
-        generator.notificationOccurred(.success)
-    }
-
-    private func deleteInactiveSessions(at offsets: IndexSet) {
-        for index in offsets {
-            let session = inactiveSessions[index]
-            sessionManager.deleteSession(session)
-        }
-    }
-
-    private func clearInactiveSessions() {
-        for session in inactiveSessions {
-            sessionManager.deleteSession(session)
-        }
-    }
-
-    private func exportAllSessions(format: MathCLIExportFormat) {
-        do {
-            switch format {
-            case .json:
-                exportDocument = try makeMathCLIJSONDocument(from: allSessions)
-                exportFilename = "MathCLI-Sessions.json"
-                exportContentType = .json
-            case .markdown:
-                exportDocument = makeMathCLIMarkdownDocument(from: allSessions)
-                exportFilename = "MathCLI-Sessions.md"
-                exportContentType = .plainText
-            }
-        } catch {
-            exportErrorMessage = error.localizedDescription
-        }
-    }
-}
-
-// MARK: - Session Row
-
-struct SessionRow: View {
-    let session: Session
-    let isActive: Bool
-    let onTap: () -> Void
-    let onReopen: (() -> Void)?
-
-    var body: some View {
-        Button(action: onTap) {
-            HStack {
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack {
-                        Text(session.name)
-                            .font(.headline)
-                            .foregroundColor(.primary)
-                            .accessibilityIdentifier("SessionRow_\(session.name)")
-
-                        if isActive {
-                            Image(systemName: "circle.fill")
-                                .font(.system(size: 8))
-                                .foregroundColor(.green)
-                        }
-                    }
-
-                    Text(session.createdAt, style: .date)
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-
-                    Text("\(session.entryCount) calculation\(session.entryCount == 1 ? "" : "s")")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                }
-
-                Spacer()
-
-                if !isActive, let onReopen = onReopen {
-                    Button {
-                        onReopen()
-                    } label: {
-                        Text("Reopen")
-                            .font(.subheadline)
-                            .fontWeight(.semibold)
-                            .foregroundColor(.white)
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 6)
-                            .background(Color.blue)
-                            .cornerRadius(8)
-                    }
-                    .buttonStyle(.plain)
-                }
-
-                Image(systemName: "chevron.right")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-            }
-        }
-        .buttonStyle(.plain)
-    }
-}
-
-// MARK: - Session Detail View
-
-struct SessionDetailView: View {
-    @Environment(\.modelContext) private var modelContext
-    let session: Session
-    @State private var searchText = ""
-    @State private var showBookmarksOnly = false
-    @State private var exportDocument: MathCLITextDocument?
-    @State private var exportFilename = "MathCLI-Session.json"
-    @State private var exportContentType: UTType = .json
-    @State private var showClearConfirmation = false
-    @State private var exportErrorMessage: String?
-
-    var filteredEntries: [HistoryEntry] {
-        var entries = session.entries.sorted(by: { $0.timestamp > $1.timestamp })
-
-        if showBookmarksOnly {
-            entries = entries.filter { $0.isBookmarked }
-        }
-
-        if !searchText.isEmpty {
-            entries = entries.filter { entry in
-                entry.command.localizedCaseInsensitiveContains(searchText) ||
-                entry.result.localizedCaseInsensitiveContains(searchText)
-            }
-        }
-
-        return entries
-    }
+struct NotebookList: View {
+    @Environment(SessionManager.self) private var sessions
+    @Environment(CalculatorViewModel.self) private var model
+    @Environment(\.palette) private var palette
+    @State private var editing: Session?
+    @State private var title = ""
+    @State private var prompt = false
+    @State private var deleting: Session?
+    @State private var importing = false
+    @State private var exporting = false
+    @State private var document: MathCLITextDocument?
+    @State private var format = UTType.json
+    @State private var fileName = "Math CLI"
+    @State private var issue: String?
 
     var body: some View {
         List {
-            ForEach(filteredEntries) { entry in
-                HistoryEntryRow(entry: entry)
-                    .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                        Button(role: .destructive) {
-                            deleteEntry(entry)
-                        } label: {
-                            Label("Delete", systemImage: "trash")
-                        }
-                    }
-                    .swipeActions(edge: .leading) {
-                        Button {
-                            toggleBookmark(entry)
-                        } label: {
-                            Label(
-                                entry.isBookmarked ? "Remove Bookmark" : "Bookmark",
-                                systemImage: entry.isBookmarked ? "bookmark.fill" : "bookmark"
-                            )
-                        }
-                        .tint(.orange)
-                    }
-                    .contextMenu {
-                        Button {
-                            copyToClipboard(entry)
-                        } label: {
-                            Label("Copy Calculation", systemImage: "doc.on.doc")
-                        }
-
-                        Button {
-                            copyResultToClipboard(entry)
-                        } label: {
-                            Label("Copy Result", systemImage: "number")
-                        }
-                    }
+            Section {
+                Button {
+                    title = ""
+                    editing = nil
+                    prompt = true
+                } label: { Label("New notebook", systemImage: "plus.circle.fill") }
+                    .accessibilityIdentifier("NewNotebook")
             }
-
-            if filteredEntries.isEmpty {
-                ContentUnavailableView(
-                    searchText.isEmpty ? "No Calculations" : "No Results",
-                    systemImage: searchText.isEmpty ? "function" : "magnifyingglass",
-                    description: Text(searchText.isEmpty ? "This session has no calculations yet" : "Try a different search term")
-                )
+            Section("Open") {
+                ForEach(sessions.sessions.filter(\.isActive)) { item in row(item) }
             }
-        }
-        .searchable(text: $searchText, prompt: "Search calculations")
-        .navigationTitle(session.name)
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .navigationBarTrailing) {
-                Menu {
-                    Button {
-                        showBookmarksOnly.toggle()
-                    } label: {
-                        Label(
-                            showBookmarksOnly ? "Show All" : "Show Bookmarks",
-                            systemImage: showBookmarksOnly ? "list.bullet" : "bookmark"
-                        )
-                    }
-
-                    Divider()
-
-                    Button {
-                        exportSession(format: .json)
-                    } label: {
-                        Label("Export Session as JSON", systemImage: "square.and.arrow.up")
-                    }
-
-                    Button {
-                        exportSession(format: .markdown)
-                    } label: {
-                        Label("Export Session as Markdown", systemImage: "doc.plaintext")
-                    }
-
-                    Button(role: .destructive) {
-                        showClearConfirmation = true
-                    } label: {
-                        Label("Clear Session History", systemImage: "trash")
-                    }
-                } label: {
-                    Image(systemName: "ellipsis.circle")
+            if sessions.sessions.contains(where: { !$0.isActive }) {
+                Section("Closed") {
+                    ForEach(sessions.sessions.filter { !$0.isActive }) { item in row(item) }
                 }
             }
-        }
-        .confirmationDialog(
-            "Clear session history?",
-            isPresented: $showClearConfirmation,
-            titleVisibility: .visible
-        ) {
-            Button("Clear Session History", role: .destructive) {
-                clearSessionHistory()
+            Section {
+                Button { importing = true } label: { Label("Import notebook", systemImage: "square.and.arrow.down") }
+                    .accessibilityIdentifier("ImportNotebook")
+                if let session = sessions.currentSession {
+                    Menu {
+                        Button("Notebook archive · JSON") { export([session]) }
+                        Button("Readable notes · Markdown") { export([session], markdown: true) }
+                    } label: { Label("Export current notebook", systemImage: "square.and.arrow.up") }
+                    .accessibilityIdentifier("ExportNotebook")
+                }
+                Button { export(sessions.sessions) } label: { Label("Back up all notebooks", systemImage: "archivebox") }
+            } header: { Text("Files") } footer: {
+                Text("Imports create new notebooks without running saved commands. Archives include history, bookmarks, drafts, local variables and functions.")
             }
+        }
+        .navigationTitle("Notebooks")
+        .alert(editing == nil ? "New notebook" : "Rename notebook", isPresented: $prompt) {
+            TextField("Notebook name", text: $title).accessibilityIdentifier("NotebookTitle")
             Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("This deletes every calculation in \(session.name).")
-        }
-        .fileExporter(
-            isPresented: Binding(
-                get: { exportDocument != nil },
-                set: { if !$0 { exportDocument = nil } }
-            ),
-            document: exportDocument,
-            contentType: exportContentType,
-            defaultFilename: exportFilename
-        ) { result in
-            if case .failure(let error) = result {
-                exportErrorMessage = error.localizedDescription
+            Button(editing == nil ? "Create" : "Rename") {
+                if let editing { sessions.renameSession(editing, newName: title) }
+                else { sessions.createSession(name: title); model.sheet = nil }
             }
         }
-        .alert("Export Failed", isPresented: Binding(
-            get: { exportErrorMessage != nil },
-            set: { if !$0 { exportErrorMessage = nil } }
-        )) {
+        .confirmationDialog("Delete this notebook?", isPresented: Binding(
+            get: { deleting != nil }, set: { _ in deleting = nil }), titleVisibility: .visible, presenting: deleting) { item in
+            Button("Delete \(item.name)", role: .destructive) { sessions.deleteSession(item) }
+        } message: { _ in Text("Its history, bookmarks, local variables and functions will be deleted permanently.") }
+        .fileExporter(isPresented: $exporting, document: document, contentType: format, defaultFilename: fileName) { result in
+            if case .failure(let error) = result { issue = error.localizedDescription }
+            document = nil
+        }
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in
+            do {
+                let url = try result.get()
+                let permitted = url.startAccessingSecurityScopedResource()
+                defer { if permitted { url.stopAccessingSecurityScopedResource() } }
+                try NotebookTransfer.restore(WorkspaceFiles.read(url, limit: NotebookTransfer.byteLimit), to: sessions)
+                model.sheet = nil
+            } catch { issue = error.localizedDescription }
+        }
+        .alert("File error", isPresented: Binding(get: { issue != nil }, set: { _ in issue = nil })) {
             Button("OK", role: .cancel) {}
-        } message: {
-            Text(exportErrorMessage ?? "")
-        }
+        } message: { Text(issue ?? "") }
     }
 
-    private func deleteEntry(_ entry: HistoryEntry) {
-        modelContext.delete(entry)
-    }
-
-    private func toggleBookmark(_ entry: HistoryEntry) {
-        entry.isBookmarked.toggle()
-    }
-
-    private func clearSessionHistory() {
-        for entry in session.entries {
-            modelContext.delete(entry)
-        }
-    }
-
-    private func exportSession(format: MathCLIExportFormat) {
-        do {
-            let safeName = session.name
-                .replacingOccurrences(of: "/", with: "-")
-                .replacingOccurrences(of: ":", with: "-")
-            switch format {
-            case .json:
-                exportDocument = try makeMathCLIJSONDocument(from: [session])
-                exportFilename = "\(safeName).json"
-                exportContentType = .json
-            case .markdown:
-                exportDocument = makeMathCLIMarkdownDocument(from: [session])
-                exportFilename = "\(safeName).md"
-                exportContentType = .plainText
+    private func row(_ session: Session) -> some View {
+        let active = sessions.currentSession?.id == session.id
+        return HStack(spacing: 8) {
+            Button {
+                sessions.switchToSession(session)
+                model.sheet = nil
+            } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: active ? "checkmark.circle.fill" : "book.closed")
+                        .font(.title3).foregroundStyle(active ? palette.tint : Color.secondary)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(session.name).font(.headline).lineLimit(2)
+                        Text("\(session.entries.count) saved · \(session.createdAt.formatted(date: .abbreviated, time: .omitted))")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
+                }.contentShape(Rectangle())
             }
-        } catch {
-            exportErrorMessage = error.localizedDescription
-        }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(active ? [.isSelected] : [])
+            .accessibilityIdentifier("Notebook." + session.name)
+            Menu {
+                Button {
+                    editing = session
+                    title = session.name
+                    prompt = true
+                } label: { Label("Rename", systemImage: "pencil") }
+                Button { export([session]) } label: { Label("Export archive", systemImage: "square.and.arrow.up") }
+                if session.isActive {
+                    Button { sessions.closeSession(session) } label: { Label("Close notebook", systemImage: "book.closed") }
+                }
+                Button(role: .destructive) { deleting = session } label: { Label("Delete", systemImage: "trash") }
+            } label: {
+                Image(systemName: "ellipsis.circle").font(.title3).frame(width: 44, height: 44)
+            }
+            .accessibilityLabel("Options for " + session.name)
+        }.padding(.vertical, 4)
     }
 
-    private func copyToClipboard(_ entry: HistoryEntry) {
-        UIPasteboard.general.string = entry.command
-    }
-
-    private func copyResultToClipboard(_ entry: HistoryEntry) {
-        UIPasteboard.general.string = entry.result
+    private func export(_ items: [Session], markdown: Bool = false) {
+        do {
+            let name = items.count == 1 ? items[0].name : "Math CLI notebooks"
+            let clean = name.components(separatedBy: CharacterSet(charactersIn: "/:\\")).joined(separator: "-")
+            fileName = String(clean.prefix(80)) + (markdown ? ".md" : ".json")
+            format = markdown ? .plainText : .json
+            document = markdown ? makeMathCLIMarkdownDocument(from: items) : try makeMathCLIJSONDocument(from: items)
+            exporting = true
+        } catch { issue = error.localizedDescription }
     }
 }
 
-struct HistoryEntryRow: View {
-    @Environment(\.mathCLITheme) private var appTheme
-    @AppStorage("calculatorTextFont") private var calculatorTextFont = MathCLITextFont.monospaced.rawValue
-    @AppStorage("calculatorTextColor") private var calculatorTextColor = MathCLITextColor.theme.rawValue
-
-    let entry: HistoryEntry
-
-    private var textFont: MathCLITextFont {
-        MathCLITextFont(rawValue: calculatorTextFont) ?? .monospaced
-    }
-
-    private var textColor: MathCLITextColor {
-        MathCLITextColor(rawValue: calculatorTextColor) ?? .theme
-    }
+struct HistoryView: View {
+    @Environment(CalculatorViewModel.self) private var model
+    @Environment(\.palette) private var palette
+    @State private var query = ""
+    @State private var bookmarksOnly = false
+    @State private var deleting: HistoryEntry?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                if entry.isBookmarked {
-                    Image(systemName: "bookmark.fill")
-                        .foregroundColor(appTheme.infoText)
-                        .font(.caption)
+        let history = model.history
+        let results = history.searchHistory(query: query).filter { !bookmarksOnly || $0.isBookmarked }
+        List {
+            Section {
+                Picker("Filter", selection: $bookmarksOnly) {
+                    Text("Recent").tag(false)
+                    Text("Bookmarks").tag(true)
                 }
-
-                Text(entry.timestamp, style: .time)
-                    .font(.caption)
-                    .foregroundColor(appTheme.secondaryText)
-
-                Spacer()
-
-                Text(entry.timestamp, style: .date)
-                    .font(.caption)
-                    .foregroundColor(appTheme.secondaryText)
+                .pickerStyle(.segmented)
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets())
             }
-
-            Text(entry.command)
-                .font(.system(.body, design: textFont.design))
-                .foregroundColor(textColor.color ?? appTheme.commandText)
-
-            Text(entry.result)
-                .font(.system(.body, design: textFont.design))
-                .foregroundColor(textColor.color ?? appTheme.resultText)
-                .lineLimit(3)
+            if results.isEmpty {
+                ContentUnavailableView {
+                    Label(bookmarksOnly ? "No bookmarks" : "No calculations", systemImage: bookmarksOnly ? "bookmark" : "clock")
+                } description: {
+                    Text(query.isEmpty ? "Your work in this notebook appears here." : "Try another command or result.")
+                }.listRowBackground(Color.clear)
+            } else {
+                Section(model.sessions.currentSession?.name ?? "History") {
+                    ForEach(results) { entry in
+                        NavigationLink { ResultDetail(entry: entry) } label: {
+                            VStack(alignment: .leading, spacing: 7) {
+                                HStack {
+                                    if entry.isBookmarked { Image(systemName: "bookmark.fill").foregroundStyle(palette.tint) }
+                                    Text(entry.timestamp, format: .dateTime.month(.abbreviated).day().hour().minute())
+                                        .foregroundStyle(.secondary)
+                                }.font(.caption)
+                                Text(String(entry.command.prefix(250))).font(.system(.subheadline, design: .monospaced))
+                                    .foregroundStyle(palette.tint).lineLimit(2)
+                                Text(String(entry.result.prefix(220))).font(.system(.title3, design: .rounded, weight: .medium))
+                                    .lineLimit(2).monospacedDigit()
+                            }.padding(.vertical, 6)
+                        }
+                        .contextMenu { EntryActions(entry: entry) }
+                        .swipeActions(edge: .leading) {
+                            Button { history.toggleBookmark(entry) } label: {
+                                Label(entry.isBookmarked ? "Remove" : "Bookmark", systemImage: entry.isBookmarked ? "bookmark.slash" : "bookmark")
+                            }.tint(palette.tint)
+                        }
+                        .swipeActions {
+                            Button(role: .destructive) { deleting = entry } label: { Label("Delete", systemImage: "trash") }
+                        }
+                    }
+                }
+            }
         }
-        .padding(.vertical, 4)
-        .accessibilityIdentifier("HistoryEntry_\(entry.command)")
+        .searchable(text: $query, prompt: "Search calculations and results")
+        .navigationTitle("History")
+        .confirmationDialog("Delete calculation?", isPresented: Binding(get: { deleting != nil }, set: { _ in deleting = nil }),
+                            titleVisibility: .visible, presenting: deleting) { item in
+            Button("Delete calculation", role: .destructive) { history.deleteEntry(item) }
+        }
     }
 }
 
-#Preview {
-    HistoryView()
-        .modelContainer(for: HistoryEntry.self, inMemory: true)
+struct ResultDetail: View {
+    @Environment(CalculatorViewModel.self) private var model
+    @Environment(ProStore.self) private var store
+    @Environment(\.palette) private var palette
+    @State private var copied = false
+    @State private var showEditor = false
+    @State private var showUpgrade = false
+    let entry: HistoryEntry
+
+    var body: some View {
+        let value = entry.value
+        List {
+            Section("Calculation") {
+                Text(entry.command).font(.system(.body, design: .monospaced))
+                    .textSelection(.enabled).foregroundStyle(palette.tint)
+            }
+            Section("Result") {
+                switch value {
+                case .plot(let graph):
+                    ResultChart(graph: graph).frame(height: 244).padding(.vertical, 8)
+                    Text(graph.summary).font(.subheadline).foregroundStyle(.secondary)
+                    NavigationLink("Inspect data") {
+                        List(graph.points) { dot in
+                            Text(ResultChart(graph: graph).caption(dot)).font(.system(.callout, design: .monospaced))
+                                .textSelection(.enabled)
+                        }.navigationTitle(graph.title)
+                    }
+                case .dataFrame(let frame):
+                    TableResult(frame: frame)
+                case .matrix(let matrix):
+                    ScrollView(.horizontal) {
+                        Grid(alignment: .trailing, horizontalSpacing: 18, verticalSpacing: 10) {
+                            ForEach(matrix.indices, id: \.self) { row in
+                                GridRow {
+                                    ForEach(matrix[row].indices, id: \.self) { col in
+                                        Text(OperationResult.format(matrix[row][col]))
+                                    }
+                                }
+                            }
+                        }.font(.system(.body, design: .monospaced)).textSelection(.enabled)
+                    }
+                default:
+                    Text(entry.copyText)
+                        .font(.system(.title3, design: .rounded, weight: .medium))
+                        .textSelection(.enabled).monospacedDigit()
+                }
+                Button {
+                    UIPasteboard.general.string = entry.copyText
+                    copied = true
+                } label: { Label(copied ? "Copied" : "Copy result", systemImage: copied ? "checkmark" : "doc.on.doc") }
+                    .accessibilityIdentifier("CopyResult")
+                ShareLink(item: "\(entry.command)\n\(entry.copyText)")
+            }
+            Section {
+                Button { model.use(entry.command) } label: { Label("Edit calculation", systemImage: "pencil") }
+                    .accessibilityIdentifier("EditCalculation")
+                if value?.scalar != nil {
+                    Button { model.use(entry.copyText) } label: { Label("Use result", systemImage: "arrow.down.left.square") }
+                }
+                Button { model.history.toggleBookmark(entry) } label: {
+                    Label(entry.isBookmarked ? "Remove bookmark" : "Bookmark",
+                          systemImage: entry.isBookmarked ? "bookmark.fill" : "bookmark")
+                }
+                .accessibilityIdentifier("BookmarkResult")
+                if (try? Formula.parse(entry.command)) != nil {
+                    Button {
+                        if store.access.mayAddRecipe(currentCount: RecipeBook.shared.items.count) { showEditor = true }
+                        else { showUpgrade = true }
+                    } label: { Label("Save as recipe", systemImage: "function") }
+                }
+            }
+        }
+        .navigationTitle("Calculation")
+        .sheet(isPresented: $showEditor) {
+            NavigationStack { RecipeEditor(recipe: Recipe("", entry.command), book: RecipeBook.shared) }
+        }
+        .navigationDestination(isPresented: $showUpgrade) { UpgradeView() }
+    }
+}
+
+private struct TableResult: View {
+    let frame: DataFrame
+    @State private var count = 25
+    var body: some View {
+        ScrollView(.horizontal) {
+            Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 10) {
+                GridRow {
+                    ForEach(frame.columns.indices, id: \.self) { column in Text(frame.columns[column]).bold() }
+                }
+                Divider()
+                ForEach(frame.data.indices.prefix(count), id: \.self) { row in
+                    GridRow {
+                        ForEach(frame.columns.indices, id: \.self) { column in
+                            Text(frame.data[row][column] ?? "—").monospacedDigit()
+                        }
+                    }
+                }
+            }.font(.callout).textSelection(.enabled)
+        }
+        if count < frame.data.count { Button("Show more rows") { count += 25 } }
+        Text("\(frame.data.count) rows × \(frame.columns.count) columns").font(.footnote).foregroundStyle(.secondary)
+    }
 }

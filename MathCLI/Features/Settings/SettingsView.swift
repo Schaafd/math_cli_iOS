@@ -1,278 +1,278 @@
-//
-//  SettingsView.swift
-//  MathCLI
-//
-//  App settings and preferences
-//
-
 import SwiftUI
-import SwiftData
-import UniformTypeIdentifiers
+import StoreKit
 
 struct SettingsView: View {
-    @Environment(\.modelContext) private var modelContext
-    @Environment(\.mathCLITheme) private var appTheme
-    @Query(sort: \Session.createdAt, order: .reverse) private var allSessions: [Session]
-
-    @AppStorage("decimalPlaces") private var decimalPlaces = 6
+    @Environment(CalculatorViewModel.self) private var model
+    @Environment(ProStore.self) private var store
+    @Environment(\.palette) private var palette
+    @AppStorage("theme") private var theme = MathCLITheme.default.rawValue
+    @AppStorage("calculatorTextFont") private var font = MathCLITextFont.rounded.rawValue
+    @AppStorage("calculatorTextColor") private var color = MathCLITextColor.theme.rawValue
+    @AppStorage("decimalPlaces") private var places = 10
+    @AppStorage("enableHaptics") private var haptics = true
+    @AppStorage("enableSuggestions") private var suggestions = true
     @AppStorage("historyLimit") private var historyLimit = 1000
-    @AppStorage("enableHaptics") private var enableHaptics = true
-    @AppStorage("enableSuggestions") private var enableSuggestions = true
-    @AppStorage("theme") private var selectedTheme = "default"
-    @AppStorage("calculatorTextFont") private var calculatorTextFont = MathCLITextFont.monospaced.rawValue
-    @AppStorage("calculatorTextColor") private var calculatorTextColor = MathCLITextColor.theme.rawValue
-    @State private var exportDocument: MathCLITextDocument?
-    @State private var showImporter = false
-    @State private var showClearVariablesConfirmation = false
-    @State private var showClearFunctionsConfirmation = false
-    @State private var statusMessage: String?
-    @State private var errorMessage: String?
+    @AppStorage("calculatorPanelHeight") private var padHeight = 0.0
+    @AppStorage("workspaceMode") private var mode = WorkspaceMode.automatic.rawValue
+    @State private var confirm: Reset?
+
+    private enum Reset: String, Identifiable {
+        case values = "Clear notebook variables", functions = "Clear notebook functions", tape = "Clear unbookmarked history"
+        var id: String { rawValue }
+    }
 
     var body: some View {
-        NavigationStack {
-            List {
-                // Display Settings
-                Section("Display") {
-                    Stepper("Decimal Places: \(decimalPlaces)", value: $decimalPlaces, in: 0...15)
-
-                    Picker("Theme", selection: $selectedTheme) {
-                        ForEach(MathCLITheme.allCases) { theme in
-                            Text(theme.displayName).tag(theme.rawValue)
+        Form {
+            Section {
+                NavigationLink { UpgradeView() } label: {
+                    HStack(spacing: 13) {
+                        MathMark().padding(10).frame(width: 54, height: 54)
+                            .background(palette.screen, in: RoundedRectangle(cornerRadius: 14))
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(store.access.pro ? "Math CLI Pro" : "Math CLI Free").font(.headline)
+                            Text(store.access.pro ? "One-time purchase" : "Compare Free and Pro").font(.subheadline).foregroundStyle(.secondary)
                         }
                     }
-
-                    Picker("Calculator Font", selection: $calculatorTextFont) {
-                        ForEach(MathCLITextFont.allCases) { font in
-                            Text(font.displayName).tag(font.rawValue)
-                        }
-                    }
-
-                    Picker("Calculator Text Color", selection: $calculatorTextColor) {
-                        ForEach(MathCLITextColor.allCases) { textColor in
-                            HStack {
-                                if let color = textColor.color {
-                                    Circle()
-                                        .fill(color)
-                                        .frame(width: 14, height: 14)
-                                        .overlay(
-                                            Circle()
-                                                .stroke(.secondary.opacity(0.35), lineWidth: 1)
-                                        )
-                                }
-                                Text(textColor.displayName)
-                            }
-                            .tag(textColor.rawValue)
-                        }
-                    }
+                    .padding(.vertical, 5)
                 }
-                .listRowBackground(appTheme.surface)
-
-                // Calculator Settings
-                Section("Calculator") {
-                    Toggle("Show Suggestions", isOn: $enableSuggestions)
-                    Toggle("Haptic Feedback", isOn: $enableHaptics)
-
-                    Stepper("History Limit: \(historyLimit)", value: $historyLimit, in: 100...5000, step: 100)
-                }
-                .listRowBackground(appTheme.surface)
-
-                // Data Management
-                Section("Data") {
-                    Button("Export App Data") {
-                        exportAppData()
-                    }
-                    .accessibilityIdentifier("ExportAppDataButton")
-
-                    Button("Import App Data") {
-                        showImporter = true
-                    }
-                    .accessibilityIdentifier("ImportAppDataButton")
-
-                    Button("Clear All Variables", role: .destructive) {
-                        showClearVariablesConfirmation = true
-                    }
-                    .accessibilityIdentifier("ClearAllVariablesButton")
-
-                    Button("Clear All Functions", role: .destructive) {
-                        showClearFunctionsConfirmation = true
-                    }
-                    .accessibilityIdentifier("ClearAllFunctionsButton")
-                }
-                .listRowBackground(appTheme.surface)
-
-                // About
-                Section("About") {
-                    HStack {
-                        Text("Version")
-                        Spacer()
-                        Text("1.0.0")
-                            .foregroundColor(.secondary)
-                    }
-
-                    HStack {
-                        Text("Operations")
-                        Spacer()
-                        Text("\(OperationRegistry.shared.count)")
-                            .foregroundColor(.secondary)
-                    }
-
-                    HStack {
-                        Text("Documentation")
-                        Spacer()
-                        Text("README.md")
-                            .foregroundColor(.secondary)
-                    }
-                }
-                .listRowBackground(appTheme.surface)
+                .accessibilityIdentifier("ComparePlans")
             }
-            .navigationTitle("Settings")
-            .scrollContentBackground(.hidden)
-            .background(appTheme.background)
-            .alert(
-                "Clear all variables?",
-                isPresented: $showClearVariablesConfirmation,
-            ) {
-                Button("Clear All Variables", role: .destructive) {
-                    clearVariables()
+            Section("Appearance") {
+                NavigationLink {
+                    ThemePicker()
+                } label: {
+                    LabeledContent("Theme", value: store.access.effectiveTheme(MathCLITheme(rawValue: theme) ?? .default).displayName)
                 }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text("This removes all variables in the current session.")
-            }
-            .alert(
-                "Clear all functions?",
-                isPresented: $showClearFunctionsConfirmation,
-            ) {
-                Button("Clear All Functions", role: .destructive) {
-                    clearFunctions()
+                .accessibilityIdentifier("Themes")
+                Picker("Calculator type", selection: $font) {
+                    ForEach(MathCLITextFont.allCases) { item in
+                        Text(item.displayName).font(.system(.body, design: item.design)).tag(item.rawValue)
+                    }
                 }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text("This removes all user-defined functions in the current session.")
-            }
-            .fileExporter(
-                isPresented: Binding(
-                    get: { exportDocument != nil },
-                    set: { if !$0 { exportDocument = nil } }
-                ),
-                document: exportDocument,
-                contentType: .json,
-                defaultFilename: "MathCLI-AppData.json"
-            ) { result in
-                switch result {
-                case .success:
-                    statusMessage = "App data exported."
-                case .failure(let error):
-                    errorMessage = error.localizedDescription
+                Picker("Readout color", selection: $color) {
+                    ForEach(MathCLITextColor.allCases) { item in Text(item.displayName).tag(item.rawValue) }
                 }
             }
-            .fileImporter(
-                isPresented: $showImporter,
-                allowedContentTypes: [.json],
-                allowsMultipleSelection: false
-            ) { result in
-                importAppData(from: result)
+            Section {
+                Picker("Layout", selection: $mode) {
+                    ForEach(WorkspaceMode.allCases) { item in Text(item.title).tag(item.rawValue) }
+                }.accessibilityIdentifier("WorkspaceMode")
+                Toggle("Automatic keypad height", isOn: Binding(get: { padHeight == 0 }, set: { padHeight = $0 ? 0 : 360 }))
+                if padHeight > 0 {
+                    Slider(value: $padHeight, in: 274...560, step: 2) { Text("Keypad height") }
+                        minimumValueLabel: { Image(systemName: "minus") } maximumValueLabel: { Image(systemName: "plus") }
+                }
+            } header: { Text("Workspace") } footer: {
+                Text("Automatic adapts to your window. Duo puts the keypad beside your work when space allows. On a partially open iPhone Duo the fold sets the split.")
             }
-            .alert("Done", isPresented: Binding(
-                get: { statusMessage != nil },
-                set: { if !$0 { statusMessage = nil } }
-            )) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text(statusMessage ?? "")
+            Section {
+                Stepper("Decimal places  \(places)", value: $places, in: 0...15)
+                Toggle("Suggest commands", isOn: $suggestions)
+                Toggle("Haptic feedback", isOn: $haptics)
+            } header: { Text("Calculator") } footer: {
+                Text("Rounding affects the readout only. Use ans to keep the full value. Trigonometric functions use radians.")
             }
-            .alert("Settings Error", isPresented: Binding(
-                get: { errorMessage != nil },
-                set: { if !$0 { errorMessage = nil } }
-            )) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text(errorMessage ?? "")
+            Section {
+                NavigationLink { NotebookList() } label: { Label("Notebooks and files", systemImage: "folder") }
+                Toggle("Keep all history", isOn: Binding(get: { historyLimit == 0 }, set: { historyLimit = $0 ? 0 : 1000 }))
+                if historyLimit > 0 {
+                    Stepper("Recent items  \(historyLimit)", value: $historyLimit, in: 100...5000, step: 100)
+                }
+                Menu {
+                    ForEach([Reset.values, .functions, .tape]) { action in
+                        Button(action.rawValue, role: .destructive) { confirm = action }
+                    }
+                } label: { Label("Clear notebook data", systemImage: "trash") }
+            } header: { Text("Storage") } footer: {
+                Text("The history limit applies to each notebook when you calculate. Bookmarks are always kept.")
+            }
+            Section("About") {
+                NavigationLink("Quick reference") { QuickReference() }
+                LabeledContent("Commands", value: String(OperationRegistry.shared.count))
+                LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "–")
             }
         }
-    }
-
-    private func exportAppData() {
-        do {
-            exportDocument = try makeMathCLIAppDataDocument(sessions: allSessions)
-        } catch {
-            errorMessage = error.localizedDescription
-        }
-    }
-
-    private func importAppData(from result: Result<[URL], Error>) {
-        do {
-            guard let url = try result.get().first else { return }
-            let didStartAccess = url.startAccessingSecurityScopedResource()
-            defer {
-                if didStartAccess {
-                    url.stopAccessingSecurityScopedResource()
+        .navigationTitle("Settings")
+        .confirmationDialog("Clear data in \(model.sessions.currentSession?.name ?? "this notebook")?",
+                            isPresented: Binding(get: { confirm != nil }, set: { _ in confirm = nil }),
+                            titleVisibility: .visible, presenting: confirm) { action in
+            Button(action.rawValue, role: .destructive) {
+                switch action {
+                case .values: VariableStore.shared.clearSessionVariables()
+                case .functions: FunctionRegistry.shared.clearSessionFunctions()
+                case .tape: model.history.clearHistory()
                 }
+                model.resetForSession()
             }
-
-            let data = try Data(contentsOf: url)
-            let decoder = JSONDecoder()
-            decoder.dateDecodingStrategy = .iso8601
-            let archive = try decoder.decode(MathCLIAppDataArchive.self, from: data)
-
-            VariableStore.shared.importVariables(archive.variables, merge: true)
-            for function in archive.functions {
-                FunctionRegistry.shared.define(
-                    name: function.name,
-                    parameters: function.parameters,
-                    body: function.body,
-                    help: function.help
-                )
-            }
-
-            importSessions(archive.sessions)
-            statusMessage = "Imported \(archive.variables.count) variables, \(archive.functions.count) functions, and \(archive.sessions.count) sessions."
-        } catch {
-            errorMessage = error.localizedDescription
-        }
-    }
-
-    private func importSessions(_ snapshots: [MathCLISessionSnapshot]) {
-        for snapshot in snapshots {
-            let session = Session(
-                name: "\(snapshot.name) (Imported)",
-                createdAt: snapshot.createdAt,
-                isActive: false
-            )
-            modelContext.insert(session)
-
-            for entrySnapshot in snapshot.commands {
-                let entry = HistoryEntry(
-                    command: entrySnapshot.command,
-                    result: entrySnapshot.result,
-                    timestamp: entrySnapshot.timestamp,
-                    isBookmarked: entrySnapshot.isBookmarked,
-                    bookmarkName: entrySnapshot.bookmarkName,
-                    session: session
-                )
-                modelContext.insert(entry)
-                session.entries.append(entry)
-            }
-        }
-
-        do {
-            try modelContext.save()
-        } catch {
-            errorMessage = error.localizedDescription
-        }
-    }
-
-    private func clearVariables() {
-        VariableStore.shared.clearAll()
-        statusMessage = "Variables cleared."
-    }
-
-    private func clearFunctions() {
-        FunctionRegistry.shared.clearAll()
-        statusMessage = "Functions cleared."
+        } message: { _ in Text("This can’t be undone. Other notebooks and shared variables are unaffected.") }
     }
 }
 
-#Preview {
-    SettingsView()
+private struct QuickReference: View {
+    @Environment(CalculatorViewModel.self) private var model
+    private let examples = [
+        ("Arithmetic", "12 * (3 + 4)"), ("Previous answer", "ans / 2"),
+        ("Variables", "radius = 12"), ("Power", "2^8"), ("Remainder", "17 % 5"),
+        ("Pipeline", "add 3 4 | multiply 6"), ("Function", "def double x = multiply $x 2"),
+        ("Radians", "sin(pi/2)"), ("Matrix", "det [[1,2],[3,4]]"),
+        ("Graph", "plot 'x^2-4' -3 3"), ("Script in Files", "run budget.mathcli")
+    ]
+    var body: some View {
+        List {
+            Section {
+                ForEach(examples, id: \.0) { item in
+                    Button { model.use(item.1) } label: {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(item.0).foregroundStyle(.secondary)
+                            Text(item.1).font(.system(.body, design: .monospaced))
+                        }
+                    }
+                }
+            } header: { Text("Tap an example to edit it") }
+            Section {
+                Text("Tap the keyboard to type a command. Tap the last expression to edit it, or the result to inspect, copy or bookmark it. AC clears the display and keeps your history.")
+                Text("Put CSV, JSON and .mathcli files in the Math CLI folder in Files. Open a table directly from Library → Memory.")
+            }
+        }.navigationTitle("Quick reference")
+    }
+}
+
+private struct ThemePicker: View {
+    @Environment(ProStore.self) private var store
+    @Environment(\.colorScheme) private var scheme
+    @AppStorage("theme") private var selected = MathCLITheme.default.rawValue
+    @State private var upgrade = false
+    var body: some View {
+        let actual = store.access.effectiveTheme(MathCLITheme(rawValue: selected) ?? .default)
+        return ScrollView {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 145, maximum: 250), spacing: 16)], spacing: 18) {
+                ForEach(MathCLITheme.allCases) { theme in
+                    let finish = theme.palette(scheme)
+                    let active = theme == actual
+                    Button {
+                        if store.access.allows(theme) { selected = theme.rawValue }
+                        else { upgrade = true }
+                    } label: {
+                        VStack(alignment: .leading, spacing: 7) {
+                            VStack(spacing: 0) {
+                                HStack(alignment: .center) {
+                                    MathMark().frame(width: 24, height: 24)
+                                    Spacer()
+                                    Text("42").font(.system(size: 30, weight: .medium, design: .rounded)).foregroundStyle(.white)
+                                }
+                                .padding(12).frame(height: 68)
+                                .background(finish.screen)
+                                HStack(spacing: 5) {
+                                    ForEach([finish.key, finish.key, finish.symbolKey, finish.highlight].indices, id: \.self) { i in
+                                        RoundedRectangle(cornerRadius: 8).fill([finish.key, finish.key, finish.symbolKey, finish.highlight][i])
+                                            .frame(height: 26)
+                                    }
+                                }.padding(10).background(finish.deck)
+                            }
+                            .clipShape(RoundedRectangle(cornerRadius: 18))
+                            .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(active ? finish.tint : Color.secondary.opacity(0.2), lineWidth: active ? 3 : 1))
+                            HStack {
+                                Text(theme.displayName).font(.subheadline.weight(.medium))
+                                Spacer(minLength: 3)
+                                if active { Image(systemName: "checkmark.circle.fill").foregroundStyle(finish.tint) }
+                                if !store.access.allows(theme) { LockLabel() }
+                            }
+                        }.environment(\.palette, finish)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(theme.displayName + (store.access.allows(theme) ? "" : " Pro, locked"))
+                    .accessibilityAddTraits(active ? [.isSelected] : [])
+                    .accessibilityIdentifier("Theme." + theme.rawValue)
+                }
+            }
+            .padding(18)
+        }
+        .navigationTitle("Themes")
+        .navigationDestination(isPresented: $upgrade) { UpgradeView() }
+    }
+}
+
+struct LockLabel: View {
+    var body: some View {
+        Label("Pro", systemImage: "lock.fill")
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: true, vertical: false)
+    }
+}
+
+struct UpgradeView: View {
+    @Environment(\.purchase) private var purchase
+    @Environment(ProStore.self) private var store
+    @Environment(\.palette) private var palette
+    private let extras = [
+        ("square.stack.3d.up", "Guided calculation packs", "Geometry, data analysis and motion with editable inputs."),
+        ("function", "Unlimited saved recipes", "Keep your own reusable formulas with named fields."),
+        ("swatchpalette", "Three exclusive themes", "Graphite, Iris and Ochre.")
+    ]
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 22) {
+                VStack(alignment: .leading, spacing: 12) {
+                    MathMark().frame(width: 46, height: 38)
+                    Text(store.access.pro ? "Pro is active" : "Math CLI Pro")
+                        .font(.system(.largeTitle, design: .rounded, weight: .bold))
+                        .accessibilityIdentifier("PlanHeading")
+                    Text("One purchase. No subscription.")
+                        .font(.headline).foregroundStyle(palette.glow)
+                }
+                .padding(22)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .foregroundStyle(.white)
+                .background(palette.screen, in: RoundedRectangle(cornerRadius: 26))
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Included free").font(.headline)
+                    Text("All \(OperationRegistry.shared.count) commands, graphs, notebooks, variables, functions, file exchange and Duo. Eight themes, the Everyday pack and three saved recipes.")
+                        .foregroundStyle(.secondary)
+                }
+                Divider()
+                Text("Pro adds").font(.headline)
+                ForEach(extras, id: \.0) { row in
+                    HStack(alignment: .top, spacing: 15) {
+                        Image(systemName: row.0).font(.title3).foregroundStyle(palette.tint).frame(width: 30)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(row.1).font(.body.weight(.semibold))
+                            Text(row.2).foregroundStyle(.secondary).font(.subheadline)
+                        }
+                    }
+                }
+                if !store.access.pro {
+                    VStack(spacing: 12) {
+                        if store.loading { ProgressView("Checking price") }
+                        else if let product = store.product {
+                            Button {
+                                Task { await store.purchase { try await purchase($0) } }
+                            } label: {
+                                Text("Unlock Pro · \(product.displayPrice)")
+                                    .frame(maxWidth: .infinity).padding(.vertical, 7)
+                            }
+                            .font(.headline)
+                            .buttonStyle(.borderedProminent)
+                            .tint(palette.tint)
+                            .foregroundStyle(palette.night ? .black : .white)
+                            .accessibilityIdentifier("PurchasePro")
+                        }
+                        if let message = store.message {
+                            Text(message).multilineTextAlignment(.center).font(.footnote).foregroundStyle(.secondary)
+                        }
+                        if store.product == nil && !store.loading {
+                            Button("Retry App Store") { Task { await store.loadProduct() } }.frame(minHeight: 44)
+                        }
+                        if store.busy { ProgressView() }
+                        Button("Restore Purchases") { Task { await store.restore() } }
+                            .frame(minHeight: 44).accessibilityIdentifier("Restore")
+                    }.disabled(store.busy).frame(maxWidth: .infinity)
+                }
+            }
+            .padding(20).frame(maxWidth: 580)
+        }
+        .navigationTitle(store.access.pro ? "Your plan" : "Free and Pro")
+        .task { await store.loadProduct() }
+    }
 }

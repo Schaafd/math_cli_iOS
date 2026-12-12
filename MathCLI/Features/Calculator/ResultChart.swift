@@ -1,0 +1,178 @@
+import SwiftUI
+import Charts
+
+/// The opening curve is a working example. Its axis, trace and sample use
+/// the same interval as the command shown once the example is selected.
+struct SineStarter: View {
+    @Environment(\.palette) private var palette
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            GeometryReader { proxy in
+                let w = proxy.size.width
+                let h = proxy.size.height
+                let amplitude = min(88, h * 0.30)
+                let t = (Double.pi / 2 + 6) / 12
+                Canvas { canvas, size in
+                    let mid = h * 0.54
+                    var grid = Path()
+                    for i in stride(from: -Int(w / 32), through: Int(w / 32), by: 1) {
+                        for j in stride(from: -Int(h / 32), through: Int(h / 32), by: 1) {
+                            let dot = CGRect(x: w / 2 + CGFloat(i) * 16, y: mid + CGFloat(j) * 16, width: 1.4, height: 1.4)
+                            grid.addEllipse(in: dot)
+                        }
+                    }
+                    canvas.fill(grid, with: .color(palette.glow.opacity(0.24)))
+                    var axes = Path()
+                    axes.move(to: CGPoint(x: 0, y: mid)); axes.addLine(to: CGPoint(x: w, y: mid))
+                    axes.move(to: CGPoint(x: w / 2, y: 0)); axes.addLine(to: CGPoint(x: w / 2, y: h))
+                    canvas.stroke(axes, with: .color(palette.glow.opacity(0.14)), lineWidth: 1)
+                    var curve = Path()
+                    for i in 0...240 {
+                        let x = Double(i) / 240
+                        let p = CGPoint(x: x * w, y: mid - sin(12 * x - 6) * amplitude)
+                        if i == 0 { curve.move(to: p) } else { curve.addLine(to: p) }
+                    }
+                    var fill = curve
+                    fill.addLine(to: CGPoint(x: w, y: h)); fill.addLine(to: CGPoint(x: 0, y: h))
+                    fill.closeSubpath()
+                    canvas.fill(fill, with: .linearGradient(Gradient(colors: [palette.glow.opacity(0.20), .clear]),
+                                                           startPoint: .zero, endPoint: CGPoint(x: 0, y: h)))
+                    canvas.stroke(curve, with: .color(palette.glow.opacity(0.12)), lineWidth: 6)
+                    canvas.stroke(curve, with: .color(palette.glow), style: StrokeStyle(lineWidth: 2.1, lineCap: .round))
+                    let mark = CGRect(x: t * w - 4.5, y: mid - amplitude - 4.5, width: 9, height: 9)
+                    canvas.fill(Path(ellipseIn: mark.insetBy(dx: -6, dy: -6)), with: .color(palette.highlight.opacity(0.21)))
+                    canvas.fill(Path(ellipseIn: mark), with: .color(palette.highlight))
+                }
+                .mask(LinearGradient(stops: [
+                    .init(color: .clear, location: 0), .init(color: .white, location: 0.15),
+                    .init(color: .white, location: 0.85), .init(color: .clear, location: 1)
+                ], startPoint: .leading, endPoint: .trailing))
+                HStack(spacing: 5) {
+                    Text("sin(x)").font(.system(.subheadline, design: .monospaced, weight: .medium))
+                    Image(systemName: "arrow.up.right").font(.caption.weight(.semibold))
+                }
+                .foregroundStyle(palette.glow)
+                .padding(.horizontal, 10).frame(height: 30)
+                .background(palette.base.opacity(0.65), in: Capsule())
+                .overlay(Capsule().strokeBorder(palette.glow.opacity(0.35)))
+                .dynamicTypeSize(...DynamicTypeSize.xLarge)
+                .position(x: min(w - 52, w * t + 64), y: max(17, h * 0.54 - amplitude))
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Try a plot of sine from minus six to six")
+        .accessibilityIdentifier("PlotExample")
+    }
+}
+
+struct ResultChart: View {
+    let graph: PlotSnapshot
+    var miniature = false
+    @Environment(\.palette) private var palette
+    @State private var cursor: Double?
+    @State private var row: Double?
+
+    private var ink: Color { miniature ? palette.glow : palette.tint }
+    private var chosen: PlotSnapshot.Point? {
+        guard let cursor else { return nil }
+        if graph.kind == .heatmap, let row {
+            return graph.points.min {
+                abs($0.x - cursor) + abs($0.y - row) < abs($1.x - cursor) + abs($1.y - row)
+            }
+        }
+        return graph.points.min { abs($0.x - cursor) < abs($1.x - cursor) }
+    }
+
+    var body: some View {
+        if graph.valid {
+            if miniature {
+                plot.chartXAxis(.hidden).chartYAxis(.hidden)
+                    .chartLegend(.hidden)
+                    .accessibilityLabel(graph.summary)
+            } else {
+                VStack(alignment: .leading, spacing: 12) {
+                    plot
+                        .chartXSelection(value: $cursor)
+                        .chartYSelection(value: $row)
+                        .chartLegend(.hidden)
+                    if let point = chosen {
+                        Text(caption(point)).monospacedDigit().foregroundStyle(palette.tint)
+                    } else {
+                        Text(graph.kind == .box ? "Minimum, quartiles, median and maximum" : "Touch the plot to inspect a value")
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .font(.footnote)
+            }
+        }
+    }
+
+    private var plot: some View {
+        Chart {
+            if graph.kind == .box {
+                if graph.points.count == 5 {
+                    let p = graph.points
+                    RuleMark(xStart: .value("Minimum", p[0].y), xEnd: .value("Maximum", p[4].y), y: .value("Series", 0))
+                        .foregroundStyle(ink)
+                    RectangleMark(xStart: .value("Q1", p[1].y), xEnd: .value("Q3", p[3].y),
+                                  yStart: .value("Bottom", -0.2), yEnd: .value("Top", 0.2))
+                        .foregroundStyle(ink.opacity(0.68))
+                    ForEach([p[0], p[2], p[4]]) { dot in
+                        RuleMark(x: .value("Value", dot.y), yStart: .value("Bottom", -0.21), yEnd: .value("Top", 0.21))
+                            .foregroundStyle(dot.id == 2 ? palette.highlight : ink)
+                            .lineStyle(StrokeStyle(lineWidth: dot.id == 2 ? 3 : 1))
+                    }
+                }
+            } else if graph.kind == .heatmap {
+                let extent = max(0.00001, graph.points.compactMap(\.value).map { abs($0) }.max() ?? 1)
+                ForEach(graph.points) { dot in
+                    let n = dot.value ?? 0
+                    RectangleMark(xStart: .value("X", dot.x - 0.5), xEnd: .value("X", dot.x + 0.5),
+                                  yStart: .value("Y", dot.y - 0.5), yEnd: .value("Y", dot.y + 0.5))
+                        .foregroundStyle((n < 0 ? palette.highlight : ink).opacity(0.12 + 0.88 * abs(n) / extent))
+                }
+            } else {
+                ForEach(graph.points) { point in
+                    switch graph.kind {
+                    case .line:
+                        LineMark(x: .value("x", point.x), y: .value("y", point.y), series: .value("Interval", point.segment))
+                            .foregroundStyle(ink)
+                            .lineStyle(StrokeStyle(lineWidth: 2.25, lineCap: .round, lineJoin: .round))
+                    case .scatter:
+                        PointMark(x: .value("x", point.x), y: .value("y", point.y))
+                            .foregroundStyle(ink)
+                            .symbolSize(miniature ? 18 : 34)
+                    default:
+                        BarMark(x: .value("x", point.x), y: .value("y", point.y))
+                            .foregroundStyle(ink.gradient)
+                            .cornerRadius(3)
+                    }
+                }
+            }
+            if !miniature, let point = chosen {
+                let x = graph.kind == .box ? point.y : point.x
+                RuleMark(x: .value("Selected", x))
+                    .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3])).foregroundStyle(.secondary)
+                PointMark(x: .value("Selected", x), y: .value("Reading", graph.kind == .box ? 0 : point.y))
+                    .foregroundStyle(palette.highlight).symbolSize(56)
+            }
+        }
+    }
+
+    func caption(_ point: PlotSnapshot.Point) -> String {
+        if graph.kind == .box {
+            let labels = ["Minimum", "Q1", "Median", "Q3", "Maximum"]
+            let label = labels.indices.contains(point.id) ? labels[point.id] : "Value"
+            return label + "  " + OperationResult.format(point.y)
+        }
+        func label(_ n: Double) -> String {
+            if let index = Int(exactly: n), graph.labels.indices.contains(index) { return graph.labels[index] }
+            return OperationResult.format(n)
+        }
+        if let value = point.value { return "\(label(point.x)) × \(label(point.y))   \(OperationResult.format(value))" }
+        return "x  \(OperationResult.format(point.x))     y  \(OperationResult.format(point.y))"
+    }
+}
