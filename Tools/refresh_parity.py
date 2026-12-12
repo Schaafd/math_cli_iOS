@@ -19,15 +19,22 @@ def write(path, content):
     path.write_text(json.dumps(content, allow_nan=False, ensure_ascii=False, indent=2) + "\n")
 
 
-def normalize(result):
+def normalize(result, *, real_spectrum=False):
+    # NumPy versions may return the real spectrum as complex arrays. Drop
+    # only zero imaginary parts in those two fixtures. Keep complex arithmetic
+    # typed even when its result happens to lie on the real axis.
     if isinstance(result, complex):
-        return {"real": result.real, "imaginary": result.imag}
+        if real_spectrum and result.imag == 0:
+            return float(result.real)
+        # Complex libm results can differ in the last bit across Python
+        # builds. Retain 15 significant digits, well beyond the test precision.
+        return {"real": float(f"{result.real:.15g}"), "imaginary": float(f"{result.imag:.15g}")}
     if isinstance(result, (list, tuple)):
-        return [normalize(x) for x in result]
+        return [normalize(x, real_spectrum=real_spectrum) for x in result]
     if isinstance(result, dict):
-        return {str(k): normalize(v) for k, v in result.items()}
+        return {str(k): normalize(v, real_spectrum=real_spectrum) for k, v in result.items()}
     if hasattr(result, "tolist"):
-        return normalize(result.tolist())
+        return normalize(result.tolist(), real_spectrum=real_spectrum)
     return result
 
 
@@ -78,7 +85,8 @@ def generate(cli):
 
     def execute(command):
         engine = MathCommandEngine(manager, metadata, record_history=False)
-        return normalize(engine.execute(command).result)
+        spectrum = command.split()[0] in {"eigenvalues", "eigenvectors"}
+        return normalize(engine.execute(command).result, real_spectrum=spectrum)
 
     # Keep examples and answers separate. Test fixtures are never part of the app.
     examples = []

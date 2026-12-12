@@ -9,7 +9,7 @@ The reference is [Schaafd/math_cli at b76c1c9](https://github.com/Schaafd/math_c
 | Catalog | The names of all 307 registered operations match the reference. Each documented example runs with its dependencies prepared in isolation. |
 | Portable examples | 199 checked-in results are evaluated through the same parser as the app. |
 | Workflows | 23 ordered scenarios exercise 88 steps, including state, commands, pipes and expressions. |
-| Differential comparisons | 3,220 generated inputs across 240 commands. This includes 627 inputs rejected by both implementations. A shared rejection checks the outcome, not the wording of an error. |
+| Differential comparisons | 3,702 generated inputs across 259 commands. This includes 759 inputs rejected by both implementations. A shared rejection checks the outcome, not the wording of an error. |
 | File exchange | A Python session is exported, read and extended by the native engine, then imported by the Python CLI. Ten history entries, typed prime factors, a variable, a function, the previous answer, a NumPy matrix, an indexed pandas table and a Series are checked. |
 | iOS persistence | Separate tests exercise SwiftData migration, legacy defaults, native and terminal notebook restoration, bookmarks, drafts, history retention and opening malformed input. |
 

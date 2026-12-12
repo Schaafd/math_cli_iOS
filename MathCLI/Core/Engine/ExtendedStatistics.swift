@@ -1,5 +1,52 @@
 import Foundation
 
+/// FastTwoSum keeps the low-order error of each addition. Tracking the
+/// non-overlapping components lets a moving window remove an old sample
+/// without losing the much smaller samples that were added after it.
+struct SampleSum {
+    private var parts: [Double] = []
+    var total: Double { parts.reduce(0, +) }
+
+    mutating func add(_ sample: Double) {
+        var high = sample
+        var used = 0
+        for index in parts.indices {
+            var low = parts[index]
+            if abs(high) < abs(low) { swap(&high, &low) }
+            let combined = high + low
+            let residual = low - (combined - high)
+            if residual != 0 {
+                parts[used] = residual
+                used += 1
+            }
+            high = combined
+        }
+        parts.removeLast(parts.count - used)
+        if high != 0 { parts.append(high) }
+    }
+
+    static func sum(_ values: [Double]) -> Double {
+        var accumulator = Self()
+        for x in values { accumulator.add(x) }
+        return accumulator.total
+    }
+
+    /// Scale by a power of two only if the sum could overflow before the
+    /// division. Ordinary inputs keep their full precision, including zeros.
+    static func scale(for values: [Double], count: Int) -> Double {
+        let threshold = Double.greatestFiniteMagnitude / Double(count + 1)
+        guard values.contains(where: { abs($0) > threshold }) else { return 1 }
+        return Double(sign: .plus, exponent: Int.bitWidth - count.leadingZeroBitCount, significand: 1)
+    }
+
+    static func mean(_ values: [Double]) -> Double {
+        let scale = scale(for: values, count: values.count)
+        var accumulator = Self()
+        for x in values { accumulator.add(x / scale) }
+        return accumulator.total / Double(values.count) * scale
+    }
+}
+
 enum ExtendedStatistics {
     static func register(in registry: OperationRegistry) {
         for name in ["percentile", "quartiles", "iqr", "skewness", "kurtosis", "zscore", "ttest",
@@ -27,7 +74,10 @@ enum ExtendedStatistics {
         }
         let position = p / 100 * Double(sorted.count - 1)
         let lo = Int(position), hi = min(lo + 1, sorted.count - 1)
-        return sorted[lo] + (sorted[hi] - sorted[lo]) * (position - Double(lo))
+        let weight = position - Double(lo)
+        let range = sorted[hi] - sorted[lo]
+        if range.isFinite { return sorted[lo] + range * weight }
+        return sorted[lo] * (1 - weight) + sorted[hi] * weight
     }
 
     static func evaluate(_ name: String, _ values: [Double]) throws -> OperationResult {

@@ -118,6 +118,29 @@ final class TerminalParityTests: XCTestCase {
     }
 
     @MainActor
+    func testInlineDataUsesTheSameQuartilesNullMarkersAndMovingWindowAsTheCLI() throws {
+        let engine = newEngine()
+        func run(_ command: String) throws -> OperationResult { try engine.execute(command: command) }
+        let summary = try run("describe_data -1 -4 -8").description
+        XCTAssertTrue(summary.contains("25%: -6.0"))
+        XCTAssertTrue(summary.contains("75%: -2.5"))
+        XCTAssertEqual(try run("detect_outliers 0.25 -0.5 0.25 0.75").description, "[-0.5]")
+        XCTAssertTrue(try run("time_series_analysis -1 -1").description.contains("x - 1.0"))
+        XCTAssertEqual(try run("missing_values 1 nan NA None NULL ordinary").scalar, 4)
+        XCTAssertEqual(try run("fill_nulls -9 1 NaN 3").description, "[1, -9, 3]")
+        XCTAssertThrowsError(try run("sort_data maybe 1 3"))
+        XCTAssertThrowsError(try run("data_info unknown_table"))
+        XCTAssertEqual(try run("mean 1e20 1 -1e20").scalar, 1.0 / 3)
+        XCTAssertEqual(try run("mean 1e308 1e308").scalar, 1e308)
+        guard case let .array(means) = try run("rolling_mean 3 1e20 1 -1e20 4 1e20"),
+              case let .array(scaled) = try run("normalize_data -1e308 0 1e308") else {
+            return XCTFail("Expected numeric arrays")
+        }
+        XCTAssertEqual(means, [1.0 / 3, -1e20 / 3, 4.0 / 3])
+        XCTAssertEqual(scaled, [0, 0.5, 1])
+    }
+
+    @MainActor
     func testDomainBoundariesAndTiedModes() throws {
         let engine = newEngine()
         func scalar(_ command: String) throws -> Double {

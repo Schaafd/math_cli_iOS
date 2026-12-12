@@ -44,15 +44,14 @@ struct DescribeDataOperation: MathOperation {
         }
 
         let count = values.count
-        let sum = values.reduce(0, +)
-        let mean = sum / Double(count)
+        let mean = SampleSum.mean(values)
         let sorted = values.sorted()
         let min = sorted.first!
         let max = sorted.last!
 
-        let median = count % 2 == 0 ?
-            (sorted[count / 2 - 1] + sorted[count / 2]) / 2 :
-            sorted[count / 2]
+        let q1 = try ExtendedStatistics.percentile(25, sorted: sorted)
+        let median = try ExtendedStatistics.percentile(50, sorted: sorted)
+        let q3 = try ExtendedStatistics.percentile(75, sorted: sorted)
 
         let variance = values.map { pow($0 - mean, 2) }.reduce(0, +) / Double(count)
         let stdDev = sqrt(variance)
@@ -62,9 +61,9 @@ struct DescribeDataOperation: MathOperation {
         Mean: \(mean)
         Std Dev: \(stdDev)
         Min: \(min)
-        25%: \(sorted[count / 4])
+        25%: \(q1)
         50% (Median): \(median)
-        75%: \(sorted[3 * count / 4])
+        75%: \(q3)
         Max: \(max)
         """
 
@@ -160,8 +159,8 @@ struct DetectOutliersOperation: MathOperation {
         }
 
         let sorted = values.sorted()
-        let q1 = sorted[sorted.count / 4]
-        let q3 = sorted[3 * sorted.count / 4]
+        let q1 = try ExtendedStatistics.percentile(25, sorted: sorted)
+        let q3 = try ExtendedStatistics.percentile(75, sorted: sorted)
         let iqr = q3 - q1
 
         let lowerBound = q1 - 1.5 * iqr
@@ -170,6 +169,17 @@ struct DetectOutliersOperation: MathOperation {
         let outliers = values.filter { $0 < lowerBound || $0 > upperBound }
 
         return .array(outliers)
+    }
+}
+
+private extension Calculation {
+    /// TableLibrary resolves loaded dataset names before inline operations.
+    /// A first word here is an unknown table unless it is an inline marker.
+    static func requireInlineData(_ args: [Any]) throws {
+        guard let first = args.first else { throw OperationError.invalidValue("Supply a dataset or at least one sample") }
+        guard null(first) || (try? number(first)) != nil || ["true", "false"].contains(String(describing: first).lowercased()) else {
+            throw OperationError.invalidValue("Load the dataset before using this command")
+        }
     }
 }
 
@@ -183,11 +193,8 @@ struct MissingValuesOperation: MathOperation {
     static var isVariadic = true
 
     static func execute(args: [Any]) throws -> OperationResult {
-        let missing = try args.reduce(0) { count, argument in
-            if Calculation.null(argument) { return count + 1 }
-            _ = try Calculation.number(argument)
-            return count
-        }
+        try Calculation.requireInlineData(args)
+        let missing = args.lazy.filter(Calculation.null).count
         return .integer(missing)
     }
 }
@@ -240,15 +247,16 @@ struct RollingMeanOperation: MathOperation {
             throw OperationError.invalidValue("Invalid window size")
         }
 
-        var rollingMeans: [Double] = []
-
-        for i in 0...(values.count - window) {
-            let windowValues = Array(values[i..<(i + window)])
-            let mean = windowValues.reduce(0, +) / Double(window)
-            rollingMeans.append(mean)
+        let scale = SampleSum.scale(for: values, count: window)
+        var sum = SampleSum()
+        var means: [Double] = []
+        means.reserveCapacity(values.count - window + 1)
+        for (i, value) in values.enumerated() {
+            if i >= window { sum.add(-values[i - window] / scale) }
+            sum.add(value / scale)
+            if i >= window - 1 { means.append(sum.total / Double(window) * scale) }
         }
-
-        return .array(rollingMeans)
+        return .array(means)
     }
 }
 
@@ -272,24 +280,22 @@ struct TimeSeriesAnalysisOperation: MathOperation {
         }
 
         // Calculate linear trend
-        let n = Double(values.count)
-        var sumX: Double = 0
-        var sumY: Double = 0
-        var sumXY: Double = 0
-        var sumX2: Double = 0
-
+        let center = Double(values.count - 1) / 2
+        let mean = SampleSum.mean(values)
+        var cross = SampleSum()
+        var squares = SampleSum()
         for (i, y) in values.enumerated() {
-            let x = Double(i)
-            sumX += x
-            sumY += y
-            sumXY += x * y
-            sumX2 += x * x
+            let x = Double(i) - center
+            cross.add(x * (y - mean))
+            squares.add(x * x)
         }
-
-        let slope = (n * sumXY - sumX * sumY) / (n * sumX2 - sumX * sumX)
-        let intercept = (sumY - slope * sumX) / n
-
-        return .string("Trend: y = \(slope)x + \(intercept)")
+        let slope = cross.total / squares.total
+        let intercept = mean - slope * center
+        guard slope.isFinite, intercept.isFinite else {
+            throw OperationError.invalidValue("Trend exceeds the supported numeric range")
+        }
+        let sign = intercept < 0 ? "-" : "+"
+        return .string("Trend: y = \(slope)x \(sign) \(abs(intercept))")
     }
 }
 
@@ -303,6 +309,7 @@ struct DataInfoOperation: MathOperation {
     static var isVariadic = true
 
     static func execute(args: [Any]) throws -> OperationResult {
+        try Calculation.requireInlineData(args)
         let count = args.count
         var numericCount = 0
 

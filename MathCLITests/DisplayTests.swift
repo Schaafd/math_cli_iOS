@@ -129,6 +129,27 @@ final class DisplayTests: XCTestCase {
         XCTAssertEqual(model.last?.result, "3")
     }
 
+    func testPostfixKeysKeepTheirOperandTogether() throws {
+        let model = CalculatorViewModel(sessions: try makeManager())
+        model.edit("width = 50")
+        model.submit()
+        for (input, key, expected) in [
+            ("1÷50", "%", "2"), ("1÷$width", "%", "2"),
+            ("1÷sqrt(25)", "%", "20"), ("1÷5e-1", "%", "200"),
+            ("−3", "x²", "9"), ("8÷−2", "x²", "2"), ("$width", "x²", "2500"),
+            ("$width", "2", "100"), ("2×$width", "()", "100")
+        ] {
+            model.edit(input)
+            model.press(key)
+            if key == "()" { model.press("1"); model.press("()") }
+            model.submit()
+            XCTAssertNil(model.error, input)
+            XCTAssertEqual(model.last?.result, expected, input)
+        }
+        XCTAssertEqual(KeypadEdit.insert(".", into: "$width2", continueAnswer: false), "$width2×0.")
+        XCTAssertEqual(KeypadEdit.insert("%", into: "", continueAnswer: true), "(ans÷100)")
+    }
+
     func testKeypadAndErrorRecovery() throws {
         let manager = try makeManager()
         let vm = CalculatorViewModel(sessions: manager)

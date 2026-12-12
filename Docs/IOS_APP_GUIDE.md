@@ -36,7 +36,7 @@ def double x = multiply $x 2
 double 9
 ~~~
 
-Use `*` or `×` for multiplication, `/` or `÷` for division and `^` or `**` for powers. A pipe passes the previous stage into the next operation. Use `$` inside a command to specify the exact argument position. Angles are in radians. The scientific percent key divides by 100. Typed `17 % 5` computes a remainder.
+Use `*` or `×` for multiplication, `/` or `÷` for division and `^` or `**` for powers. A pipe passes the previous stage into the next operation. Use `$` inside a command to specify the exact argument position. Angles are in radians. The scientific percent key divides the last operand by 100, so `1 ÷ 50%` returns **2**. Typed `17 % 5` computes a remainder.
 
 On a hardware keyboard, Command-L toggles the prompt, Command-K opens Library, Command-Y opens History and Command-comma opens Settings.
 

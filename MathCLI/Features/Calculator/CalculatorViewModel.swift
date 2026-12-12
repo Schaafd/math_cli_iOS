@@ -67,10 +67,9 @@ enum KeypadEdit {
     private static let endings = ")π!"
     private static let functions = ["sqrt", "ln", "log", "sin", "cos", "tan", "abs", "exp", "asin", "acos", "atan"]
 
-    /// Negate the last complete operand. A parenthesised expression or
-    /// function call is one operand, as is a number in scientific notation.
-    private static func changingSign(of text: String, continueAnswer: Bool) -> String {
-        guard !text.isEmpty else { return continueAnswer ? "−ans" : "−" }
+    /// Keep a signed value, function call, parenthesized expression or
+    /// scientific-notation literal together when applying a postfix key.
+    private static func operandStart(in text: String) -> String.Index {
         var start = text.endIndex
         var depth = 0
         while start > text.startIndex {
@@ -84,14 +83,21 @@ enum KeypadEdit {
                    prefix.dropLast().last?.isNumber == true { start = i; continue }
                 if "-−".contains(c),
                    prefix.last.map({ operators.contains($0) || $0 == "(" || $0 == "," || $0.isWhitespace }) ?? true {
-                    return String(prefix) + text[start...]
+                    return i
                 }
                 break
             }
             start = i
         }
+        return start
+    }
+
+    private static func changingSign(of text: String, continueAnswer: Bool) -> String {
+        guard !text.isEmpty else { return continueAnswer ? "−ans" : "−" }
+        let start = operandStart(in: text)
         var output = text
-        output.insert("−", at: start)
+        if start < text.endIndex, "-−".contains(text[start]) { output.remove(at: start) }
+        else { output.insert("−", at: start) }
         return output
     }
 
@@ -108,7 +114,6 @@ enum KeypadEdit {
     static func insert(_ key: String, into source: String, continueAnswer: Bool) -> String {
         var text = source
         let last = text.last ?? " "
-        let endsValue = last.isNumber || endings.contains(last) || text.hasSuffix("ans") || last == "."
         if key == "AC" { return "" }
         if key == "delete" {
             let tokens = functions.map { $0 + "(" } + ["ans"]
@@ -122,6 +127,10 @@ enum KeypadEdit {
         if key == "±" {
             return changingSign(of: text, continueAnswer: continueAnswer)
         }
+        let word = text.reversed().prefix { $0.isLetter || $0.isNumber || $0 == "_" }
+        let symbol = !word.isEmpty && (text.dropLast(word.count).last == "$" ||
+            ["ans", "pi", "e"].contains(String(word.reversed())))
+        let endsValue = last.isNumber || endings.contains(last) || symbol || last == "."
         if key == "()" {
             let depth = text.reduce(0) { $0 + ($1 == "(" ? 1 : ($1 == ")" ? -1 : 0)) }
             if endsValue && depth > 0 { return text + ")" }
@@ -143,18 +152,28 @@ enum KeypadEdit {
             return text + key
         }
         if key == "x²" || key == "!" || key == "%" {
-            let suffix = key == "x²" ? "^2" : (key == "%" ? "÷100" : "!")
-            if text.isEmpty { return continueAnswer ? "ans" + suffix : "" }
-            return endsValue ? text + suffix : text
+            if text.isEmpty && continueAnswer { text = "ans" }
+            else if !endsValue { return text }
+            let start = operandStart(in: text)
+            let operand = text[start...]
+            let prefix = text[..<start]
+            // 1 ÷ 50% means 1 ÷ (50 ÷ 100). Appending ÷100 to the
+            // expression would divide the whole result by 100 instead.
+            if key == "%" { return "\(prefix)(\(operand)÷100)" }
+            let suffix = key == "x²" ? "^2" : "!"
+            if let sign = operand.first, "-−".contains(sign) {
+                return "\(prefix)(\(operand))\(suffix)"
+            }
+            return text + suffix
         }
         if key == "." {
-            if endings.contains(last) || text.hasSuffix("ans") { return text + "×0." }
+            if endings.contains(last) || symbol { return text + "×0." }
             let trailing = text.reversed().prefix { $0.isNumber || $0 == "." }
             if trailing.contains(".") { return text }
             return text + (trailing.isEmpty ? "0." : ".")
         }
         if key.first?.isNumber == true {
-            if endings.contains(last) || text.hasSuffix("ans") { return text + "×" + key }
+            if endings.contains(last) || symbol { return text + "×" + key }
             if text == "0" { return key }
             return text + key
         }

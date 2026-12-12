@@ -21,7 +21,7 @@ struct MeanOperation: MathOperation {
         guard !values.isEmpty else {
             throw OperationError.invalidValue("Mean requires at least one value")
         }
-        return .number(values.reduce(0, +) / Double(values.count))
+        return .number(SampleSum.mean(values))
     }
 }
 
@@ -139,7 +139,7 @@ struct VarianceOperation: MathOperation {
             throw OperationError.invalidValue("Variance requires at least two values")
         }
 
-        let mean = values.reduce(0, +) / Double(values.count)
+        let mean = SampleSum.mean(values)
         let squaredDiffs = values.map { pow($0 - mean, 2) }
         return .number(squaredDiffs.reduce(0, +) / Double(values.count - 1))
     }
@@ -160,7 +160,7 @@ struct PopVarianceOperation: MathOperation {
             throw OperationError.invalidValue("Population variance requires at least one value")
         }
 
-        let mean = values.reduce(0, +) / Double(values.count)
+        let mean = SampleSum.mean(values)
         let squaredDiffs = values.map { pow($0 - mean, 2) }
         return .number(squaredDiffs.reduce(0, +) / Double(values.count))
     }
@@ -272,7 +272,7 @@ struct SumOperation: MathOperation {
 
     static func execute(args: [Any]) throws -> OperationResult {
         let values = try parseVariadicDoubles(args)
-        return .number(values.reduce(0, +))
+        return .number(SampleSum.sum(values))
     }
 }
 

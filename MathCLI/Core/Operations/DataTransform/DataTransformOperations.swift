@@ -59,7 +59,10 @@ struct NormalizeDataOperation: MathOperation {
             return .array(Array(repeating: 0.5, count: values.count))
         }
 
-        let normalized = values.map { ($0 - min) / (max - min) }
+        let scale = (max - min).isFinite ? 1.0 : 0.5
+        let lower = min * scale
+        let span = max * scale - lower
+        let normalized = values.map { ($0 * scale - lower) / span }
         return .array(normalized)
     }
 }
@@ -78,8 +81,11 @@ struct SortDataOperation: MathOperation {
             throw OperationError.invalidArgumentCount(expected: 2, got: args.count)
         }
 
-        let ascendingStr = args[0] as? String ?? "true"
-        let ascending = ascendingStr.lowercased() == "true"
+        let flag = String(describing: args[0]).lowercased()
+        guard flag == "true" || flag == "false" else {
+            throw OperationError.invalidValue("Use true or false to set the sort direction")
+        }
+        let ascending = flag == "true"
 
         var values: [Double] = []
         for i in 1..<args.count {
@@ -118,9 +124,9 @@ struct AggregateDataOperation: MathOperation {
 
         switch function {
         case "sum":
-            return .number(values.reduce(0, +))
+            return .number(SampleSum.sum(values))
         case "mean", "avg", "average":
-            return .number(values.reduce(0, +) / Double(values.count))
+            return .number(SampleSum.mean(values))
         case "max":
             return .number(values.max()!)
         case "min":

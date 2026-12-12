@@ -1,8 +1,8 @@
 """Deterministic comparison of the terminal and the native Swift calculator.
 
-Use the generated numeric cases in addition to the checked-in examples. They
-exercise positive and negative operands, domain limits, ties and zeros. The
-generator only uses numeric arguments and never passes filenames to the CLI.
+These cases supplement the checked-in examples with domain limits, ties,
+mixed text and numeric inputs, missing data and cancellation. File operations
+are exercised separately in an isolated temporary directory.
 """
 from __future__ import annotations
 
@@ -80,6 +80,42 @@ def inputs() -> Iterator[str]:
                     token if i in dimensions else str(rng.randint(-7, 7)) for i, token in enumerate(args)
                 )
 
+    yield from sequence_inputs()
+
+
+def sequence_inputs() -> Iterator[str]:
+    """Inline values are supported even when no named table is open."""
+    for values in (
+        "4", "-1 -1", "0 0 0 0", "1 2 3 4 5", "1 -1.5 3 0.25 -8",
+        "-1 -4 -8", "1 2 2 2 100", "2 9 -1 7 8 12 -20", "0.25 -0.5 0.25 0.75",
+    ):
+        for name in ("describe_data", "time_series_analysis", "detect_outliers", "unique_values",
+                     "normalize_data", "missing_values", "data_info", "drop_nulls", "merge_data"):
+            yield f"{name} {values}"
+        for fn in ("mean", "min", "max", "count", "sum"):
+            yield f"aggregate_data {fn} {values}"
+        for name in ("filter_data", "add_column", "fill_nulls"):
+            for threshold in ("0", "-1.5", "3"):
+                yield f"{name} {threshold} {values}"
+        for flag in ("true", "false", "maybe", "0"):
+            yield f"sort_data {flag} {values}"
+        for name in ("drop_column", "rolling_mean"):
+            for index in (-1, 0, 1, 2, 1.5, len(values.split()), len(values.split()) + 1):
+                yield f"{name} {index} {values}"
+    for token in ("null", "NA", "None", "nan", "NaN", "word"):
+        for name in ("missing_values", "drop_nulls", "data_info", "fill_nulls -9"):
+            yield f"{name} 1 {token} 3"
+            yield f"{name} {token} 0 1 {token}"
+    for x in ("[1,2,4]", "[-1,0,3]", "[1,1,1]", "[1]", "[1,-1]"):
+        for y in ("[0,1,4]", "[-1,0]", "[0,0,0]"):
+            for operation in ("merge_data", "divergence", "correlation_matrix"):
+                yield f"{operation} {x} {y}"
+    for steps in (-1, 0, 1, 2, 3, 4.5, 7, 1001):
+        for args in ("1.25 -2 1 4", "-1 9 8 0", "0 0 0 0"):
+            yield f"solve_ode {args} {steps}"
+    yield "rolling_mean 3 1e20 1 -1e20 4 1e20"
+    yield "normalize_data -1e308 0 1e308"
+
 
 def normalize(value):
     """Use the numeric result of operations with platform-specific presentation."""
@@ -103,6 +139,11 @@ def normalize(value):
         number = complex(canonical[:-1] + "j")
         return {"real": number.real, "imaginary": number.imag}
     if isinstance(value, str):
+        trend = re.fullmatch(r"Trend: y = (.+)x ([+-]) ([0-9.eE+-]+)", value)
+        if trend and not trend[3].startswith("-"):
+            return [float(trend[1]), float(trend[2] + trend[3])]
+        if value.startswith("Count: ") and "\nStd Dev: " in value:
+            return {name: float(v) for name, v in (s.split(": ") for s in value.splitlines())}
         match = re.fullmatch(r"Magnitude: (.+), Phase: (.+) radians", value)
         if match:
             return list(map(float, match.groups()))

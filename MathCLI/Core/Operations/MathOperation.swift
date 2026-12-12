@@ -173,7 +173,7 @@ enum Calculation {
     }
 
     static func null(_ raw: Any) -> Bool {
-        ["null", "none", "na"].contains(String(describing: raw).lowercased())
+        ["null", "none", "na", "nan"].contains(String(describing: raw).lowercased())
     }
 }
 
