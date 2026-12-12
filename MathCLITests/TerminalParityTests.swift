@@ -77,6 +77,30 @@ final class TerminalParityTests: XCTestCase {
     }
 
     @MainActor
+    func testDomainBoundariesAndTiedModes() throws {
+        let engine = newEngine()
+        func scalar(_ command: String) throws -> Double {
+            try XCTUnwrap(engine.execute(command: command).scalar, command)
+        }
+        XCTAssertEqual(try scalar("mode 7 3 7 3 10"), 3)
+        XCTAssertEqual(try scalar("mode 7 3 1 8"), 1)
+        XCTAssertEqual(try scalar("binomial 3 8"), 0)
+        XCTAssertEqual(try scalar("prime_count -8"), 0)
+        XCTAssertEqual(try scalar("pythagorean 0 4"), 4)
+        XCTAssertEqual(try scalar("geometric_mean 1e250 1e250") / 1e250, 1, accuracy: 1e-10)
+        XCTAssertEqual(try scalar("harmonic_mean 1e-310 1e-310"), 1e-310)
+        XCTAssertEqual(try scalar("pythagorean 3e200 4e200") / 1e200, 5, accuracy: 1e-10)
+        XCTAssertEqual(try scalar("kelvin_to_celsius 0"), -273.15, accuracy: 1e-10)
+        for command in ["combinations 3 8", "binomial -1 2", "prime_factors 1", "pythagorean -1 2",
+                        "pythagorean_side 3 0", "pythagorean_side 2 2", "geometric_mean 1 0 2",
+                        "harmonic_mean -2 -1 0", "polar_to_rect -1 0.5", "kelvin_to_celsius -1",
+                        "kelvin_to_fahrenheit -10"] {
+            XCTAssertThrowsError(try engine.execute(command: command), command)
+        }
+        XCTAssertEqual(engine.lastResult.scalar, -273.15)
+    }
+
+    @MainActor
     func testTerminalWorkflows() throws {
         let workflows = try XCTUnwrap(read()["cases"] as? [[String: Any]])
         XCTAssertEqual(workflows.count, 23)

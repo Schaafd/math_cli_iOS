@@ -83,9 +83,6 @@ final class OperationRegistry {
 
     private func registerAllOperations() {
 
-
-
-
         // Basic Arithmetic (14 operations)
         register(AddOperation.self)
         register(SubtractOperation.self)
@@ -140,9 +137,6 @@ final class OperationRegistry {
         register(SumOperation.self)
         register(ProductOperation.self)
         register(CountOperation.self)
-
-
-
 
         // Constants (7 operations)
         register(PiOperation.self)

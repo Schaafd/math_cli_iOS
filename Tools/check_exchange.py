@@ -10,6 +10,8 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
+from numeric_parity import compare
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -19,17 +21,22 @@ def check(folder: Path) -> None:
     from core.variables import get_variable_store
     from utils.sessions import SessionManager
     import numpy as np
+    import pandas as pd
 
     manager = PluginManager()
     manager.discover_plugins()
     sessions = SessionManager(config_dir=folder / "notebooks")
     sessions.create_session("Bridge")
     terminal = MathCommandEngine(manager, manager.get_operations_metadata(), session_manager=sessions)
+    frame = pd.DataFrame({"tag": ["001", "002"], "active": [True, False], "n": [2, 5]}, index=["A", "B"])
+    get_variable_store().set("cities", frame)
+    get_variable_store().set("units", frame["n"])
     for command in [
         "radius = 12",
         "add 7 2 | multiply 2",
         "def double x = multiply $x 2",
         "double 9",
+        "prime_factors 84",
         "sqrt 81",
         'export_session "cli.json"',
     ]:
@@ -46,7 +53,8 @@ def check(folder: Path) -> None:
         ],
         check=True,
     )
-    subprocess.run([probe, folder], check=True, env={**os.environ, "CFFIXED_USER_HOME": str(folder)})
+    environment = {**os.environ, "CFFIXED_USER_HOME": str(folder)}
+    subprocess.run([probe, folder], check=True, env=environment)
 
     sessions.create_session("Separate")
     terminal.restore_answer()
@@ -55,7 +63,11 @@ def check(folder: Path) -> None:
     history = sessions.get_current_commands()
     # The terminal preserves the existing notebook and gives the import a suffix.
     assert sessions.current_session["name"] == "Bridge (2)"
-    assert len(history) == 8
+    assert len(history) == 10
+    assert history[4]["result"] == {2: 2, 3: 1, 7: 1}
+    assert history[-2]["result"] == {3: 2, 5: 1}
+    pd.testing.assert_frame_equal(get_variable_store().get("cities"), frame)
+    pd.testing.assert_series_equal(get_variable_store().get("units"), frame["n"])
     assert history[0]["command"] == "radius = 12"
     assert history[-1]["result"] == 24
     assert terminal.execute("ans + 1").result == 25
@@ -63,7 +75,9 @@ def check(folder: Path) -> None:
     matrix = get_variable_store().get("m")
     assert isinstance(matrix, np.ndarray) and matrix.shape == (2, 2)
     np.testing.assert_array_equal(matrix, [[1, 2], [3, 4]])
-    print("Passed CLI → iPhone engine → CLI with history, ans, variable, function and matrix")
+    print("Passed CLI → iPhone engine → CLI with history, ans, variable, function, factors, matrix, indexed table and series")
+    numbers = MathCommandEngine(manager, manager.get_operations_metadata(), record_history=False)
+    compare(numbers, probe, environment)
 
 
 if __name__ == "__main__":

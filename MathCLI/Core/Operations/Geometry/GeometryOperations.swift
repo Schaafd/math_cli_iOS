@@ -132,7 +132,8 @@ struct PythagoreanOperation: MathOperation {
     static func execute(args: [Any]) throws -> OperationResult {
         let a = try parseDouble(args[0], argumentName: "a")
         let b = try parseDouble(args[1], argumentName: "b")
-        return .number(sqrt(a * a + b * b))
+        guard a >= 0, b >= 0 else { throw OperationError.invalidValue("Both sides must be non-negative") }
+        return .number(hypot(a, b))
     }
 }
 
@@ -146,11 +147,11 @@ struct PythagoreanSideOperation: MathOperation {
         let hypotenuse = try parseDouble(args[0], argumentName: "hypotenuse")
         let side = try parseDouble(args[1], argumentName: "side")
 
-        guard hypotenuse >= side else {
-            throw OperationError.invalidValue("Hypotenuse must be greater than or equal to the side")
+        guard side > 0, hypotenuse > side else {
+            throw OperationError.invalidValue("Use a positive side shorter than the hypotenuse")
         }
-
-        return .number(sqrt(hypotenuse * hypotenuse - side * side))
+        let ratio = (hypotenuse - side) / hypotenuse
+        return .number(hypotenuse * sqrt(ratio * (1 + side / hypotenuse)))
     }
 }
 

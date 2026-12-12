@@ -41,6 +41,7 @@ enum OperationResult: Codable {
     case matrix([[Double]])
     case complex(real: Double, imaginary: Double)
     case dictionary([String: Double])
+    case integerMapping([Int: Int])
     case dataFrame(DataFrame)
     case plot(PlotSnapshot)
     case report(Data)
@@ -66,6 +67,9 @@ enum OperationResult: Codable {
         case .complex(let real, let imaginary):
             let sign = imaginary < 0 ? "−" : "+"
             return "\(formatNumber(real)) \(sign) \(formatNumber(abs(imaginary)))i"
+        case .integerMapping(let values):
+            let pairs = values.keys.sorted().map { "\($0): \(values[$0] ?? 0)" }
+            return "{\(pairs.joined(separator: ", "))}"
         case .dictionary(let dict):
             let pairs = dict.keys.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
                 .map { "\"\($0)\": \(formatNumber(dict[$0] ?? 0))" }
@@ -279,8 +283,12 @@ extension MathOperation {
 
 /// The table result preserves its rows and labels through a session round trip.
 struct DataFrame: Codable, CustomStringConvertible {
-    var columns: [String]
-    var data: [[String?]]
+    var columns: [String] { didSet { terminalSource = nil } }
+    var data: [[String?]] { didSet { terminalSource = nil } }
+    // A terminal table may have a named index, numeric-looking strings,
+    // boolean columns, nulls or a Series name. Keep the original types when
+    // the table travels back unchanged. Any edit invalidates this snapshot.
+    var terminalSource: Data?
 
     var description: String {
         let preview = data.prefix(10).map { $0.map { $0 ?? "—" }.joined(separator: "  ·  ") }

@@ -85,21 +85,21 @@ struct TerminalDocument {
                 case "tuple", "set":
                     guard let list = dict["items"] as? [Any] else { throw OperationError.importError("Missing collection") }
                     return try value(list)
-                case "pandas.DataFrame":
-                    guard let columns = dict["columns"] as? [String], let rows = dict["data"] as? [[Any]] else {
-                        throw OperationError.importError("Unrecognized table")
+                case "mapping":
+                    guard let pairs = dict["items"] as? [[Any]], pairs.allSatisfy({ $0.count == 2 }) else {
+                        throw OperationError.importError("Invalid mapping")
                     }
-                    let cells = try rows.map { row in
-                        try row.map { cell -> String? in
-                            if cell is NSNull { return nil }
-                            if let fields = cell as? Object, fields[type] as? String == "float" { return nil }
-                            return try value(cell).argument
+                    var integers: [Int: Int] = [:]
+                    for pair in pairs {
+                        guard case .integer(let key) = try value(pair[0]), case .integer(let count) = try value(pair[1]) else {
+                            return .report(try json(dict))
                         }
+                        guard integers[key] == nil else { throw OperationError.importError("Duplicate mapping key") }
+                        integers[key] = count
                     }
-                    return try OperationResult.dataFrame(DataFrame(columns: columns, data: cells)).checked()
-                case "pandas.Series":
-                    guard let data = dict["data"] else { throw OperationError.importError("Missing series") }
-                    return try value(data)
+                    return .integerMapping(integers)
+                case "pandas.DataFrame", "pandas.Series":
+                    return .dataFrame(try terminalTable(dict))
                 default:
                     throw OperationError.importError("Unsupported terminal value of type \(tag)")
                 }
@@ -110,6 +110,39 @@ struct TerminalDocument {
         // Mixed-type reports can still be read and re-exported without
         // pretending they are a numeric array or evaluating them as commands.
         return .report(try json(raw))
+    }
+
+    private static func terminalTable(_ fields: Object) throws -> DataFrame {
+        let columns: [String], rows: [[Any]]
+        if fields[type] as? String == "pandas.Series", let series = fields["data"] as? [Any] {
+            columns = [fields["name"] as? String ?? "Value"]
+            rows = series.map { [$0] }
+        } else if fields[type] as? String == "pandas.DataFrame", let names = fields["columns"] as? [Any],
+                  let contents = fields["data"] as? [[Any]] {
+            columns = try names.map { try value($0).argument }
+            rows = contents
+        } else { throw OperationError.importError("Unrecognized table") }
+        guard !columns.isEmpty, columns.count <= 64, rows.count <= 10_000, rows.count * columns.count <= 100_000,
+              rows.allSatisfy({ $0.count == columns.count }) else {
+            throw OperationError.importError("Table size or row length is invalid")
+        }
+        let index = (fields["index"] as? [Any]) ?? Array(rows.indices)
+        guard rows.count == index.count else { throw OperationError.importError("Table index length is invalid") }
+        let showIndex = index.enumerated().contains { ($0.element as? Int) != $0.offset }
+        var indexName = "Index"
+        while columns.contains(indexName) { indexName += "_" }
+        let cells = try rows.enumerated().map { i, row in
+            let values = try row.map { cell -> String? in
+                if cell is NSNull { return nil }
+                if let fields = cell as? Object, fields[type] as? String == "float" { return nil }
+                return try value(cell).argument
+            }
+            return showIndex ? [try value(index[i]).argument] + values : values
+        }
+        let table = DataFrame(columns: (showIndex ? [indexName] : []) + columns, data: cells,
+                              terminalSource: try json(fields))
+        try table.validate()
+        return table
     }
 
     static func object(_ result: OperationResult) throws -> Any {
@@ -123,7 +156,14 @@ struct TerminalDocument {
         case .matrix(let rows):
             return [type: "numpy.ndarray", "dtype": "float64", "data": rows] as Object
         case .dictionary(let items): return items
+        case .integerMapping(let items):
+            let pairs = items.keys.sorted().map { [$0, items[$0] ?? 0] }
+            return [type: "mapping", "items": pairs] as Object
         case .dataFrame(let frame):
+            if let backup = frame.terminalSource, let fields = try checked(backup) as? Object {
+                let original = try terminalTable(fields)
+                if original.columns == frame.columns && original.data == frame.data { return fields }
+            }
             let numeric = Set(frame.numericColumns)
             let rows = frame.data.map { row in
                 row.enumerated().map { index, cell -> Any in

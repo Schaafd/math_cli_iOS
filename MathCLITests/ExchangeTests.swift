@@ -82,6 +82,33 @@ final class ExchangeTests: XCTestCase {
         }
     }
 
+    func testTypedTablesAndFactorKeysTravelBothWays() throws {
+        let input = Data(#"""
+        {"variables":{
+            "factors":{"__math_cli_type__":"mapping","items":[[3,2],[7,1]]},
+            "cities":{"__math_cli_type__":"pandas.DataFrame","columns":["tag","amount"],
+                      "data":[["003",2],["001",4]],"index":["Oakland","Boston"]},
+            "values":{"__math_cli_type__":"pandas.Series","name":"amount","index":["Oakland","Boston"],"data":[2,4]}
+        }}
+        """#.utf8)
+        let record = try TerminalDocument.decode(input)
+        guard case .integerMapping(let counts) = record.values["factors"],
+              case .dataFrame(let series) = record.values["values"],
+              case .dataFrame(var frame) = record.values["cities"] else { return XCTFail("Expected typed terminal data") }
+        XCTAssertEqual(counts, [3: 2, 7: 1])
+        XCTAssertEqual(series.columns, ["Index", "amount"])
+        XCTAssertEqual(series.data[1], ["Boston", "4"])
+        XCTAssertEqual(frame.data[0], ["Oakland", "003", "2"])
+        let root = try XCTUnwrap(JSONSerialization.jsonObject(with: record.encoded()) as? [String: Any])
+        let source = try XCTUnwrap(JSONSerialization.jsonObject(with: input) as? [String: Any])
+        XCTAssertEqual(root["variables"] as? NSDictionary, source["variables"] as? NSDictionary)
+        frame.data[0][1] = "changed"
+        XCTAssertNil(frame.terminalSource)
+        let outgoing = try XCTUnwrap(TerminalDocument.object(.dataFrame(frame)) as? [String: Any])
+        let edited = try XCTUnwrap(outgoing["data"] as? [[Any]])
+        XCTAssertEqual(edited[0][1] as? String, "changed")
+    }
+
     func testNamedSessionAndLegacyFileCompatibility() throws {
         let named = Data(#"{"name":"Original","workspace":{"variables":{"n":3},"functions":{},"answer":4},"commands":[]}"#.utf8)
         let record = try TerminalDocument.decode(named)

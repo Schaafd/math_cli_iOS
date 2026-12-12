@@ -80,6 +80,25 @@ final class CommandCatalogTests: XCTestCase {
         XCTAssertThrowsError(try run("plot_heatmap [[1,2],[3]]"))
     }
 
+    func testPlotFitAndBinEdgesDescribeTheActualData() throws {
+        let engine = OperationExecutor()
+        guard case .plot(let points) = try engine.execute(command: "plot_scatter [1,2,3,4] [5,7,9,11]"),
+              case .plot(let bars) = try engine.execute(command: "plot_hist 2 0 1 2 3 4"),
+              case .plot(let unfitted) = try engine.execute(command: "plot_data 5 7 9 11") else {
+            return XCTFail("Expected graphs")
+        }
+        let fit = try XCTUnwrap(points.fit)
+        XCTAssertEqual(fit.slope, 2, accuracy: 1e-10)
+        XCTAssertEqual(fit.intercept, 3, accuracy: 1e-10)
+        XCTAssertEqual(fit.rSquared, 1, accuracy: 1e-10)
+        XCTAssertNil(unfitted.fit)
+        XCTAssertEqual(bars.binWidth, 2)
+        XCTAssertEqual(bars.points.map(\.x), [1, 3])
+        XCTAssertEqual(bars.points.map(\.y), [2, 3])
+        XCTAssertThrowsError(try engine.execute(command: "plot_scatter [1,1] [2,3]"))
+        XCTAssertThrowsError(try engine.execute(command: "plot_heatmap [[1,2]] 42"))
+    }
+
     func testTableRanksIgnoreMissingPairsAndHandleTies() throws {
         let csv = "x,y,category\n1,9,A\n2,2,A\n2,2,A\n4,3,B\n5,1,C\n,4,A\n"
         let frame = try DataFrame.read(Data(csv.utf8), format: "csv")

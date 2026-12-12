@@ -31,7 +31,9 @@ extension OperationRegistry {
             .number((try Calculation.number($0[0]) - 32) * 5 / 9 + 273.15)
         }
         register("kelvin_to_fahrenheit", ["kelvin"], .conversions) {
-            .number((try Calculation.number($0[0]) - 273.15) * 9 / 5 + 32)
+            let kelvin = try Calculation.number($0[0])
+            guard kelvin >= 0 else { throw OperationError.invalidValue("Kelvin temperature cannot be negative") }
+            return .number((kelvin - 273.15) * 9 / 5 + 32)
         }
         register("ln", ["x"], .advancedMath) { .number(log(try Calculation.number($0[0]))) }
         register("log10", ["x"], .advancedMath) { .number(log10(try Calculation.number($0[0]))) }
@@ -46,12 +48,22 @@ extension OperationRegistry {
         register("complex_power", ["real", "imaginary", "exponent"], .complexNumbers) {
             try CpowerOperation.execute(args: $0 + [0])
         }
+        // These two spellings have distinct domain rules on the terminal.
+        register("binomial", ["n", "k"], .numberTheory) { args in
+            let n = try Calculation.integer(args[0]), k = try Calculation.integer(args[1])
+            if n >= 0 && k > n { return .integer(0) }
+            return try CombinationsOperation.execute(args: args)
+        }
+        register("polar_to_rect", ["magnitude", "phase"], .complexNumbers) { args in
+            guard try Calculation.number(args[0]) >= 0 else { throw OperationError.invalidValue("Magnitude must be non-negative") }
+            return try FromPolarOperation.execute(args: args)
+        }
         let aliases = [
-            "binomial": "combinations", "stdev": "std_dev", "cpow": "cpower",
+            "stdev": "std_dev", "cpow": "cpower",
             "complex_add": "cadd", "complex_subtract": "csub", "complex_multiply": "cmul",
             "complex_divide": "cdiv", "complex_conjugate": "conjugate", "complex_log": "clog",
             "complex_exp": "cexp", "complex_magnitude": "magnitude", "complex_phase": "phase",
-            "polar_to_rect": "from_polar", "rect_to_polar": "polar"
+            "rect_to_polar": "polar"
         ]
         for (alias, name) in aliases {
             if let original = getOperation(name: name) {

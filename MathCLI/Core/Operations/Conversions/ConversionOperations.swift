@@ -53,6 +53,7 @@ struct KelvinToCelsiusOperation: MathOperation {
 
     static func execute(args: [Any]) throws -> OperationResult {
         let kelvin = try parseDouble(args[0], argumentName: "kelvin")
+        guard kelvin >= 0 else { throw OperationError.invalidValue("Kelvin temperature cannot be negative") }
         return .number(kelvin - 273.15)
     }
 }

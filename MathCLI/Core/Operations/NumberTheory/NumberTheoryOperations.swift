@@ -44,31 +44,31 @@ struct PrimeFactorsNTOperation: MathOperation {
         var n = try parseInt(args[0], argumentName: "n")
         guard n <= 1_000_000_000_000 else { throw OperationError.invalidValue("Number exceeds the factoring limit") }
 
-        guard n > 0 else {
-            throw OperationError.invalidValue("n must be positive")
+        guard n >= 2 else {
+            throw OperationError.invalidValue("Prime factors require an integer of at least 2")
         }
 
-        var factors: [Double] = []
+        var factors: [Int: Int] = [:]
 
         while n % 2 == 0 {
-            factors.append(2)
+            factors[2, default: 0] += 1
             n /= 2
         }
 
         var i = 3
         while i <= n / i {
             while n % i == 0 {
-                factors.append(Double(i))
+                factors[i, default: 0] += 1
                 n /= i
             }
             i += 2
         }
 
         if n > 1 {
-            factors.append(Double(n))
+            factors[n, default: 0] += 1
         }
 
-        return .dictionary(factors.reduce(into: [:]) { $0[String(Int($1)), default: 0] += 1 })
+        return .integerMapping(factors)
     }
 }
 
@@ -117,10 +117,6 @@ struct PrimeCountOperation: MathOperation {
 
     static func execute(args: [Any]) throws -> OperationResult {
         let n = try parseInt(args[0], argumentName: "n")
-
-        guard n >= 0 else {
-            throw OperationError.invalidValue("n must be non-negative")
-        }
 
         if n < 2 { return .integer(0) }
         guard n <= 5_000_000 else { throw OperationError.invalidValue("Use a sieve limit of at most 5000000") }

@@ -11,17 +11,37 @@ struct PlotSnapshot: Codable {
         var segment = 0
         var value: Double?
     }
+    struct Fit: Codable {
+        let slope: Double
+        let intercept: Double
+        let rSquared: Double
+
+        func y(_ x: Double) -> Double { slope * x + intercept }
+
+        var equation: String {
+            let sign = intercept < 0 ? "−" : "+"
+            return String(format: "y = %.5gx %@ %.5g   ·   R² = %.4g", slope, sign, abs(intercept), rSquared)
+        }
+    }
+
     let kind: Kind
     let title: String
     var points: [Point]
     var labels: [String] = []
     var detail = ""
+    var fit: Fit?
+    var binWidth: Double?
     var summary: String { detail.isEmpty ? title : "\(title) · \(detail)" }
 
     var valid: Bool {
         !points.isEmpty && points.count <= 10_000 && Set(points.map(\.id)).count == points.count &&
         points.allSatisfy { $0.x.isFinite && $0.y.isFinite && ($0.value?.isFinite ?? true) } &&
-        (kind != .box || points.count == 5)
+        (kind != .box || points.count == 5) &&
+        (fit.map { line in
+            line.slope.isFinite && line.intercept.isFinite && (0...1).contains(line.rSquared) &&
+            points.allSatisfy { line.y($0.x).isFinite }
+        } ?? true) &&
+        (binWidth.map { $0.isFinite && $0 > 0 } ?? true)
     }
 
     static func make(_ name: String, _ args: [String], engine: OperationExecutor) throws -> PlotSnapshot {
@@ -79,6 +99,7 @@ struct PlotSnapshot: Codable {
                                 detail: "\(OperationResult.format(start)) to \(OperationResult.format(end))")
         }
         if name == "plot_heatmap" {
+            guard args.count == 1 else { throw OperationError.invalidArgumentCount(expected: 1, got: args.count) }
             var labels: [String] = []
             var points: [Point] = []
             if let table {
@@ -107,6 +128,7 @@ struct PlotSnapshot: Codable {
             let points: [Point]
             var title = "Scatter"
             if let table {
+                guard args.count == 3 else { throw OperationError.invalidArgumentCount(expected: 3, got: args.count) }
                 let i = try column(1), j = try column(2)
                 points = table.data.enumerated().compactMap { k, row in
                     guard let x = row[i].flatMap(Double.init), let y = row[j].flatMap(Double.init),
@@ -120,11 +142,16 @@ struct PlotSnapshot: Codable {
                 guard xs.count == ys.count else { throw OperationError.invalidValue("The x and y lists need the same length") }
                 points = xs.indices.map { Point(id: $0, x: xs[$0], y: ys[$0]) }
             }
-            guard !points.isEmpty else { throw OperationError.invalidValue("No numeric pairs to plot") }
-            return PlotSnapshot(kind: .scatter, title: title, points: points, detail: "\(points.count) points")
+            guard points.count >= 2 else { throw OperationError.invalidValue("Use at least two pairs for regression") }
+            let pairs = [Double(points.count)] + points.map(\.x) + points.map(\.y)
+            guard case .array(let values) = try ExtendedStatistics.evaluate("linear_regression", pairs).checked(),
+                  values.count == 5 else { throw OperationError.invalidValue("Cannot fit a line to these points") }
+            let fit = Fit(slope: values[0], intercept: values[1], rSquared: values[2] * values[2])
+            return PlotSnapshot(kind: .scatter, title: title, points: points, detail: "\(points.count) points", fit: fit)
         }
 
         let histogram = name == "plot_hist"
+        if table != nil && args.count > 3 { throw OperationError.invalidValue("Check the table and column in Library") }
         let values = try table.map { try $0.numbers(column(1)) } ?? numbers(args.dropFirst(histogram ? 1 : 0))
         guard let lo = values.min(), let hi = values.max(), (hi - lo).isFinite else {
             throw OperationError.invalidValue("Enter at least one finite measurement")
@@ -144,12 +171,14 @@ struct PlotSnapshot: Codable {
             let points = bins.indices.map { i in
                 Point(id: i, x: lo + (hi - lo) * ((Double(i) + 0.5) / Double(count)), y: bins[i])
             }
-            return PlotSnapshot(kind: .histogram, title: "Histogram", points: points, detail: "\(count) bins")
+            return PlotSnapshot(kind: .histogram, title: "Histogram", points: points, detail: "\(count) bins",
+                                binWidth: (hi - lo) / Double(count))
         }
         if name == "plot_box" {
             let sorted = values.sorted()
             let q = try [0.0, 25, 50, 75, 100].map { try ExtendedStatistics.percentile($0, sorted: sorted) }
-            return PlotSnapshot(kind: .box, title: "Box plot", points: indexed(q),
+            let label = table != nil && args.count == 3 ? args[2] : "Box plot"
+            return PlotSnapshot(kind: .box, title: label, points: indexed(q),
                                 detail: "Median \(OperationResult.format(q[2]))")
         }
         let kind: Kind = name == "plot_bar" ? .bar : (name == "plot_data" ? .scatter : .line)

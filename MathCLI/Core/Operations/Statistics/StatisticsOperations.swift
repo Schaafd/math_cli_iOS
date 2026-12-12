@@ -72,9 +72,9 @@ struct ModeOperation: MathOperation {
         }
 
         let maxFrequency = frequencies.values.max() ?? 0
-        let modes = values.filter { frequencies[$0] == maxFrequency }
-
-        return .number(modes.first ?? 0)
+        // Match the CLI tie break even if every value occurs only once.
+        let smallest = frequencies.lazy.filter { $0.value == maxFrequency }.map(\.key).min()
+        return .number(smallest ?? 0)
     }
 }
 
@@ -93,8 +93,11 @@ struct GeometricMeanOperation: MathOperation {
             throw OperationError.invalidValue("Geometric mean requires at least one value")
         }
 
-        let product = values.reduce(1.0, *)
-        return .number(pow(abs(product), 1.0 / Double(values.count)))
+        guard values.allSatisfy({ $0 > 0 }) else {
+            throw OperationError.invalidValue("Geometric mean requires positive numbers")
+        }
+        let logarithms = values.reduce(0.0) { $0 + log($1) }
+        return .number(exp(logarithms / Double(values.count)))
     }
 }
 
@@ -113,8 +116,11 @@ struct HarmonicMeanOperation: MathOperation {
             throw OperationError.invalidValue("Harmonic mean requires at least one value")
         }
 
-        let reciprocalSum = values.reduce(0.0) { $0 + (1.0 / $1) }
-        return .number(Double(values.count) / reciprocalSum)
+        guard let minimum = values.min(), minimum > 0 else {
+            throw OperationError.invalidValue("Harmonic mean requires positive numbers")
+        }
+        let scaled = values.reduce(0.0) { $0 + minimum / $1 }
+        return .number(minimum * (Double(values.count) / scaled))
     }
 }
 
