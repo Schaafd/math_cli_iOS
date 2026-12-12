@@ -50,8 +50,29 @@ struct PlotSnapshot: Codable {
             for i in 0...240 {
                 let x = start + (end - start) * (Double(i) / 240)
                 if let y = try? engine.numeric(formula, bindings: ["x": x]) {
+                    if let prior = points.last, prior.segment == segment, prior.y.sign != y.sign {
+                        // A sign flip alone can be a genuine zero. A midpoint
+                        // outside the bracket also catches off-grid poles.
+                        let middle = prior.x + (x - prior.x) / 2
+                        if let m = try? engine.numeric(formula, bindings: ["x": middle]) {
+                            if m < min(y, prior.y) || m > max(y, prior.y) { segment += 1 }
+                        } else { segment += 1 }
+                    }
                     points.append(Point(id: i, x: x, y: y, segment: segment))
                 } else { segment += 1 }
+            }
+            // Near pi/2 a finite-precision tangent may produce an enormous
+            // finite sample right on a detected break. Drop only that sample.
+            if points.count >= 3 {
+                var excluded = Set<Int>()
+                for i in 1..<(points.count - 1) {
+                    let before = points[i - 1], after = points[i + 1]
+                    if before.segment != after.segment && before.y.sign != after.y.sign &&
+                        abs(points[i].y) > max(abs(before.y), abs(after.y)) * 1e8 {
+                        excluded.insert(points[i].id)
+                    }
+                }
+                points.removeAll { excluded.contains($0.id) }
             }
             guard points.count > 1 else { throw OperationError.invalidValue("No curve in this range. Check the formula and variables.") }
             return PlotSnapshot(kind: .line, title: source, points: points,

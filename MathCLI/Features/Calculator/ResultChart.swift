@@ -58,7 +58,7 @@ struct SineStarter: View {
                 .background(palette.base.opacity(0.65), in: Capsule())
                 .overlay(Capsule().strokeBorder(palette.glow.opacity(0.35)))
                 .dynamicTypeSize(...DynamicTypeSize.xLarge)
-                .position(x: min(w - 52, w * t + 64), y: max(17, h * 0.54 - amplitude))
+                .position(x: min(w - 52, w * t + 69), y: max(17, h * 0.54 - amplitude))
             }
             .contentShape(Rectangle())
         }
@@ -78,6 +78,9 @@ struct ResultChart: View {
     private var ink: Color { miniature ? palette.glow : palette.tint }
     private var chosen: PlotSnapshot.Point? {
         guard let cursor else { return nil }
+        if graph.kind == .box {
+            return graph.points.min { abs($0.y - cursor) < abs($1.y - cursor) }
+        }
         if graph.kind == .heatmap, let row {
             return graph.points.min {
                 abs($0.x - cursor) + abs($0.y - row) < abs($1.x - cursor) + abs($1.y - row)

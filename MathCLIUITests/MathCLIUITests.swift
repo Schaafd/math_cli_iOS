@@ -6,10 +6,13 @@ final class MathCLIUITests: XCTestCase {
         let app = launchCalculator()
         hit(app, "Keyboard")
         let field = app.textFields["CalculatorInput"]
-        field.typeText("add 2 3 | multiply 4")
+        let command = "add 2 3 | multiply 4"
+        field.typeText(command)
+        let typed = expectation(for: NSPredicate(format: "value == %@", command), evaluatedWith: field)
+        wait(for: [typed], timeout: 10)
+        XCTAssertTrue(app.staticTexts["Preview"].waitForExistence(timeout: 8))
         capture("14-keyboard")
         hit(app, "ExecuteButton")
-        hit(app, "Keyboard")
         let result = app.buttons["LatestResult"]
         XCTAssertTrue(result.waitForExistence(timeout: 6))
         XCTAssertTrue(result.label.contains("20"))

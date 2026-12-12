@@ -217,7 +217,7 @@ private struct PackList: View {
     let pack: RecipePack
     var body: some View {
         if store.access.allows(pack) {
-            List(pack.cards) { recipe in
+            List(pack.cards, id: \.name) { recipe in
                 NavigationLink(recipe.name) { RecipeForm(recipe: recipe, pack: pack) }
             }.navigationTitle(pack.rawValue)
         } else { UpgradeView() }

@@ -5,6 +5,9 @@ import SwiftData
 
 @MainActor
 final class DisplayTests: XCTestCase {
+    // Like StorageRoot, own the SwiftData container for the entire session.
+    private var retainedContainer: ModelContainer?
+
     func testSizeClassesAndReservedRegions() {
         let size = CGSize(width: 844, height: 652)
         let center = CGRect(x: 410, y: 0, width: 24, height: size.height)
@@ -108,6 +111,7 @@ final class DisplayTests: XCTestCase {
     private func makeManager() throws -> SessionManager {
         let config = ModelConfiguration(isStoredInMemoryOnly: true)
         let container = try ModelContainer(for: Session.self, HistoryEntry.self, configurations: config)
+        retainedContainer = container
         return SessionManager(modelContext: container.mainContext)
     }
 }

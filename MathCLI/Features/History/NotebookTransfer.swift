@@ -148,12 +148,41 @@ struct NotebookCopy {
 }
 
 enum NotebookTransfer {
-    static let byteLimit = 32 * 1024 * 1024
+    static let byteLimit = TerminalDocument.limit
+
+    static func terminal(_ session: Session, includeShared: Bool = false) -> TerminalDocument {
+        let source = TerminalDocument.current()
+        let lines = session.entries.sorted { $0.timestamp < $1.timestamp }.map { entry in
+            TerminalDocument.Line(command: entry.command, value: entry.value ?? .legacy(entry.result),
+                                  timestamp: entry.timestamp, bookmarked: entry.isBookmarked,
+                                  bookmarkName: entry.bookmarkName)
+        }
+        return TerminalDocument(name: session.name,
+                                values: includeShared ? source.values : VariableStore.shared.values(for: session.id),
+                                definitions: includeShared ? source.definitions : FunctionRegistry.shared.functions(for: session.id),
+                                history: lines)
+    }
+
+    static func fromTerminal(_ input: TerminalDocument) throws -> NotebookCopy {
+        let session = Session(name: input.name, isActive: true)
+        let entries = try (input.history ?? []).map { item in
+            let text: String
+            if case .string(let string) = item.value { text = string } else { text = item.value.description }
+            return HistoryEntry(command: item.command, result: text, timestamp: item.timestamp,
+                                isBookmarked: item.bookmarked, bookmarkName: item.bookmarkName,
+                                payload: try JSONEncoder().encode(item.value.checked()))
+        }
+        return NotebookCopy(session: session, values: input.values, definitions: input.definitions, entries: entries)
+    }
 
     /// Validate all rows and definitions before inserting a single model.
     /// New IDs guarantee that restoring a file cannot overwrite local work.
     static func decode(_ data: Data) throws -> [NotebookCopy] {
         guard data.count <= byteLimit else { throw OperationError.importError("Choose a notebook under 32 MB") }
+        guard let envelope = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw OperationError.importError("Choose a Math CLI JSON notebook or session")
+        }
+        if envelope["sessions"] == nil { return [try fromTerminal(TerminalDocument.decode(data))] }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         let archive = try decoder.decode(MathCLISessionArchive.self, from: data)
@@ -182,7 +211,10 @@ enum NotebookTransfer {
     }
 
     static func restore(_ data: Data, to manager: SessionManager) throws {
-        let copies = try decode(data)
+        try restore(decode(data), to: manager)
+    }
+
+    static func restore(_ copies: [NotebookCopy], to manager: SessionManager) throws {
         for copy in copies {
             guard !copy.session.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                   copy.session.name.count <= 512, (copy.session.draft?.utf8.count ?? 0) <= 65536,
@@ -204,7 +236,10 @@ enum NotebookTransfer {
 
         let context = manager.modelContext
         if context.hasChanges { try context.save() }
+        var names = Set(manager.sessions.map { $0.name.lowercased() })
         for copy in copies {
+            copy.session.name = SessionManager.unique(copy.session.name, among: names)
+            names.insert(copy.session.name.lowercased())
             context.insert(copy.session)
             for row in copy.entries {
                 row.session = copy.session

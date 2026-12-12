@@ -51,3 +51,8 @@ fastlane/report.xml
 fastlane/Preview.html
 fastlane/screenshots/**/*.png
 fastlane/test_output
+
+# Local test and build outputs
+.derivedData/
+*.xcresult/
+__pycache__/

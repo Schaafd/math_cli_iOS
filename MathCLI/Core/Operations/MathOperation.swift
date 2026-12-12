@@ -43,6 +43,7 @@ enum OperationResult: Codable {
     case dictionary([String: Double])
     case dataFrame(DataFrame)
     case plot(PlotSnapshot)
+    case report(Data)
     case void
 
     var description: String {
@@ -70,6 +71,7 @@ enum OperationResult: Codable {
                 .map { "\"\($0)\": \(formatNumber(dict[$0] ?? 0))" }
             return "{\(pairs.joined(separator: ", "))}"
         case .plot(let graph): return graph.summary
+        case .report(let data): return String(decoding: data, as: UTF8.self)
         case .dataFrame(let df):
             return df.description
         case .void:
@@ -105,7 +107,8 @@ enum OperationResult: Codable {
         case .number(let n): finite = n.isFinite
         case .complex(let r, let i): finite = r.isFinite && i.isFinite
         case .array(let values): finite = values.allSatisfy(\.isFinite)
-        case .matrix(let rows): finite = rows.allSatisfy { $0.allSatisfy(\.isFinite) }
+        case .matrix(let rows): _ = try MatrixInput.parse(rows); finite = true
+        case .report(let data): finite = data.count <= TerminalDocument.limit && (try? JSONSerialization.jsonObject(with: data)) != nil
         case .plot(let graph): finite = graph.valid
         case .dataFrame(let table): try table.validate(); finite = true
         case .dictionary(let dict): finite = dict.values.allSatisfy(\.isFinite)

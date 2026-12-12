@@ -29,6 +29,17 @@ extension OperationResult {
         }
     }
 
+    func summary(places: Int) -> String {
+        switch self {
+        case .matrix(let rows): return "Matrix · \(rows.count) × \(rows.first?.count ?? 0)"
+        case .dataFrame(let frame): return "Table · \(frame.data.count) rows × \(frame.columns.count) columns"
+        case .array(let items) where items.count > 8: return "\(items.count) values"
+        case .report: return "View report"
+        case .dictionary(let items) where items.count > 4: return "\(items.count) results"
+        default: return displayed(places: places)
+        }
+    }
+
     func displayed(places: Int) -> String {
         switch self {
         case .string(let text): return text
@@ -145,6 +156,15 @@ final class CalculatorViewModel {
     init(sessions: SessionManager, defaults: UserDefaults? = nil) {
         self.sessions = sessions
         self.defaults = defaults ?? WorkspaceDefaults.current
+        engine.sessionForExport = { [weak sessions] in
+            guard let session = sessions?.currentSession else { return .current() }
+            return NotebookTransfer.terminal(session, includeShared: true)
+        }
+        engine.importNotebook = { [weak sessions] input in
+            guard let sessions else { throw OperationError.importError("Open a notebook first") }
+            let copy = try NotebookTransfer.fromTerminal(input)
+            try NotebookTransfer.restore([copy], to: sessions)
+        }
     }
 
     var history: HistoryManager { sessions.history }
@@ -225,7 +245,15 @@ final class CalculatorViewModel {
         default: break
         }
         do {
+            let before = sessions.currentSession
             let value = try engine.execute(command: command)
+            if before?.id != sessions.currentSession?.id {
+                before?.draft = nil
+                resetForSession()
+                history.saveHistory()
+                success &+= 1
+                return
+            }
             edit("")
             history.maxEntries = (defaults.object(forKey: "historyLimit") as? Int).map { max(0, $0) } ?? 1000
             if let cut = sessions.currentSession?.clearedThrough, cut >= Date() {

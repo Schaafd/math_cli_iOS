@@ -2,8 +2,7 @@
 //  DataAnalysisOperations.swift
 //  MathCLI
 //
-//  Data analysis operations - v1 array-based (12 operations)
-//  Full DataFrame workspace behavior is future work.
+//  Inline operations. The same commands accept tables via TableLibrary.
 //
 
 import Foundation
@@ -17,22 +16,11 @@ struct LoadDataOperation: MathOperation {
     static var category = OperationCategory.dataAnalysis
 
     static func execute(args: [Any]) throws -> OperationResult {
-        let filepath = args[0] as? String ?? String(describing: args[0])
-
-        guard let content = try? String(contentsOfFile: filepath, encoding: .utf8) else {
-            throw OperationError.fileNotFound(filepath)
+        let parameters = args.map { String(describing: $0) }
+        guard let result = try TableLibrary.shared.execute(name, parameters) else {
+            throw OperationError.invalidValue("Choose a CSV or JSON file")
         }
-
-        // Parse CSV
-        let lines = content.components(separatedBy: .newlines).filter { !$0.isEmpty }
-        guard let header = lines.first else {
-            throw OperationError.importError("Empty file")
-        }
-
-        let columns = header.components(separatedBy: ",").map { $0.trimmingCharacters(in: .whitespaces) }
-
-        // For now, return column names
-        return .string("Loaded \(lines.count - 1) rows, \(columns.count) columns: \(columns.joined(separator: ", "))")
+        return result
     }
 }
 

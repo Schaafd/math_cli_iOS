@@ -173,7 +173,9 @@ enum WorkspaceDefaults {
         #if DEBUG
         if ProcessInfo.processInfo.arguments.contains("-UITestMode") ||
             ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
-            return UserDefaults(suiteName: "MathCLI.tests." + UUID().uuidString) ?? .standard
+            let suite = UserDefaults(suiteName: "MathCLI.tests." + UUID().uuidString) ?? .standard
+            if ProcessInfo.processInfo.arguments.contains("-UITestDark") { suite.set("dark", forKey: "theme") }
+            return suite
         }
         #endif
         return .standard

@@ -41,7 +41,7 @@ private struct Polynomial {
     }
 
     var constant: Double? { terms.isEmpty ? 0 : terms[[]].flatMap { terms.count == 1 ? $0 : nil } }
-    var leading: Product? { terms.keys.sorted(by: Self.precedes).first }
+    var leading: Product? { terms.keys.sorted(by: { Self.precedes($0, $1) }).first }
     private static func precedes(_ a: Product, _ b: Product) -> Bool {
         a.count == b.count ? a.lexicographicallyPrecedes(b) : a.count > b.count
     }
@@ -164,7 +164,7 @@ private struct Polynomial {
 
     var text: String {
         var output = ""
-        for key in terms.keys.sorted(by: Self.precedes) {
+        for key in terms.keys.sorted(by: { Self.precedes($0, $1) }) {
             guard let coefficient = terms[key], coefficient != 0 else { continue }
             if !output.isEmpty { output += coefficient < 0 ? " - " : " + " }
             else if coefficient < 0 { output += "-" }
@@ -227,7 +227,7 @@ enum Algebra {
                                       center: Calculation.number(args[2]), order: Calculation.integer(args[3])))
         case "derivative", "derivative2", "partial", "gradient", "laplacian", "integrate_symbolic":
             let variables = Array(args.dropFirst())
-            guard variables.allSatisfy(CommandText.valid), variables.count <= 16 else { throw Polynomial.unsupported }
+            guard variables.allSatisfy({ CommandText.valid($0) }), variables.count <= 16 else { throw Polynomial.unsupported }
             if ["derivative", "derivative2", "integrate_symbolic"].contains(name), variables.count != 1 {
                 throw OperationError.invalidArgumentCount(expected: 2, got: args.count)
             }

@@ -271,7 +271,7 @@ struct CalculatorView: View {
                         .foregroundStyle(Color(rgb: 0x182126))
                 }
                 .buttonStyle(.plain)
-                .disabled(model.input.isEmpty)
+                .disabled(model.input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 .opacity(model.input.isEmpty ? 0.55 : 1)
                 .accessibilityIdentifier("ExecuteButton")
                 .accessibilityLabel("Calculate")
@@ -280,8 +280,13 @@ struct CalculatorView: View {
     }
 
     private func submit() {
-        if !model.input.isEmpty { model.submit() }
-        else if model.last == nil && !typing { model.edit("0"); model.submit() }
+        if !model.input.isEmpty {
+            model.submit()
+            if model.error == nil { typing = false }
+        } else if model.last == nil && !typing {
+            model.edit("0")
+            model.submit()
+        }
     }
 
     private var commandAccessories: some View {
@@ -365,7 +370,7 @@ private struct TapeView: View {
 
     private func historyLine(_ entry: HistoryEntry) -> some View {
         let value = entry.value
-        let displayed = value?.displayed(places: places) ?? entry.result
+        let displayed = value?.summary(places: places) ?? entry.result
         return Button { model.sheet = .detail(entry) } label: {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 12) {

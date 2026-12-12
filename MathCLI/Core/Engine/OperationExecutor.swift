@@ -91,6 +91,8 @@ final class OperationExecutor {
     private let functionRegistry: FunctionRegistry
     private var depth = 0
     private var remainingCalls = 0
+    var sessionForExport: (() -> TerminalDocument)?
+    var importNotebook: ((TerminalDocument) throws -> Void)?
 
     var lastResult: OperationResult { variableStore.get(name: "ans") ?? .void }
 
@@ -236,6 +238,7 @@ final class OperationExecutor {
             let result = try scalar(Formula.parse(arguments.joined(separator: " ")), previous: previous, mode: mode)
             arguments = [OperationResult.number(result).argument]
         }
+        let literalArguments: Set<OperationCategory> = [.dataAnalysis, .dataTransform, .plotting, .calculus, .export]
         var args: [String] = []
         for token in arguments {
             if ["get", "unset", "undef"].contains(name) {
@@ -246,7 +249,7 @@ final class OperationExecutor {
                 let key = String(token.dropFirst())
                 guard let value = variableStore.get(name: key) else { throw OperationError.variableNotFound(key) }
                 args.append(value.argument)
-            } else if let value = variableStore.get(name: token), op?.category != .plotting && op?.category != .calculus {
+            } else if let value = variableStore.get(name: token), !literalArguments.contains(op?.category ?? .userFunctions) {
                 args.append(value.argument)
             } else if Self.unary.contains(name), Double(token) == nil {
                 let n = try scalar(Formula.parse(token), previous: previous, mode: mode)
@@ -366,6 +369,9 @@ final class OperationExecutor {
     }
 
     private func invoke(_ op: CalculatorOperation, args: [String], previous: OperationResult?, mode: Mode) throws -> OperationResult {
+        if op.category == .export {
+            return try TerminalFiles.execute(op.name, args, snapshot: sessionForExport, restore: importNotebook)
+        }
         if op.category == .dataAnalysis || op.category == .dataTransform {
             if let table = try TableLibrary.shared.execute(op.name, args) { return try table.checked() }
         }

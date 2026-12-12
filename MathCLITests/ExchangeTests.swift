@@ -1,0 +1,156 @@
+import XCTest
+import SwiftData
+@testable import MathCLI
+
+@MainActor
+final class ExchangeTests: XCTestCase {
+    // Like StorageRoot, own the SwiftData container for the entire session.
+    private var retainedContainer: ModelContainer?
+
+    private func manager() throws -> SessionManager {
+        let config = ModelConfiguration(isStoredInMemoryOnly: true)
+        let container = try ModelContainer(for: Session.self, HistoryEntry.self, configurations: config)
+        retainedContainer = container
+        return SessionManager(modelContext: container.mainContext)
+    }
+
+    func testTerminalJSONImportsAsNewNotebookWithoutRunningSavedCommands() throws {
+        let manager = try manager()
+        let first = try XCTUnwrap(manager.currentSession)
+        let engine = OperationExecutor()
+        _ = try engine.execute(command: "radius = 3")
+        manager.draft = "3 +"
+        let contents = Data(#"""
+        {
+          "version":"1.0", "name":"Bridge",
+          "variables":{"radius":12,"ans":9.5,"flag":true,"tag":"123",
+            "m":{"__math_cli_type__":"numpy.ndarray","dtype":"float64","data":[[1,2],[3,4]]},
+            "z":{"__math_cli_type__":"complex","real":3,"imag":-4}},
+          "functions":{"double":{"parameters":["x"],"body":"multiply $x 2","description":null}},
+          "history":[
+            {"command":"should_not_run = 100","timestamp":"2026-11-30T12:34:56.123456","result":100},
+            {"command":"19 / 2","timestamp":"2026-11-30T12:34:57.123456","result":9.5,"bookmarked":true}
+          ]
+        }
+        """#.utf8)
+        try NotebookTransfer.restore(contents, to: manager)
+        let imported = try XCTUnwrap(manager.currentSession)
+        XCTAssertNotEqual(first.id, imported.id)
+        XCTAssertEqual(imported.name, "Bridge")
+        XCTAssertEqual(manager.history.entries.count, 2)
+        XCTAssertEqual(manager.history.getBookmarks().count, 1)
+        XCTAssertFalse(VariableStore.shared.exists(name: "should_not_run"))
+        XCTAssertEqual(engine.lastResult.scalar, 9.5)
+        XCTAssertEqual(try engine.execute(command: "double $radius").scalar, 24)
+        XCTAssertEqual(try engine.execute(command: "det $m").scalar, -2)
+        let transferred = try TerminalDocument.decode(NotebookTransfer.terminal(imported).encoded())
+        XCTAssertEqual(transferred.history?.map(\.command), ["should_not_run = 100", "19 / 2"])
+        if case .string(let text) = transferred.values["tag"] { XCTAssertEqual(text, "123") }
+        else { XCTFail("Numeric text changed type") }
+        if case .boolean(let flag) = transferred.values["flag"] { XCTAssertTrue(flag) }
+        else { XCTFail("Boolean changed type") }
+        if case .complex(let real, let imaginary) = transferred.values["z"] {
+            XCTAssertEqual(real, 3)
+            XCTAssertEqual(imaginary, -4)
+        } else { XCTFail("Lost complex variable") }
+        try NotebookTransfer.restore(contents, to: manager)
+        XCTAssertEqual(manager.currentSession?.name, "Bridge (2)")
+        manager.switchToSession(first)
+        XCTAssertEqual(manager.draft, "3 +")
+        XCTAssertEqual(engine.lastResult.scalar, 3)
+        XCTAssertFalse(FunctionRegistry.shared.exists(name: "double"))
+    }
+
+    func testDamagedAndAmbiguousImportsDoNotChangeWorkspace() throws {
+        let manager = try manager()
+        let first = try XCTUnwrap(manager.currentSession)
+        let engine = OperationExecutor()
+        _ = try engine.execute(command: "radius = 3")
+        for invalid in [
+            #"{"variables":{"radius":42},"functions":{"bad":{"parameters":["x","x"],"body":"2*x"}}}"#,
+            #"{"history":[{"command":"clear_vars"}]}"#,
+            #"{"version":"8.0","variables":{"radius":42}}"#,
+            #"{"workspace":{"variables":{"bad name":0}},"commands":[]}"#,
+            #"{"version":1,"sessions":[]}"#,
+            #"{"variables":{"n":{"__math_cli_type__":"float","value":"nan"}}}"#,
+            #"{"not_a_notebook":true}"#
+        ] {
+            XCTAssertThrowsError(try NotebookTransfer.restore(Data(invalid.utf8), to: manager))
+            XCTAssertEqual(manager.currentSession?.id, first.id)
+            XCTAssertEqual(manager.sessions.count, 1)
+            XCTAssertEqual(VariableStore.shared.get(name: "radius")?.scalar, 3)
+        }
+    }
+
+    func testNamedSessionAndLegacyFileCompatibility() throws {
+        let named = Data(#"{"name":"Original","workspace":{"variables":{"n":3},"functions":{},"answer":4},"commands":[]}"#.utf8)
+        let record = try TerminalDocument.decode(named)
+        XCTAssertEqual(record.values["ans"]?.scalar, 4)
+        let old = Data(#"{"version":"1.0","functions":[{"name":"twice","parameters":["x"],"body":"2*x"}],"variables":{"r":"3.75"}}"#.utf8)
+        let migrated = try TerminalDocument.decode(old)
+        XCTAssertEqual(migrated.values["r"]?.scalar, 3.75)
+        XCTAssertEqual(migrated.definitions["twice"]?.parameters, ["x"])
+    }
+
+    func testNativeBackupRestoresDraftTypedGraphAndIsolatedFunctions() throws {
+        let manager = try manager()
+        let model = CalculatorViewModel(sessions: manager)
+        let first = try XCTUnwrap(manager.currentSession)
+        for command in ["radius = 8", "def twice x = 2*x", "plot sin -2 2"] {
+            model.edit(command)
+            model.submit()
+        }
+        let recent = try XCTUnwrap(model.last)
+        model.history.bookmark(entry: recent, name: "Graph")
+        model.edit("radius +")
+        let other = manager.createSession(name: "Next")
+        model.edit("radius = 16")
+        model.submit()
+        XCTAssertFalse(FunctionRegistry.shared.exists(name: "twice"))
+        let backup = try makeMathCLIJSONDocument(from: [first, other])
+        try NotebookTransfer.restore(Data(backup.text.utf8), to: manager)
+        XCTAssertEqual(manager.sessions.count, 4)
+        XCTAssertEqual(manager.draft, "radius +")
+        XCTAssertEqual(VariableStore.shared.get(name: "radius")?.scalar, 8)
+        XCTAssertTrue(FunctionRegistry.shared.exists(name: "twice"))
+        let graphEntry = try XCTUnwrap(manager.history.getBookmarks().first)
+        XCTAssertEqual(graphEntry.bookmarkName, "Graph")
+        guard case .plot(let plot) = graphEntry.value else { return XCTFail("Missing restored plot") }
+        XCTAssertEqual(plot.points.count, 241)
+        XCTAssertNotEqual(recent.id, graphEntry.id)
+    }
+
+    func testHistoryRetentionNeverEvictsBookmarksOrOtherNotebooks() throws {
+        let manager = try manager()
+        let original = try XCTUnwrap(manager.currentSession)
+        let history = manager.history
+        history.maxEntries = 1
+        history.addEntry(command: "1+2", result: "3")
+        history.bookmark(entry: try XCTUnwrap(history.entries.first), name: "Pinned")
+        history.addEntry(command: "2+2", result: "4")
+        history.addEntry(command: "3+2", result: "5")
+        XCTAssertEqual(history.entries.count, 2)
+        XCTAssertEqual(history.getBookmarks().count, 1)
+        let other = manager.createSession(name: "Next")
+        history.addEntry(command: "6+2", result: "8")
+        manager.switchToSession(original)
+        XCTAssertEqual(history.entries.count, 2)
+        history.clearHistory()
+        XCTAssertEqual(history.entries.count, 1)
+        manager.switchToSession(other)
+        XCTAssertEqual(history.entries.first?.result, "8")
+        manager.deleteSession(other)
+        XCTAssertEqual(manager.currentSession?.id, original.id)
+    }
+
+    func testReopenUsesLastSelectedNotebookEvenIfAnotherIsNewer() throws {
+        let manager = try manager()
+        let original = try XCTUnwrap(manager.currentSession)
+        manager.draft = "add 12"
+        manager.createSession(name: "Second")
+        manager.switchToSession(original)
+        let reopened = SessionManager(modelContext: manager.modelContext)
+        XCTAssertEqual(reopened.currentSession?.id, original.id)
+        XCTAssertEqual(reopened.draft, "add 12")
+    }
+}

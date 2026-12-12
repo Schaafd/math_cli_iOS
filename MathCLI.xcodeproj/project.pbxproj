@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		F39FAD86D64E2DD19295986F /* MathCLI.storekit in Resources */ = {isa = PBXBuildFile; fileRef = C934F9E042CB106E34F2E207 /* MathCLI.storekit */; };
+		0ACDC22293A9E42907EC28BC /* TerminalExchange.swift in Sources */ = {isa = PBXBuildFile; fileRef = 66F964C0CE364E6920D1D7C4 /* TerminalExchange.swift */; };
 		2A579F395218A3740D02B534 /* ProStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 48BAAFEF3DE5609BC04D1120 /* ProStore.swift */; };
 		E7DA54B2058C9F30E40A6B22 /* NotebookTransfer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C711AE9A59F062414B8FF98 /* NotebookTransfer.swift */; };
 		E92A7AB8E8853EF4E3856349 /* WorkspaceGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9DB88A15DF9C15A28C2DC047 /* WorkspaceGeometry.swift */; };
@@ -78,6 +80,8 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		C934F9E042CB106E34F2E207 /* MathCLI.storekit */ = {isa = PBXFileReference; lastKnownFileType = text; path = Resources/MathCLI.storekit; sourceTree = "<group>"; };
+		66F964C0CE364E6920D1D7C4 /* TerminalExchange.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalExchange.swift; sourceTree = "<group>"; };
 		48BAAFEF3DE5609BC04D1120 /* ProStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProStore.swift; sourceTree = "<group>"; };
 		9C711AE9A59F062414B8FF98 /* NotebookTransfer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotebookTransfer.swift; sourceTree = "<group>"; };
 		9DB88A15DF9C15A28C2DC047 /* WorkspaceGeometry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkspaceGeometry.swift; sourceTree = "<group>"; };
@@ -197,6 +201,7 @@
 		EB937D322EB7178200544AFD /* MathCLI */ = {
 			isa = PBXGroup;
 			children = (
+				C934F9E042CB106E34F2E207 /* MathCLI.storekit */,
 				5674B697FF0560A7F292D9E5 /* PrivacyInfo.xcprivacy */,
 				99F061ECA3B42128CEDA4965 /* Assets.xcassets */,
 				7FD2A6FA560416BD9C944D70 /* Commands.json */,
@@ -234,6 +239,7 @@
 		EB937D352EB71FE800544AFD /* Engine */ = {
 			isa = PBXGroup;
 			children = (
+				66F964C0CE364E6920D1D7C4 /* TerminalExchange.swift */,
 				3E8F98DD48F06591C49D6AC0 /* TableLibrary.swift */,
 				083FBDDB50BDF115ACCF3633 /* Algebra.swift */,
 				2A9C4C98779E892070892F15 /* MatrixInput.swift */,
@@ -686,6 +692,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				F39FAD86D64E2DD19295986F /* MathCLI.storekit in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -703,6 +710,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				0ACDC22293A9E42907EC28BC /* TerminalExchange.swift in Sources */,
 				2A579F395218A3740D02B534 /* ProStore.swift in Sources */,
 				E7DA54B2058C9F30E40A6B22 /* NotebookTransfer.swift in Sources */,
 				E92A7AB8E8853EF4E3856349 /* WorkspaceGeometry.swift in Sources */,

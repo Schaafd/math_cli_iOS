@@ -13,6 +13,7 @@ final class HistoryEntry {
 
     // Optional for lightweight migration of existing, display-only history.
     @Attribute(.externalStorage) var payload: Data?
+    @Transient private var decoded = DecodedResult()
 
     init(command: String, result: String, timestamp: Date = Date(), isBookmarked: Bool = false,
          bookmarkName: String? = nil, session: Session? = nil, payload: Data? = nil) {
@@ -26,12 +27,27 @@ final class HistoryEntry {
         self.payload = payload
     }
 
-    var value: OperationResult? {
+    @MainActor var value: OperationResult? {
         guard let payload else { return nil }
-        return try? JSONDecoder().decode(OperationResult.self, from: payload)
+        return decoded.result(for: payload)
     }
 
-    var copyText: String { value?.copyText ?? result }
+    @MainActor var copyText: String { value?.copyText ?? result }
+}
+
+/// Rows are immutable except for bookmarks. Decode a graph or table once
+/// when its row first appears, never for every keystroke on the same screen.
+private final class DecodedResult {
+    private var source: Data?
+    private var value: OperationResult?
+    nonisolated init() {}
+    @MainActor func result(for data: Data) -> OperationResult? {
+        if data != source {
+            source = data
+            value = try? JSONDecoder().decode(OperationResult.self, from: data)
+        }
+        return value
+    }
 }
 
 @MainActor

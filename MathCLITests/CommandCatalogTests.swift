@@ -69,11 +69,43 @@ final class CommandCatalogTests: XCTestCase {
         guard case .plot(let graph) = try run("plot '1/x' -2 2") else { return XCTFail("Missing plot") }
         XCTAssertEqual(Set(graph.points.map(\.segment)).count, 2)
         XCTAssertFalse(graph.points.contains { $0.x == 0 })
+        for formula in ["1/(x - 0.11)", "tan(x)"] {
+            guard case .plot(let sampled) = try run("plot '\(formula)' -2 2") else { return XCTFail("Missing plot") }
+            XCTAssertGreaterThan(Set(sampled.points.map(\.segment)).count, 1)
+        }
         XCTAssertEqual(engine.lastResult.scalar, 9)
         XCTAssertThrowsError(try run("plot sin 3 1"))
         XCTAssertThrowsError(try run("plot sqrt -3 -1"))
         XCTAssertThrowsError(try run("plot_hist 0 1 2 3"))
         XCTAssertThrowsError(try run("plot_heatmap [[1,2],[3]]"))
+    }
+
+    func testTableRanksIgnoreMissingPairsAndHandleTies() throws {
+        let csv = "x,y,category\n1,9,A\n2,2,A\n2,2,A\n4,3,B\n5,1,C\n,4,A\n"
+        let frame = try DataFrame.read(Data(csv.utf8), format: "csv")
+        for (method, expected) in [("pearson", -0.6447308071870508), ("spearman", -0.6842105263157895),
+                                   ("kendall", -0.5555555555555556)] {
+            let result = try frame.correlations(method: method)
+            XCTAssertEqual(result.columns, ["Column", "x", "y"])
+            let value = try XCTUnwrap(result.data[0][2].flatMap(Double.init))
+            XCTAssertEqual(value, expected, accuracy: 1e-10)
+            XCTAssertEqual(result.data[0][2], result.data[1][1])
+        }
+        XCTAssertThrowsError(try frame.correlations(method: "unknown"))
+        let id = UUID()
+        VariableStore.shared.setSession(id)
+        defer {
+            TableLibrary.shared.removeSession(id)
+            VariableStore.shared.removeSession(id)
+        }
+        try TableLibrary.shared.store(frame, as: "items")
+        let engine = OperationExecutor()
+        _ = try engine.execute(command: "tax = 42")
+        guard case .dataFrame(let added) = try engine.execute(command: "add_column items tax 5") else {
+            return XCTFail("No table")
+        }
+        XCTAssertEqual(added.columns.last, "tax")
+        XCTAssertEqual(added.data[0].last ?? nil, "5")
     }
 
     func testCSVQuotingMissingCellsAndIsolation() throws {

@@ -56,13 +56,26 @@ final class SessionManager {
         }
     }
 
+    static func unique(_ requested: String, among names: Set<String>) -> String {
+        let base = String(requested.trimmingCharacters(in: .whitespacesAndNewlines).prefix(80))
+        var title = base
+        var suffix = 2
+        while names.contains(title.lowercased()) {
+            let number = " (\(suffix))"
+            title = String(base.prefix(80 - number.count)) + number
+            suffix += 1
+        }
+        return title
+    }
+
     @discardableResult
     func createSession(name: String? = nil) -> Session {
         let title = name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         var n = sessions.count + 1
-        let names = Set(sessions.map(\.name))
-        while names.contains("Notebook \(n)") { n += 1 }
-        let session = Session(name: title.isEmpty ? "Notebook \(n)" : String(title.prefix(80)), isActive: true)
+        let names = Set(sessions.map { $0.name.lowercased() })
+        while names.contains("notebook \(n)") { n += 1 }
+        let proposed = title.isEmpty ? "Notebook \(n)" : title
+        let session = Session(name: Self.unique(proposed, among: names), isActive: true)
         modelContext.insert(session)
         sessions.insert(session, at: 0)
         switchToSession(session)
@@ -109,7 +122,8 @@ final class SessionManager {
     func renameSession(_ session: Session, newName: String) {
         let trimmed = newName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
-        session.name = String(trimmed.prefix(80))
+        let names = Set(sessions.filter { $0.id != session.id }.map { $0.name.lowercased() })
+        session.name = Self.unique(trimmed, among: names)
         history.saveHistory()
     }
 

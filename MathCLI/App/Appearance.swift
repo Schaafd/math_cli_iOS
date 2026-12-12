@@ -101,7 +101,7 @@ enum MathCLITheme: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var displayName: String {
         switch self {
-        case .default: "Tide"
+        case .default: "Tide · Auto"
         case .highContrast: "High Contrast"
         default: rawValue.capitalized
         }
@@ -117,7 +117,9 @@ enum MathCLITheme: String, CaseIterable, Identifiable {
     func palette(_ scheme: ColorScheme) -> InstrumentPalette {
         let night = (preferredColorScheme ?? scheme) == .dark
         switch self {
-        case .default, .light, .dark: return InstrumentPalette(night: night)
+        case .default: return InstrumentPalette(night: night)
+        case .light: return InstrumentPalette(night: false, edge: 0x34495F, ink: 0x162E42, line: 0xBAE6FF, brand: 0x23597D, action: 0xA9DBFF, wash: 0xD7EDFB)
+        case .dark: return InstrumentPalette(night: true, edge: 0x232C44, ink: 0x0E1421, line: 0xB1C6FF, action: 0xFFC078)
         case .ocean: return InstrumentPalette(night: night, edge: 0x143B61, ink: 0x081E34, line: 0x83D9FF, brand: 0x005798, action: 0x96DAFF, wash: 0xDBEFFF)
         case .forest: return InstrumentPalette(night: night, edge: 0x17412F, ink: 0x0B231E, line: 0xB0F1B2, brand: 0x226337, action: 0xD4EE75, wash: 0xE0F1DB)
         case .sunset: return InstrumentPalette(night: night, edge: 0x693437, ink: 0x321B2A, line: 0xFFCCAD, brand: 0x943C2D, action: 0xFFAA78, wash: 0xFFE1D5)

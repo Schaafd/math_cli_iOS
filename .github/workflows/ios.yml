@@ -13,16 +13,35 @@ concurrency:
   group: ios-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+
 jobs:
+  release:
+    runs-on: xcode-27
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Build for iOS without signing
+        run: |
+          xcodebuild -version
+          xcodebuild -quiet build -project MathCLI.xcodeproj -scheme MathCLI \
+            -destination 'generic/platform=iOS' -configuration Release \
+            -derivedDataPath "$RUNNER_TEMP/Release" CODE_SIGNING_ALLOWED=NO
+          app="$RUNNER_TEMP/Release/Build/Products/Release-iphoneos/MathCLI.app"
+          test -x "$app/MathCLI"
+          test -f "$app/PrivacyInfo.xcprivacy"
+          test ! -e "$app/MathCLI.storekit"
   simulator:
     runs-on: xcode-27
     timeout-minutes: 38
     strategy:
       fail-fast: false
       matrix:
-        device: ["iPhone 17e", "iPhone Duo"]
+        device: ["iPhone 17e", "iPhone Duo", "iPad Pro 11-inch (M5)"]
     env:
-      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
       DEVICE: ${{ matrix.device }}
     steps:
       - uses: actions/checkout@v6
@@ -35,6 +54,7 @@ jobs:
             /^-- / { current = ($0 == "-- iOS 27.2 --") }
             current && index($0,name) { print $0; exit }
           ' | grep -Eo '[0-9A-F-]{36}')
+          test -n "$id"
           echo "SIMULATOR_ID=$id" >> "$GITHUB_ENV"
       - name: Run calculator tests
         run: |

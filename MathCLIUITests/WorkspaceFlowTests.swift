@@ -3,6 +3,9 @@ import XCTest
 extension XCTestCase {
     @MainActor
     func capture(_ name: String) {
+        // Capture the settled sheet, orientation or keyboard, including
+        // system animations that XCTest does not track as app activity.
+        RunLoop.current.run(until: Date().addingTimeInterval(0.85))
         let image = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         image.name = name
         image.lifetime = .keepAlways
@@ -25,6 +28,11 @@ extension XCTestCase {
         guard control.waitForExistence(timeout: 7) else {
             capture("missing-" + identifier)
             return XCTFail("Missing \(identifier)", file: file, line: line)
+        }
+        if identifier == "ExecuteButton" {
+            let ready = NSPredicate(format: "isEnabled == true AND isHittable == true")
+            let enabled = expectation(for: ready, evaluatedWith: control)
+            wait(for: [enabled], timeout: 10)
         }
         control.tap()
     }
@@ -64,7 +72,7 @@ final class WorkspaceFlowTests: XCTestCase {
 
     @MainActor
     func testGraphAndLandscape() {
-        let app = launchCalculator(["-AppleInterfaceStyle", "Dark"])
+        let app = launchCalculator(["-UITestDark"])
         defer { XCUIDevice.shared.orientation = .portrait }
         hit(app, "PlotExample")
         XCTAssertTrue(app.buttons["InspectPlot"].waitForExistence(timeout: 8))

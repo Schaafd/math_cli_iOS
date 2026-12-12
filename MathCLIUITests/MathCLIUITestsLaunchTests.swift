@@ -3,7 +3,7 @@ import XCTest
 final class MathCLIUITestsLaunchTests: XCTestCase {
     @MainActor
     func testLaunchShowsCalculatorAtLargeType() {
-        let app = launchCalculator(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityExtraExtraLarge"])
+        let app = launchCalculator(["-UITestLarge"])
         XCTAssertFalse(app.keyboards.firstMatch.exists)
         XCTAssertTrue(app.buttons["OpenLibrary"].isHittable)
         XCTAssertTrue(app.buttons["ExecuteButton"].isHittable)

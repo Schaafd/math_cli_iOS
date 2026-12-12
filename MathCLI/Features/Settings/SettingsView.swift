@@ -114,7 +114,7 @@ private struct QuickReference: View {
         ("Arithmetic", "12 * (3 + 4)"), ("Previous answer", "ans / 2"),
         ("Variables", "radius = 12"), ("Power", "2^8"), ("Remainder", "17 % 5"),
         ("Pipeline", "add 3 4 | multiply 6"), ("Function", "def double x = multiply $x 2"),
-        ("Radians", "sin(pi/2)"), ("Matrix", "det [[1,2],[3,4]]"),
+        ("Radians", "sin(pi/2)"), ("Matrix", "det 2 1 2 3 4"),
         ("Graph", "plot 'x^2-4' -3 3"), ("Script in Files", "run budget.mathcli")
     ]
     var body: some View {

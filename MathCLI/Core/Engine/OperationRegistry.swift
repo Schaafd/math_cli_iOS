@@ -34,7 +34,12 @@ final class OperationRegistry {
     private(set) var references: [String: CommandReference] = [:]
 
     private init() {
-        if let url = Bundle.main.url(forResource: "Commands", withExtension: "json"),
+        #if SWIFT_PACKAGE
+        let bundle = Bundle.module
+        #else
+        let bundle = Bundle.main
+        #endif
+        if let url = bundle.url(forResource: "Commands", withExtension: "json"),
            let data = try? Data(contentsOf: url) {
             references = (try? JSONDecoder().decode([String: CommandReference].self, from: data)) ?? [:]
         }

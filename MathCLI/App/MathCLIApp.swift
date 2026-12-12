@@ -20,12 +20,22 @@ private struct StorageRoot: View {
     @State private var temporary = false
     @State private var store = ProStore()
     @Environment(\.scenePhase) private var phase
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    private var preferredSize: DynamicTypeSize {
+        #if DEBUG
+        let args = ProcessInfo.processInfo.arguments
+        if args.contains("-UITestMode"), args.contains("-UITestLarge") { return .accessibility4 }
+        #endif
+        return textSize
+    }
 
     var body: some View {
         Group {
             if let container, let model {
                 ContentView()
                     .modelContainer(container)
+                    .environment(\.dynamicTypeSize, preferredSize)
                     .environment(model)
                     .environment(model.sessions)
                     .environment(store)
@@ -95,9 +105,7 @@ struct ContentView: View {
     }
 
     private var palette: InstrumentPalette {
-        var finish = theme.palette(scheme)
-        if contrast == .increased { finish.contrast = true }
-        return finish
+        contrast == .increased ? MathCLITheme.highContrast.palette(.dark) : theme.palette(scheme)
     }
 
     var body: some View {
@@ -129,7 +137,7 @@ struct ContentView: View {
                 .environment(\.palette, palette)
                 .tint(palette.tint)
                 .presentationDragIndicator(.visible)
-                .preferredColorScheme(theme.preferredColorScheme)
+                .preferredColorScheme(contrast == .increased ? .dark : theme.preferredColorScheme)
             }
             .alert("Notebook storage", isPresented: Binding(
                 get: { history.saveError != nil }, set: { if !$0 { history.saveError = nil } })) {
@@ -139,6 +147,6 @@ struct ContentView: View {
             .sensoryFeedback(.impact(weight: .medium), trigger: model.success) { _, _ in haptics }
             .sensoryFeedback(.error, trigger: model.failure) { _, _ in haptics }
             .environment(\.palette, palette)
-            .preferredColorScheme(theme.preferredColorScheme)
+            .preferredColorScheme(contrast == .increased ? .dark : theme.preferredColorScheme)
     }
 }

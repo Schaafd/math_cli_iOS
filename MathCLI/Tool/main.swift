@@ -7,9 +7,6 @@
 //
 
 import Foundation
-#if canImport(MathCLICore)
-import MathCLICore
-#endif
 
 // ANSI color codes for terminal output
 struct Colors {
@@ -56,7 +53,7 @@ func printHelp() {
 
 // Main REPL function
 func runREPL() {
-    let executor = OperationExecutor.shared
+    let executor = OperationExecutor()
     let registry = OperationRegistry.shared
 
     printWelcome()
@@ -67,7 +64,7 @@ func runREPL() {
 
         // Read input
         guard let input = readLine()?.trimmingCharacters(in: .whitespaces) else {
-            continue
+            break
         }
 
         // Skip empty input
@@ -150,8 +147,8 @@ func runREPL() {
             if funcs.isEmpty {
                 print("  No functions defined")
             } else {
-                for (name, _) in funcs {
-                    print("  \(name)()")
+                for fn in funcs {
+                    print("  \(fn.name)(\(fn.parameters.joined(separator: ", ")))")
                 }
             }
             print()
@@ -171,40 +168,21 @@ func runREPL() {
     }
 }
 
-// Format result for display
 func formatResult(_ result: OperationResult) -> String {
-    switch result {
-    case .number(let value):
-        return String(format: "%.10g", value)
-    case .integer(let value):
-        return "\(value)"
-    case .string(let value):
-        return value
-    case .boolean(let value):
-        return value ? "true" : "false"
-    case .array(let values):
-        return "[\(values.map { String(format: "%.6g", $0) }.joined(separator: ", "))]"
-    case .matrix(let rows):
-        var result = "[\n"
-        for row in rows {
-            result += "  [\(row.map { String(format: "%.6g", $0) }.joined(separator: ", "))]\n"
-        }
-        result += "]"
-        return result
-    case .complex(let real, let imaginary):
-        if imaginary >= 0 {
-            return "\(String(format: "%.6g", real)) + \(String(format: "%.6g", imaginary))i"
-        } else {
-            return "\(String(format: "%.6g", real)) - \(String(format: "%.6g", abs(imaginary)))i"
-        }
-    case .dictionary(let dict):
-        return dict.description
-    case .dataFrame(let data):
-        return "DataFrame: \(data.description)"
-    case .void:
-        return "(no output)"
-    }
+    if case .string(let text) = result { return text }
+    return result.description
 }
 
-// Run the REPL
-runREPL()
+let commands = CommandLine.arguments.dropFirst()
+if commands.isEmpty {
+    runREPL()
+} else {
+    let executor = OperationExecutor()
+    for input in commands {
+        do { print(formatResult(try executor.execute(command: input))) }
+        catch {
+            FileHandle.standardError.write(Data((error.localizedDescription + "\n").utf8))
+            exit(EXIT_FAILURE)
+        }
+    }
+}

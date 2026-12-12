@@ -39,6 +39,7 @@ struct NotebookList: View {
                     .accessibilityIdentifier("ImportNotebook")
                 if let session = sessions.currentSession {
                     Menu {
+                        Button("Terminal session · JSON") { export([session], terminal: true) }
                         Button("Notebook archive · JSON") { export([session]) }
                         Button("Readable notes · Markdown") { export([session], markdown: true) }
                     } label: { Label("Export current notebook", systemImage: "square.and.arrow.up") }
@@ -46,7 +47,7 @@ struct NotebookList: View {
                 }
                 Button { export(sessions.sessions) } label: { Label("Back up all notebooks", systemImage: "archivebox") }
             } header: { Text("Files") } footer: {
-                Text("Imports create new notebooks without running saved commands. Archives include history, bookmarks, drafts, local variables and functions.")
+                Text("Open a terminal session or an iPhone archive as a new notebook. Saved commands never run on import. Both formats include history, bookmarks, local variables and functions. Archives also keep drafts.")
             }
         }
         .navigationTitle("Notebooks")
@@ -119,13 +120,18 @@ struct NotebookList: View {
         }.padding(.vertical, 4)
     }
 
-    private func export(_ items: [Session], markdown: Bool = false) {
+    private func export(_ items: [Session], markdown: Bool = false, terminal: Bool = false) {
         do {
             let name = items.count == 1 ? items[0].name : "Math CLI notebooks"
             let clean = name.components(separatedBy: CharacterSet(charactersIn: "/:\\")).joined(separator: "-")
             fileName = String(clean.prefix(80)) + (markdown ? ".md" : ".json")
             format = markdown ? .plainText : .json
-            document = markdown ? makeMathCLIMarkdownDocument(from: items) : try makeMathCLIJSONDocument(from: items)
+            if terminal, let first = items.first {
+                let data = try NotebookTransfer.terminal(first).encoded()
+                document = MathCLITextDocument(text: String(decoding: data, as: UTF8.self))
+            } else {
+                document = markdown ? makeMathCLIMarkdownDocument(from: items) : try makeMathCLIJSONDocument(from: items)
+            }
             exporting = true
         } catch { issue = error.localizedDescription }
     }
@@ -225,17 +231,9 @@ struct ResultDetail: View {
                 case .dataFrame(let frame):
                     TableResult(frame: frame)
                 case .matrix(let matrix):
-                    ScrollView(.horizontal) {
-                        Grid(alignment: .trailing, horizontalSpacing: 18, verticalSpacing: 10) {
-                            ForEach(matrix.indices, id: \.self) { row in
-                                GridRow {
-                                    ForEach(matrix[row].indices, id: \.self) { col in
-                                        Text(OperationResult.format(matrix[row][col]))
-                                    }
-                                }
-                            }
-                        }.font(.system(.body, design: .monospaced)).textSelection(.enabled)
-                    }
+                    MatrixResult(rows: matrix)
+                case .report(let data):
+                    ReportResult(data: data)
                 default:
                     Text(entry.copyText)
                         .font(.system(.title3, design: .rounded, weight: .medium))
@@ -254,11 +252,6 @@ struct ResultDetail: View {
                 if value?.scalar != nil {
                     Button { model.use(entry.copyText) } label: { Label("Use result", systemImage: "arrow.down.left.square") }
                 }
-                Button { model.history.toggleBookmark(entry) } label: {
-                    Label(entry.isBookmarked ? "Remove bookmark" : "Bookmark",
-                          systemImage: entry.isBookmarked ? "bookmark.fill" : "bookmark")
-                }
-                .accessibilityIdentifier("BookmarkResult")
                 if (try? Formula.parse(entry.command)) != nil {
                     Button {
                         if store.access.mayAddRecipe(currentCount: RecipeBook.shared.items.count) { showEditor = true }
@@ -268,6 +261,16 @@ struct ResultDetail: View {
             }
         }
         .navigationTitle("Calculation")
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { model.history.toggleBookmark(entry) } label: {
+                    Label(entry.isBookmarked ? "Remove bookmark" : "Bookmark",
+                          systemImage: entry.isBookmarked ? "bookmark.fill" : "bookmark")
+                }
+                .labelStyle(.iconOnly)
+                .accessibilityIdentifier("BookmarkResult")
+            }
+        }
         .sheet(isPresented: $showEditor) {
             NavigationStack { RecipeEditor(recipe: Recipe("", entry.command), book: RecipeBook.shared) }
         }
@@ -296,5 +299,52 @@ private struct TableResult: View {
         }
         if count < frame.data.count { Button("Show more rows") { count += 25 } }
         Text("\(frame.data.count) rows × \(frame.columns.count) columns").font(.footnote).foregroundStyle(.secondary)
+    }
+}
+
+private struct MatrixResult: View {
+    let rows: [[Double]]
+    @State private var count = 16
+    var body: some View {
+        ScrollView(.horizontal) {
+            Grid(alignment: .trailing, horizontalSpacing: 18, verticalSpacing: 10) {
+                ForEach(rows.indices.prefix(count), id: \.self) { row in
+                    GridRow {
+                        ForEach(rows[row].indices, id: \.self) { col in
+                            Text(OperationResult.format(rows[row][col]))
+                        }
+                    }
+                }
+            }.font(.system(.callout, design: .monospaced)).textSelection(.enabled)
+        }
+        if count < rows.count { Button("Show more rows") { count += 16 } }
+        Text("\(rows.count) rows × \(rows.first?.count ?? 0) columns").font(.footnote).foregroundStyle(.secondary)
+    }
+}
+
+private struct ReportResult: View {
+    let data: Data
+    var body: some View {
+        if let values = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+            ForEach(values.keys.sorted(), id: \.self) { key in
+                if let value = values[key] {
+                    LabeledContent {
+                        Text(format(value)).monospacedDigit().textSelection(.enabled)
+                    } label: { Text(key.replacingOccurrences(of: "_", with: " ").capitalized) }
+                }
+            }
+        } else {
+            Text(String(decoding: data, as: UTF8.self)).font(.body.monospaced()).textSelection(.enabled)
+        }
+    }
+
+    private func format(_ field: Any) -> String {
+        if let details = field as? [String: Any] {
+            return details.keys.sorted().compactMap { key in details[key].map { "\(key)   \(format($0))" } }.joined(separator: "\n")
+        }
+        if let items = field as? [Any] { return items.isEmpty ? "None" : items.map { format($0) }.joined(separator: ", ") }
+        if let n = field as? NSNumber { return OperationResult.format(n.doubleValue) }
+        if field is NSNull { return "—" }
+        return String(describing: field)
     }
 }
