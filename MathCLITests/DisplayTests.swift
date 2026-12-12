@@ -36,6 +36,80 @@ final class DisplayTests: XCTestCase {
         }
     }
 
+    func testFoldNearTheEdgeDoesNotCoverInputOrKeys() {
+        for mode in WorkspaceMode.allCases {
+            for typing in [true, false] {
+                let size = CGSize(width: 680, height: 410)
+                for edge in [0, 30, 100, 206, 258, 385, 399, 482, 661] {
+                    let vertical = CGRect(x: CGFloat(edge), y: -30, width: 14, height: 510)
+                    let horizontal = CGRect(x: -30, y: CGFloat(edge), width: 800, height: 14)
+                    for fold in [vertical, horizontal] {
+                        let result = WorkspaceGeometry.resolve(size: size, regular: false, mode: mode,
+                                                               typing: typing, divisions: [fold])
+                        for rect in [result.display, result.controls] where !rect.isEmpty {
+                            XCTAssertTrue(CGRect(origin: .zero, size: size).contains(rect))
+                            XCTAssertFalse(rect.intersects(fold))
+                        }
+                    }
+                }
+            }
+        }
+        let size = CGSize(width: 630, height: 820)
+        let duo = WorkspaceGeometry.resolve(size: size, regular: false, mode: .duo, typing: true, divisions: [])
+        XCTAssertEqual(duo.layout, .sideBySide)
+        let stacked = WorkspaceGeometry.resolve(size: size, regular: true, mode: .stacked, typing: false, divisions: [])
+        XCTAssertEqual(stacked.layout, .stacked)
+        let tinyPhone = WorkspaceGeometry.resolve(size: CGSize(width: 320, height: 510), regular: false,
+                                                  mode: .automatic, typing: false, divisions: [], preferredHeight: 550)
+        XCTAssertGreaterThanOrEqual(tinyPhone.display.height, 208)
+    }
+
+    func testCommandCompletionKeepsThePipelineAndSeparatesVariables() throws {
+        let stage = CommandCompletion("add 7 3 | mult")
+        let multiply = try XCTUnwrap(stage.candidates(3).first)
+        XCTAssertEqual(stage.inserting(multiply), "add 7 3 | multiply ")
+        let model = CalculatorViewModel(sessions: try makeManager())
+        model.edit("width = 9")
+        model.submit()
+        model.edit(stage.inserting(multiply))
+        model.insertVariable("width")
+        XCTAssertEqual(model.input, "add 7 3 | multiply $width")
+        model.submit()
+        XCTAssertEqual(model.last?.result, "90")
+        model.edit("3")
+        model.insertVariable("width")
+        XCTAssertEqual(model.input, "3×$width")
+        model.submit()
+        XCTAssertEqual(model.last?.result, "27")
+        model.edit("add 8")
+        model.insertVariable("ans")
+        XCTAssertEqual(model.input, "add 8 ans")
+        model.submit()
+        XCTAssertEqual(model.last?.result, "35")
+    }
+
+    func testKeypadEditsWholeOperandsAndCompletesOnlyExpressions() throws {
+        for (original, changed) in [
+            ("sqrt(4+5)", "−sqrt(4+5)"), ("8×(4+9)", "8×−(4+9)"), ("7−3", "7−−3"),
+            ("8.1e-5", "−8.1e-5"), ("2^(3+2)", "2^−(3+2)")
+        ] {
+            XCTAssertEqual(KeypadEdit.insert("±", into: original, continueAnswer: false), changed)
+            XCTAssertEqual(KeypadEdit.insert("±", into: changed, continueAnswer: false), original)
+        }
+        XCTAssertEqual(KeypadEdit.insert("delete", into: "plans", continueAnswer: false), "plan")
+        XCTAssertEqual(KeypadEdit.insert("delete", into: "3×asin(", continueAnswer: false), "3×")
+        XCTAssertEqual(KeypadEdit.completed("sqrt(1+(2×4"), "sqrt(1+(2×4))")
+        XCTAssertEqual(KeypadEdit.completed("sqrt(1+"), "sqrt(1+")
+        XCTAssertEqual(KeypadEdit.completed("x = sqrt(9"), "x = sqrt(9")
+        let model = CalculatorViewModel(sessions: try makeManager())
+        model.edit("sqrt(9")
+        model.submit()
+        XCTAssertNotNil(model.error)
+        model.submit(keypad: true)
+        XCTAssertEqual(model.last?.command, "sqrt(9)")
+        XCTAssertEqual(model.last?.result, "3")
+    }
+
     func testKeypadAndErrorRecovery() throws {
         let manager = try makeManager()
         let vm = CalculatorViewModel(sessions: manager)

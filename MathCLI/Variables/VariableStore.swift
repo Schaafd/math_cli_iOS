@@ -169,10 +169,22 @@ extension OperationResult {
 }
 
 enum WorkspaceDefaults {
+    #if DEBUG
+    static var testingUI: Bool { ProcessInfo.processInfo.arguments.contains("-UITestMode") }
+    static var hostingTests: Bool {
+        guard !testingUI else { return false }
+        let environment = ProcessInfo.processInfo.environment
+        return environment["XCTestConfigurationFilePath"] != nil || environment["XCTestBundlePath"] != nil ||
+            NSClassFromString("XCTestCase") != nil
+    }
+    #else
+    static let testingUI = false
+    static let hostingTests = false
+    #endif
+
     static let current: UserDefaults = {
         #if DEBUG
-        if ProcessInfo.processInfo.arguments.contains("-UITestMode") ||
-            ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
+        if testingUI || hostingTests {
             let suite = UserDefaults(suiteName: "MathCLI.tests." + UUID().uuidString) ?? .standard
             if ProcessInfo.processInfo.arguments.contains("-UITestDark") { suite.set("dark", forKey: "theme") }
             return suite

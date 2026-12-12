@@ -16,6 +16,7 @@ struct CalculatorView: View {
     @AppStorage("calculatorTextColor") private var color = MathCLITextColor.theme.rawValue
     @FocusState private var typing: Bool
     @State private var keyboardRequest: Task<Void, Never>?
+    @State private var showingIssue = false
     #if DEBUG
     var testDivisions: [CGRect]?
     #endif
@@ -29,7 +30,12 @@ struct CalculatorView: View {
                     .position(x: layout.display.midX, y: layout.display.midY)
                 if layout.controls.height > 0 {
                     if typing {
-                        commandAccessories
+                        VStack(spacing: 12) {
+                            if layout.controls.height >= 200 { CommandCompanion() }
+                            commandAccessories
+                        }
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, layout.controls.height >= 200 ? 12 : 0)
                             .frame(width: layout.controls.width, height: layout.controls.height)
                             .position(x: layout.controls.midX, y: layout.controls.midY)
                     } else {
@@ -67,6 +73,13 @@ struct CalculatorView: View {
             if !Task.isCancelled { model.copied = false }
         }
         .onDisappear { keyboardRequest?.cancel() }
+        .alert("Check the calculation", isPresented: $showingIssue) {
+            Button("Edit") { typing = true }
+            Button("Open Library") { model.openCommands(CommandCompletion(model.input).command) }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(model.error ?? "")
+        }
         .onChange(of: model.error) { _, error in
             if let error { UIAccessibility.post(notification: .announcement, argument: error) }
         }
@@ -90,7 +103,7 @@ struct CalculatorView: View {
         let tiny = size.height < 174
         let inset: CGFloat = size.width < 335 ? 12 : 20
         let hideHeader = tiny && typing
-        let showAccessories = typing && !separateControls && suggestions && size.height >= 245
+        let showAccessories = typing && !separateControls && size.height >= 210
         let latest = model.last
         let readout = model.input.isEmpty && !typing ? latest : nil
         let numeric = readout.flatMap { entry -> String? in
@@ -98,8 +111,18 @@ struct CalculatorView: View {
             return value.displayed(places: places)
         }
         return VStack(spacing: 0) {
-            if !hideHeader { header(inset: inset).padding(.top, compact ? 0 : 4) }
-            if !tiny {
+            if !hideHeader { header(inset: inset, narrow: size.width < 225).padding(.top, compact ? 0 : 4) }
+            if typing && !separateControls && suggestions && model.input.isEmpty &&
+                model.visible.isEmpty && size.height > 333 && !typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 4) {
+                    Spacer(minLength: 0)
+                    Text("Try a command").font(.subheadline.weight(.semibold))
+                    CommandExamples()
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, inset + 5)
+                .frame(maxWidth: 470)
+            } else if !tiny {
                 TapeView(latestOnDisplay: numeric != nil, typing: typing, inset: inset, places: places)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .clipped()
@@ -122,17 +145,19 @@ struct CalculatorView: View {
         .foregroundStyle(.white)
     }
 
-    private func header(inset: CGFloat) -> some View {
+    private func header(inset: CGFloat, narrow: Bool) -> some View {
         HStack(spacing: 8) {
             Button { model.sheet = .notebooks } label: {
                 HStack(spacing: 9) {
                     MathMark().frame(width: 30, height: 28)
-                    Text(sessions.currentSession?.name ?? "Math CLI")
-                        .font(.system(.headline, design: .rounded, weight: .semibold))
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                        .minimumScaleFactor(0.82)
-                    Image(systemName: "chevron.down").font(.caption2.bold()).foregroundStyle(palette.glow)
+                    if !narrow {
+                        Text(sessions.currentSession?.name ?? "Math CLI")
+                            .font(.system(.headline, design: .rounded, weight: .semibold))
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                            .minimumScaleFactor(0.82)
+                        Image(systemName: "chevron.down").font(.caption2.bold()).foregroundStyle(palette.glow)
+                    }
                 }
                 .frame(minHeight: 44)
                 .contentShape(Rectangle())
@@ -141,22 +166,15 @@ struct CalculatorView: View {
             .accessibilityValue(sessions.currentSession?.name ?? "")
             .accessibilityIdentifier("Notebooks")
             Spacer(minLength: 0)
-            HStack(spacing: 0) {
-                Button { model.sheet = .history } label: {
-                    Image(systemName: "clock.arrow.circlepath").frame(width: 44, height: 44)
-                }
-                .accessibilityLabel("History and bookmarks")
-                .accessibilityIdentifier("History")
-                Button { model.sheet = .settings } label: {
-                    Image(systemName: "slider.horizontal.3").frame(width: 44, height: 44)
-                }
-                .accessibilityLabel("Settings")
-                .accessibilityIdentifier("Settings")
+            if narrow {
+                Menu {
+                    Button { model.sheet = .history } label: { Label("History", systemImage: "clock.arrow.circlepath") }
+                    Button { model.sheet = .settings } label: { Label("Settings", systemImage: "slider.horizontal.3") }
+                } label: { Image(systemName: "ellipsis.circle").frame(width: 44, height: 44) }
+                    .accessibilityLabel("History and settings")
+            } else {
+                historyAndSettings
             }
-            .font(.system(.body, weight: .medium))
-            .background(.white.opacity(0.085), in: Capsule())
-            .overlay(Capsule().strokeBorder(.white.opacity(0.11)))
-            .fixedSize()
         }
         .padding(.horizontal, inset)
         .buttonStyle(.plain)
@@ -164,10 +182,31 @@ struct CalculatorView: View {
         .frame(height: 48)
     }
 
+    private var historyAndSettings: some View {
+        HStack(spacing: 0) {
+            Button { model.sheet = .history } label: {
+                Image(systemName: "clock.arrow.circlepath").frame(width: 44, height: 44)
+            }
+            .accessibilityLabel("History and bookmarks")
+            .keyboardShortcut("y", modifiers: .command)
+            .accessibilityIdentifier("History")
+            Button { model.sheet = .settings } label: {
+                Image(systemName: "slider.horizontal.3").frame(width: 44, height: 44)
+            }
+            .accessibilityLabel("Settings")
+            .keyboardShortcut(",", modifiers: .command)
+            .accessibilityIdentifier("Settings")
+        }
+        .font(.system(.body, weight: .medium))
+        .background(.white.opacity(0.085), in: Capsule())
+        .overlay(Capsule().strokeBorder(.white.opacity(0.11)))
+        .fixedSize()
+    }
+
     @ViewBuilder
     private func contextLine(number: String?, latest: HistoryEntry?, compact: Bool) -> some View {
         if let error = model.error {
-            Button { model.openCommands(model.input.split(separator: " ").first.map(String.init) ?? "") } label: {
+            Button { showingIssue = true } label: {
                 HStack(spacing: 7) {
                     Image(systemName: "exclamationmark.circle.fill")
                     Text(error).font(.callout.weight(.medium)).lineLimit(compact ? 1 : 3)
@@ -180,7 +219,7 @@ struct CalculatorView: View {
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("CalculationError")
-            .accessibilityHint("Open the command library")
+            .accessibilityHint("Read the issue, edit the expression or open the library")
         } else {
             HStack(spacing: 10) {
                 if model.copied {
@@ -196,6 +235,7 @@ struct CalculatorView: View {
                 } else if let latest, number != nil {
                     Button { model.use(latest.command) } label: {
                         Text(latest.command).font(.system(.body, design: .monospaced))
+                            .truncationMode(.middle).frame(minHeight: compact ? 28 : 40)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Edit " + latest.command)
@@ -214,12 +254,14 @@ struct CalculatorView: View {
         return HStack(spacing: 9) {
             Button { typing.toggle() } label: {
                 Image(systemName: typing ? "keyboard.chevron.compact.down" : "keyboard")
-                    .font(.system(.title3, weight: .medium)).frame(width: 46, height: 46)
+                    .font(.system(size: typeSize.isAccessibilitySize ? 25 : 20, weight: .medium))
+                    .frame(width: 46, height: 46)
                     .background(.white.opacity(0.08), in: Circle())
                     .overlay(Circle().strokeBorder(.white.opacity(0.13)))
             }
             .buttonStyle(.plain)
             .accessibilityLabel(typing ? "Show keypad" : "Type a command")
+            .keyboardShortcut("l", modifiers: .command)
             .accessibilityIdentifier("Keyboard")
             ZStack(alignment: .trailing) {
                 TextField("", text: Binding(get: { model.input }, set: { model.edit($0) }),
@@ -233,10 +275,18 @@ struct CalculatorView: View {
                     .submitLabel(.go)
                     .focused($typing)
                     .onSubmit(submit)
-                    .foregroundStyle(palette.readout(color))
+                    .foregroundStyle(typing ? palette.readout(color) : Color.clear)
                     .accessibilityLabel("Expression or command")
                     .accessibilityIdentifier("CalculatorInput")
-                if idle {
+                if !typing && !model.input.isEmpty {
+                    // Keep the most recently entered digit on screen. The
+                    // underlying field still provides selection and editing.
+                    Text(String(model.input.suffix(256)))
+                        .font(.system(size: size, weight: .medium, design: face))
+                        .foregroundStyle(palette.readout(color))
+                        .lineLimit(1).minimumScaleFactor(0.48).truncationMode(.head)
+                        .allowsHitTesting(false).accessibilityHidden(true)
+                } else if idle {
                     if let latest, let number {
                         Button { model.sheet = .detail(latest) } label: {
                             Text(number)
@@ -281,7 +331,7 @@ struct CalculatorView: View {
 
     private func submit() {
         if !model.input.isEmpty {
-            model.submit()
+            model.submit(keypad: !typing)
             if model.error == nil { typing = false }
         } else if model.last == nil && !typing {
             model.edit("0")
@@ -291,18 +341,23 @@ struct CalculatorView: View {
 
     private var commandAccessories: some View {
         let text = model.input
-        let results = text.isEmpty || text.contains(where: \.isWhitespace) ? [] :
-            Array(OperationRegistry.shared.searchOperations(query: text).prefix(4).map(\.0))
+        let stage = CommandCompletion(text)
+        let results = suggestions ? stage.candidates(4) : []
         return ScrollView(.horizontal) {
             HStack(spacing: 8) {
                 Button { model.openCommands() } label: {
                     Label("Library", systemImage: "square.grid.2x2").font(.subheadline.weight(.semibold))
-                }.accessibilityIdentifier("OpenLibrary")
-                ForEach(results, id: \.self) { suggestion in
-                    Button(suggestion) { model.edit(suggestion + " ") }
+                }
+                .keyboardShortcut("k", modifiers: .command)
+                .accessibilityIdentifier("OpenLibrary")
+                ForEach(results) { op in
+                    Button(op.name) { model.edit(stage.inserting(op)) }
                 }
                 ForEach(["ans", "$", "|", "(", ")", "=", ",", "[", "]", "^"], id: \.self) { symbol in
-                    Button(symbol) { model.edit(text + symbol) }
+                    Button(symbol) {
+                        if symbol == "ans" { model.insertVariable("ans") }
+                        else { model.edit(text + (symbol == "|" ? " | " : symbol)) }
+                    }
                 }
             }
             .buttonStyle(SuggestionStyle())
@@ -345,23 +400,32 @@ private struct TapeView: View {
         } else if rows.count == 1, let entry = rows.first, case .plot(let graph) = entry.value {
             plot(entry, graph: graph).padding(.horizontal, inset).padding(.vertical, 6)
         } else if !rows.isEmpty {
-            ScrollViewReader { scroll in
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 8) {
-                        ForEach(rows.reversed()) { entry in
-                            if case .plot(let graph) = entry.value {
-                                plot(entry, graph: graph).frame(height: 142)
-                            } else {
-                                historyLine(entry)
+            GeometryReader { space in
+                let height = min(max(54, space.size.height - 20), max(150, space.size.height * 0.5))
+                ScrollViewReader { scroll in
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 8) {
+                            ForEach(rows.reversed()) { entry in
+                                if case .plot(let graph) = entry.value {
+                                    plot(entry, graph: graph).frame(height: height)
+                                } else {
+                                    historyLine(entry)
+                                }
                             }
+                            Color.clear.frame(height: 1).id("End")
                         }
-                        Color.clear.frame(height: 1).id("End")
+                        .padding(.horizontal, inset).padding(.top, 8)
                     }
-                    .padding(.horizontal, inset).padding(.top, 8)
+                    .defaultScrollAnchor(.bottom)
+                    .scrollBounceBehavior(.basedOnSize)
+                    .onChange(of: rows.first?.id) { _, _ in scroll.scrollTo("End", anchor: .bottom) }
                 }
-                .defaultScrollAnchor(.bottom)
-                .scrollBounceBehavior(.basedOnSize)
-                .onChange(of: rows.first?.id) { _, _ in scroll.scrollTo("End", anchor: .bottom) }
+                .mask {
+                    VStack(spacing: 0) {
+                        LinearGradient(colors: [.clear, .white], startPoint: .top, endPoint: .bottom).frame(height: 14)
+                        Color.white
+                    }
+                }
             }
         } else {
             Color.clear

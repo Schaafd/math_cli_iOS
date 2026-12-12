@@ -22,6 +22,11 @@ private struct StorageRoot: View {
     @Environment(\.scenePhase) private var phase
     @Environment(\.dynamicTypeSize) private var textSize
 
+    // SKTestSession must own the first StoreKit connection in hosted unit
+    // tests. An app-level listener could otherwise consume test updates or
+    // cache the production storefront before the local fixture loads.
+    private var unitTestHost: Bool { WorkspaceDefaults.hostingTests }
+
     private var preferredSize: DynamicTypeSize {
         #if DEBUG
         let args = ProcessInfo.processInfo.arguments
@@ -59,8 +64,7 @@ private struct StorageRoot: View {
                 ProgressView("Opening notebooks")
                     .task {
                         #if DEBUG
-                        if ProcessInfo.processInfo.arguments.contains("-UITestMode") ||
-                           ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
+                        if WorkspaceDefaults.testingUI || unitTestHost {
                             open(inMemory: true, testing: true)
                             return
                         }
@@ -69,11 +73,12 @@ private struct StorageRoot: View {
                     }
             }
         }
-        .task { await store.listen() }
-        .task { await store.refresh() }
+        .task { if !unitTestHost { await store.listen() } }
+        .task { if !unitTestHost { await store.refresh() } }
         .onChange(of: phase) { _, newPhase in
-            if newPhase == .active { Task { await store.refresh() } }
-            else { model?.history.saveHistory() }
+            if newPhase == .active {
+                if !unitTestHost { Task { await store.refresh() } }
+            } else { model?.history.saveHistory() }
         }
     }
 
@@ -120,8 +125,8 @@ struct ContentView: View {
                         case .history: HistoryView()
                         case .settings: SettingsView()
                         case .commands: OperationBrowserView()
-                        case .memory: MemoryView()
-                        case .recipes: RecipesView()
+                        case .memory: MemoryView().navigationTitle("Memory")
+                        case .recipes: RecipesView().navigationTitle("Recipes")
                         case .pro: UpgradeView()
                         case .detail(let entry): ResultDetail(entry: entry)
                         }

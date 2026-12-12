@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ios-${{ github.ref }}
+  group: ${{ github.workflow }}-verification-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -34,9 +34,35 @@ jobs:
           test -x "$app/MathCLI"
           test -f "$app/PrivacyInfo.xcprivacy"
           test ! -e "$app/MathCLI.storekit"
+  parity:
+    runs-on: xcode-27
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Read the pinned terminal revision
+        id: reference
+        run: |
+          revision=$(python3 -c 'import json; print(json.load(open("MathCLITests/Fixtures/Terminal.json"))["source"])')
+          [[ "$revision" =~ ^[0-9a-f]{40}$ ]]
+          echo "sha=$revision" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v6
+        with:
+          repository: Schaafd/math_cli
+          ref: ${{ steps.reference.outputs.sha }}
+          path: terminal
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - name: Compare the Python CLI with the iPhone engine
+        run: |
+          python -m pip install -q -e "./terminal[all]"
+          python Tools/check_exchange.py terminal
   simulator:
     runs-on: xcode-27
-    timeout-minutes: 38
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -56,13 +82,38 @@ jobs:
           ' | grep -Eo '[0-9A-F-]{36}')
           test -n "$id"
           echo "SIMULATOR_ID=$id" >> "$GITHUB_ENV"
-      - name: Run calculator tests
+      - name: Run calculation, storage, layout and StoreKit tests
         run: |
           set -o pipefail
-          xcodebuild test -project MathCLI.xcodeproj -scheme MathCLI \
+          xcodebuild test -project MathCLI.xcodeproj -scheme MathCLI -only-testing:MathCLITests \
             -destination "platform=iOS Simulator,id=$SIMULATOR_ID" \
-            -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/Math.xcresult" \
-            | tee "$RUNNER_TEMP/xcode.log" | grep -E 'Test (Suite|Case)|: warning:|: error:|failed|Executed |\*\*'
+            -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/Unit.xcresult" 2>&1 \
+            | grep -E 'Test (Suite|Case)|: warning:|: error:|failed|Executed |\*\*' | tee "$RUNNER_TEMP/Unit.log"
+      - name: Collect hosted layout samples
+        if: always()
+        run: |
+          if [[ -d "$RUNNER_TEMP/Unit.xcresult" ]]; then
+            xcrun xcresulttool export attachments --path "$RUNNER_TEMP/Unit.xcresult" --output-path "$RUNNER_TEMP/Layouts"
+            xcrun xcresulttool get test-results summary --path "$RUNNER_TEMP/Unit.xcresult" | tee "$RUNNER_TEMP/UnitSummary.json"
+          fi
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: layouts-${{ matrix.device }}
+          path: |
+            ${{ runner.temp }}/Layouts/
+            ${{ runner.temp }}/Unit.log
+            ${{ runner.temp }}/UnitSummary.json
+          retention-days: 7
+          if-no-files-found: ignore
+      - name: Run interface tests
+        if: ${{ !cancelled() && env.SIMULATOR_ID != '' }}
+        run: |
+          set -o pipefail
+          xcodebuild test -project MathCLI.xcodeproj -scheme MathCLI -only-testing:MathCLIUITests \
+            -destination "platform=iOS Simulator,id=$SIMULATOR_ID" \
+            -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/Math.xcresult" 2>&1 \
+            | grep -E 'Test (Suite|Case)|: warning:|: error:|failed|Executed |\*\*'
       - name: Collect screenshots
         if: always()
         run: |

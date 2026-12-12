@@ -221,7 +221,13 @@ struct ResultDetail: View {
                 switch value {
                 case .plot(let graph):
                     ResultChart(graph: graph).frame(height: 244).padding(.vertical, 8)
-                    Text(graph.summary).font(.subheadline).foregroundStyle(.secondary)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(graph.summary).font(.subheadline).foregroundStyle(.secondary)
+                        if let fit = graph.fit {
+                            Text(fit.equation).font(.system(.body, design: .rounded, weight: .medium))
+                                .monospacedDigit().textSelection(.enabled)
+                        }
+                    }
                     NavigationLink("Inspect data") {
                         List(graph.points) { dot in
                             Text(ResultChart(graph: graph).caption(dot)).font(.system(.callout, design: .monospaced))

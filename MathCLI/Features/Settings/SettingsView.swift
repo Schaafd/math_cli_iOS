@@ -44,7 +44,7 @@ struct SettingsView: View {
                     LabeledContent("Theme", value: store.access.effectiveTheme(MathCLITheme(rawValue: theme) ?? .default).displayName)
                 }
                 .accessibilityIdentifier("Themes")
-                Picker("Calculator type", selection: $font) {
+                Picker("Readout font", selection: $font) {
                     ForEach(MathCLITextFont.allCases) { item in
                         Text(item.displayName).font(.system(.body, design: item.design)).tag(item.rawValue)
                     }
@@ -59,7 +59,7 @@ struct SettingsView: View {
                 }.accessibilityIdentifier("WorkspaceMode")
                 Toggle("Automatic keypad height", isOn: Binding(get: { padHeight == 0 }, set: { padHeight = $0 ? 0 : 360 }))
                 if padHeight > 0 {
-                    Slider(value: $padHeight, in: 274...560, step: 2) { Text("Keypad height") }
+                    Slider(value: $padHeight, in: 302...560, step: 2) { Text("Keypad height") }
                         minimumValueLabel: { Image(systemName: "minus") } maximumValueLabel: { Image(systemName: "plus") }
                 }
             } header: { Text("Workspace") } footer: {
@@ -194,10 +194,17 @@ private struct ThemePicker: View {
 
 struct LockLabel: View {
     var body: some View {
-        Label("Pro", systemImage: "lock.fill")
-            .font(.caption.weight(.semibold))
-            .foregroundStyle(.secondary)
-            .fixedSize(horizontal: true, vertical: false)
+        HStack(spacing: 4) {
+            Image(systemName: "lock.fill").imageScale(.small)
+            Text("Pro")
+        }
+        .font(.caption.weight(.semibold))
+        .foregroundStyle(.primary)
+        .padding(.horizontal, 8).padding(.vertical, 5)
+        .background(.secondary.opacity(0.12), in: Capsule())
+        .fixedSize(horizontal: true, vertical: false)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Pro, locked")
     }
 }
 

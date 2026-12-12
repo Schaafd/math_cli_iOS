@@ -16,6 +16,15 @@ enum RecipePack: String, CaseIterable, Identifiable {
         }
     }
 
+    var examples: String {
+        switch self {
+        case .essentials: "Percentages and equal shares"
+        case .geometry: "Triangles, circles, cylinders and distance"
+        case .analysis: "Weighted mean, z-score and interpolation"
+        case .motion: "Speed, acceleration and kinetic energy"
+        }
+    }
+
     var cards: [Recipe] {
         switch self {
         case .essentials:
@@ -156,6 +165,8 @@ final class RecipeBook {
 
 struct RecipesView: View {
     @Environment(ProStore.self) private var store
+    @Environment(\.palette) private var palette
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var book = RecipeBook.shared
     @State private var editing: Recipe?
     @State private var deleting: Recipe?
@@ -176,9 +187,20 @@ struct RecipesView: View {
                 } else {
                     NavigationLink { UpgradeView() } label: { Label("More saved recipes with Pro", systemImage: "lock") }
                 }
-            } header: { Text("My recipes") } footer: {
+            } header: {
+                HStack {
+                    Text("My recipes")
+                    Spacer()
+                    if !store.access.pro {
+                        Text("\(book.items.count) of \(FeatureAccess.includedRecipes) free")
+                            .monospacedDigit().font(.footnote)
+                    }
+                }
+            } footer: {
                 if book.unreadable { Text("Existing recipes couldn’t be read. Your library is unchanged.") }
-                else if !store.access.pro { Text("Save three of your own formulas for free. Existing recipes always stay available.") }
+                else if !store.access.pro && book.items.count >= FeatureAccess.includedRecipes {
+                    Text("Your existing recipes always stay available. Pro lets you add more.")
+                }
             }
             Section("Calculation packs") {
                 ForEach(RecipePack.allCases) { pack in
@@ -187,11 +209,30 @@ struct RecipesView: View {
                         if unlocked { PackList(pack: pack) }
                         else { UpgradeView() }
                     } label: {
-                        HStack {
-                            Label(pack.rawValue, systemImage: pack.icon)
-                            Spacer()
-                            if !unlocked { LockLabel() }
+                        HStack(alignment: .center, spacing: 12) {
+                            if !typeSize.isAccessibilitySize {
+                                Image(systemName: pack.icon)
+                                    .font(.system(size: 18, weight: .medium))
+                                    .foregroundStyle(palette.tint)
+                                    .frame(width: 38, height: 38)
+                                    .background(palette.tint.opacity(0.10), in: RoundedRectangle(cornerRadius: 12))
+                                    .accessibilityHidden(true)
+                            }
+                            VStack(alignment: .leading, spacing: 5) {
+                                HStack {
+                                    Text(pack.rawValue).font(.headline)
+                                    Spacer(minLength: 0)
+                                    if !unlocked { LockLabel() }
+                                    if pack == .essentials && !store.access.pro {
+                                        Text("Free").font(.caption.bold()).foregroundStyle(palette.tint)
+                                    }
+                                }
+                                Text(pack.examples)
+                                    .font(.subheadline).foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
                         }
+                        .padding(.vertical, 5)
                     }
                     .accessibilityIdentifier("Pack." + pack.rawValue)
                 }
@@ -261,6 +302,10 @@ struct RecipeEditor: View {
 private struct RecipeForm: View {
     @Environment(CalculatorViewModel.self) private var model
     @Environment(ProStore.self) private var store
+    @Environment(\.palette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage("decimalPlaces") private var places = 10
+    @FocusState private var focused: String?
     let recipe: Recipe
     let pack: RecipePack
     @State private var fields: [String: String]
@@ -274,37 +319,79 @@ private struct RecipeForm: View {
 
     var body: some View {
         if store.access.allows(pack) {
+            let keys = (try? recipe.parameters()) ?? []
+            let calculation = try? recipe.equation(fields)
+            let number = calculation.flatMap { model.engine.preview($0) }
             Form {
-                Section("Formula") {
-                    Text(recipe.formula).font(.system(.body, design: .monospaced)).textSelection(.enabled)
+                Section {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Label("Preview", systemImage: pack.icon)
+                            .font(.subheadline.weight(.semibold)).foregroundStyle(palette.glow)
+                        let text = number.map { $0.displayed(places: places) + recipe.unit } ?? "—"
+                        Text(text)
+                            .font(.system(.largeTitle, design: .rounded, weight: .medium))
+                            .lineLimit(1).minimumScaleFactor(0.58).monospacedDigit()
+                            .contentTransition(.numericText())
+                            .animation(reduceMotion ? nil : .smooth(duration: 0.2), value: text)
+                            .frame(maxWidth: .infinity, alignment: .trailing)
+                            .accessibilityLabel("Preview " + text)
+                            .accessibilityIdentifier("RecipePreview")
+                        Text(recipe.formula)
+                            .font(.system(.callout, design: .monospaced)).textSelection(.enabled)
+                            .foregroundStyle(palette.glow).fixedSize(horizontal: false, vertical: true)
+                    }
+                    .padding(18).foregroundStyle(.white)
+                    .background(palette.screen, in: RoundedRectangle(cornerRadius: 22))
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
                 }
-                let keys = (try? recipe.parameters()) ?? []
                 if !keys.isEmpty {
                     Section("Inputs") {
                         ForEach(keys, id: \.self) { key in
                             let title = key.replacingOccurrences(of: "_", with: " ").capitalized
                             LabeledContent(title) {
-                                TextField(title, text: Binding(get: { fields[key] ?? "" }, set: { fields[key] = $0; problem = nil }))
+                                TextField("Value", text: Binding(get: { fields[key] ?? "" }, set: { fields[key] = $0; problem = nil }))
+                                    .font(.system(.title3, design: .rounded, weight: .medium)).monospacedDigit()
+                                    .foregroundStyle(palette.tint)
                                     .multilineTextAlignment(.trailing)
                                     .keyboardType(.numbersAndPunctuation)
                                     .autocorrectionDisabled().textInputAutocapitalization(.never)
+                                    .focused($focused, equals: key)
+                                    .submitLabel(key == keys.last ? .done : .next)
+                                    .onSubmit {
+                                        if let i = keys.firstIndex(of: key), i + 1 < keys.count { focused = keys[i + 1] }
+                                        else { focused = nil }
+                                    }
+                                    .accessibilityLabel(title)
+                                    .accessibilityIdentifier("RecipeField." + key)
                             }
                         }
                     }
                 }
                 Section {
-                    if let formula = try? recipe.equation(fields), let number = model.engine.preview(formula) {
-                        LabeledContent("Preview", value: number.displayed(places: 10) + recipe.unit).monospacedDigit()
-                    }
                     Button {
                         guard store.access.allows(pack) else { return }
-                        do { model.use(try recipe.equation(fields)) }
-                        catch { problem = error.localizedDescription }
-                    } label: { Label("Use calculation", systemImage: "arrow.down.left.square") }
+                        do {
+                            let input = try recipe.equation(fields)
+                            if !recipe.defaults.isEmpty && number == nil {
+                                problem = "Check the inputs. A divisor or the time interval may be zero."
+                                return
+                            }
+                            model.use(input)
+                        } catch { problem = error.localizedDescription }
+                    } label: {
+                        Label("Use calculation", systemImage: "arrow.down.left.square")
+                            .font(.headline).frame(maxWidth: .infinity, minHeight: 44)
+                    }
                     .accessibilityIdentifier("ApplyRecipe")
                     if let problem { Text(problem).foregroundStyle(.red) }
+                } footer: {
+                    Text("Review the expression on the keypad. Press equals to add it to your notebook.")
                 }
-            }.navigationTitle(recipe.name)
+            }
+            .navigationTitle(recipe.name)
+            .navigationBarTitleDisplayMode(.inline)
+            .scrollDismissesKeyboard(.interactively)
         } else { UpgradeView() }
     }
 }

@@ -39,7 +39,7 @@ final class ProTests: XCTestCase {
             .essentials: [50, 25, 21],
             .geometry: [5, 25 * .pi, 32 * .pi, 5],
             .analysis: [89.2, 2, 8],
-            .motion: [60, 4, 8]
+            .motion: [60, 4, 80]
         ]
         for pack in RecipePack.allCases {
             let cards = pack.cards
@@ -66,8 +66,13 @@ final class ProTests: XCTestCase {
         let store = ProStore()
         await store.refresh()
         XCTAssertFalse(store.access.pro)
-        await store.loadProduct()
-        XCTAssertEqual(store.product?.id, ProStore.productID)
+        for _ in 0..<12 {
+            await store.loadProduct()
+            if store.product != nil { break }
+            try await Task.sleep(for: .milliseconds(200))
+        }
+        let product = try XCTUnwrap(store.product, store.message ?? "Missing test product")
+        XCTAssertEqual(product.id, ProStore.productID)
         XCTAssertEqual(store.product?.type, .nonConsumable)
         XCTAssertFalse(store.product?.displayPrice.isEmpty ?? true)
         await store.purchase { _ in .userCancelled }
@@ -78,13 +83,21 @@ final class ProTests: XCTestCase {
         XCTAssertNotNil(store.message)
 
         let transaction = try await session.buyProduct(identifier: ProStore.productID, options: [])
-        let result = await StoreKit.Transaction.latest(for: ProStore.productID)
+        var result: VerificationResult<StoreKit.Transaction>?
+        for _ in 0..<30 {
+            result = await StoreKit.Transaction.latest(for: ProStore.productID)
+            if result != nil { break }
+            try await Task.sleep(for: .milliseconds(100))
+        }
         let purchase = try XCTUnwrap(result)
         await store.purchase { _ in .success(purchase) }
         XCTAssertTrue(store.access.pro)
         let reopened = ProStore()
         await reopened.refresh()
         XCTAssertTrue(reopened.access.pro)
+        let restored = ProStore()
+        await restored.restore()
+        XCTAssertTrue(restored.access.pro, restored.message ?? "Entitlement was not restored")
         try session.refundTransaction(identifier: UInt(transaction.id))
         for _ in 0..<20 {
             await reopened.refresh()

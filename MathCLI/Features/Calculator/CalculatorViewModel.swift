@@ -67,34 +67,60 @@ enum KeypadEdit {
     private static let endings = ")π!"
     private static let functions = ["sqrt", "ln", "log", "sin", "cos", "tan", "abs", "exp", "asin", "acos", "atan"]
 
+    /// Negate the last complete operand. A parenthesised expression or
+    /// function call is one operand, as is a number in scientific notation.
+    private static func changingSign(of text: String, continueAnswer: Bool) -> String {
+        guard !text.isEmpty else { return continueAnswer ? "−ans" : "−" }
+        var start = text.endIndex
+        var depth = 0
+        while start > text.startIndex {
+            let i = text.index(before: start)
+            let c = text[i]
+            if c == ")" { depth += 1 }
+            else if c == "(" && depth > 0 { depth -= 1 }
+            else if depth == 0 && (operators.contains(c) || c == "(" || c == "," || c.isWhitespace) {
+                let prefix = text[..<i]
+                if "+-−".contains(c), let e = prefix.last, "eE".contains(e),
+                   prefix.dropLast().last?.isNumber == true { start = i; continue }
+                if "-−".contains(c),
+                   prefix.last.map({ operators.contains($0) || $0 == "(" || $0 == "," || $0.isWhitespace }) ?? true {
+                    return String(prefix) + text[start...]
+                }
+                break
+            }
+            start = i
+        }
+        var output = text
+        output.insert("−", at: start)
+        return output
+    }
+
+    /// Equals on the numeric keypad completes an unfinished group when the
+    /// result would be a valid expression. Typed commands keep strict syntax.
+    static func completed(_ input: String) -> String {
+        guard input.utf8.count <= 8192, input.contains("(") else { return input }
+        let depth = input.reduce(0) { $0 + ($1 == "(" ? 1 : ($1 == ")" ? -1 : 0)) }
+        guard (1...48).contains(depth) else { return input }
+        let candidate = input + String(repeating: ")", count: depth)
+        return (try? Formula.parse(candidate)) == nil ? input : candidate
+    }
+
     static func insert(_ key: String, into source: String, continueAnswer: Bool) -> String {
         var text = source
         let last = text.last ?? " "
         let endsValue = last.isNumber || endings.contains(last) || text.hasSuffix("ans") || last == "."
         if key == "AC" { return "" }
         if key == "delete" {
-            if let fn = functions.first(where: { text.hasSuffix($0 + "(") }) {
-                // Delete the full inverse trig function instead of leaving an "a".
-                let count = ["sin", "cos", "tan"].contains(fn) && text.hasSuffix("a" + fn + "(") ? 2 : 1
-                return String(text.dropLast(fn.count + count))
+            let tokens = functions.map { $0 + "(" } + ["ans"]
+            for token in tokens where text.hasSuffix(token) {
+                let start = text.dropLast(token.count)
+                if let previous = start.last, previous.isLetter || previous == "_" { continue }
+                return String(start)
             }
-            return String(text.dropLast(text.hasSuffix("ans") ? 3 : 1))
+            return String(text.dropLast())
         }
         if key == "±" {
-            if text.isEmpty { return continueAnswer ? "−ans" : "−" }
-            if text == "−" || text == "-" { return "" }
-            if operators.contains(last) && last != "-" && last != "−" { return text + "−" }
-            let index = text.lastIndex { operators.contains($0) || $0 == "(" || $0 == "," || $0.isWhitespace }
-            if let index, text[index] == "−" || text[index] == "-" {
-                let before = text[..<index].last
-                if before == nil || before.map({ operators.contains($0) || $0 == "(" || $0 == "," }) == true {
-                    text.remove(at: index)
-                    return text
-                }
-            }
-            let start = index.map { text.index(after: $0) } ?? text.startIndex
-            text.insert("−", at: start)
-            return text
+            return changingSign(of: text, continueAnswer: continueAnswer)
         }
         if key == "()" {
             let depth = text.reduce(0) { $0 + ($1 == "(" ? 1 : ($1 == ")" ? -1 : 0)) }
@@ -110,6 +136,9 @@ enum KeypadEdit {
                 if (symbol == "−" || symbol == "-") && "×÷*/^".contains(last) { return text + key }
                 if text.count == 1 { return text }
                 text.removeLast()
+                if "-−".contains(last), let previous = text.last, operators.contains(previous) {
+                    text.removeLast()
+                }
             }
             return text + key
         }
@@ -221,13 +250,31 @@ final class CalculatorViewModel {
         if type { requestKeyboard &+= 1 }
     }
 
+    func insertVariable(_ key: String) {
+        let token = key == "ans" ? "ans" : "$" + key
+        let tail = input.last ?? " "
+        if tail.isWhitespace || "+-−*/×÷^%(,=|".contains(tail) { edit(input + token) }
+        else {
+            let stage = CommandCompletion(input)
+            let command = engineCommand(stage.command) || FunctionRegistry.shared.exists(name: stage.command)
+            let isArgument = command && (stage.command == stage.fragment || stage.fragment.contains(where: \.isWhitespace))
+            edit(input + (isArgument ? " " : "×") + token)
+        }
+    }
+
+    private func engineCommand(_ name: String) -> Bool {
+        guard let operation = OperationRegistry.shared.getOperation(name: name) else { return false }
+        return !operation.arguments.isEmpty
+    }
+
     func openCommands(_ query: String = "") {
         commandFilter = query
         sheet = .commands
     }
 
-    func submit() {
-        let command = input.trimmingCharacters(in: .whitespacesAndNewlines)
+    func submit(keypad: Bool = false) {
+        let raw = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        let command = keypad ? KeypadEdit.completed(raw) : raw
         guard !command.isEmpty else { return }
         let tuple = command.split(maxSplits: 1, whereSeparator: \.isWhitespace)
         switch tuple.first?.lowercased() {

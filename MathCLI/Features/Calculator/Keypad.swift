@@ -5,6 +5,7 @@ struct CalculatorKeypad: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(CalculatorViewModel.self) private var model
     @Environment(\.dynamicTypeSize) private var typeSize
+    @AppStorage("pinnedCommands") private var pinnedCommands = ""
     @AppStorage("calculatorInputPanel") private var selectedPanel = CalculatorInputPanel.calculator.rawValue
     let size: CGSize
     let split: Bool
@@ -14,15 +15,22 @@ struct CalculatorKeypad: View {
 
     private var science: Bool { selectedPanel == CalculatorInputPanel.scientific.rawValue }
     private var extended: Bool { size.width >= 620 }
-    private var showTray: Bool { !extended && science && size.height >= 337 }
+    private var workbench: Bool { split && size.height >= 558 && size.width >= 272 && !extended }
+    private var showTray: Bool { !extended && !workbench && science && size.height >= 354 }
+    private var functionRows: [[String]] {
+        science ? [["asin", "acos", "atan", "!"], ["abs", "exp", ",", "^"]]
+                : [["sin", "cos", "tan", "x²"], ["ln", "log", "^", "%"]]
+    }
     private var keypadSize: CGFloat { min(size.width, extended ? 900 : 510) }
     private var space: CGFloat { min(13, max(5, round((size.height - 280) / 18 + 4))) }
     private var tight: Bool { size.height < 340 }
     private var pad: CGFloat { tight ? 6 : 11 }
     private var toolHeight: CGFloat { tight ? 44 : 48 }
     private var rowHeight: CGFloat {
-        let available = min(640, size.height) - 2 * pad - toolHeight - 5 * space - (showTray ? 44 + space : 0)
-        return min(94, max(44, floor(available / 5)))
+        let rows: CGFloat = workbench ? 7 : 5
+        let available = min(workbench ? 820 : 640, size.height) - 2 * pad - toolHeight
+            - rows * space - (showTray ? 44 + space : 0)
+        return min(94, max(44, floor(available / rows)))
     }
 
     private let keypad = [
@@ -52,20 +60,63 @@ struct CalculatorKeypad: View {
                 .padding(.top, split ? -safeArea.top : 0)
                 .padding(.leading, split ? 0 : -safeArea.leading - 3)
                 .allowsHitTesting(false)
-            ViewThatFits(in: .vertical) {
-                buttons
-                ScrollView { buttons }.scrollBounceBehavior(.basedOnSize)
+            if keypadSize < 236 {
+                narrowKeypad
+            } else {
+                ViewThatFits(in: .vertical) {
+                    buttons
+                    ScrollView { buttons }.scrollBounceBehavior(.basedOnSize)
+                }
+                .frame(maxWidth: keypadSize)
             }
-            .frame(maxWidth: keypadSize)
         }
         .frame(width: size.width, height: size.height)
         .animation(reduceMotion ? nil : .snappy(duration: 0.22), value: science)
+    }
+
+    /// A sliver of a window near an active fold should still have usable
+    /// digits. Keep arithmetic in one row where possible, never shrink targets.
+    private var narrowKeypad: some View {
+        let keys = ["AC", "()", "delete", "7", "8", "9", "4", "5", "6", "1", "2", "3",
+                    "±", "0", ".", "÷", "×", "−", "+", "="]
+        let columns = max(1, min(3, Int((keypadSize - 7) / 49)))
+        return ScrollView {
+            VStack(spacing: 6) {
+                HStack {
+                    Button { model.openCommands() } label: {
+                        Image(systemName: "square.grid.2x2").frame(width: 44, height: 44)
+                    }
+                    .accessibilityIdentifier("OpenLibrary")
+                    .accessibilityLabel("Command library")
+                    if columns > 1 { quickKey("ans", "Ans", label: "Previous answer") }
+                }
+                .foregroundStyle(palette.tint).buttonStyle(.plain)
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: 44), spacing: 5), count: columns), spacing: 5) {
+                    ForEach(keys, id: \.self) { key in
+                        keyButton(key, style: .forKey(key))
+                            .frame(height: 46)
+                    }
+                }
+            }
+            .padding(6)
+        }
+        .scrollBounceBehavior(.basedOnSize)
     }
 
     private var buttons: some View {
         VStack(spacing: space) {
             tools
             if showTray { scientificStrip.frame(height: 44) }
+            if workbench {
+                ForEach(functionRows.indices, id: \.self) { row in
+                    HStack(spacing: space) {
+                        ForEach(functionRows[row], id: \.self) { key in
+                            keyButton(key, style: .function)
+                        }
+                    }
+                    .frame(height: rowHeight)
+                }
+            }
             ForEach(keypad.indices, id: \.self) { row in
                 HStack(spacing: space) {
                     if extended {
@@ -91,7 +142,7 @@ struct CalculatorKeypad: View {
                 Button {
                     selectedPanel = (science ? CalculatorInputPanel.calculator : .scientific).rawValue
                 } label: {
-                    Text(science ? "123" : "ƒx")
+                    Text(workbench ? (science ? "1st" : "2nd") : (science ? "123" : "ƒx"))
                         .font(.system(.headline, design: .rounded).weight(.semibold))
                         .foregroundStyle(science ? palette.tint : palette.digit)
                         .frame(minWidth: 48, minHeight: 36)
@@ -99,17 +150,18 @@ struct CalculatorKeypad: View {
                         .frame(minHeight: 44)
                         .contentShape(Rectangle())
                 }
-                .accessibilityLabel(science ? "Standard keypad" : "Scientific keypad")
+                .accessibilityLabel(workbench ? (science ? "First functions" : "Second functions") :
+                                      (science ? "Standard keypad" : "Scientific keypad"))
                 .accessibilityIdentifier("ToggleScience")
             }
-            if science && !showTray && !extended {
+            if science && !showTray && !extended && !workbench {
                 scientificStrip
             } else {
                 Spacer(minLength: 0)
                 quickKey("ans", "Ans", label: "Previous answer")
                 quickKey("π", "π", label: "Pi")
                 if keypadSize >= 330 { quickKey("sqrt(", "√", label: "Square root") }
-                if extended || keypadSize > 459 {
+                if !workbench && !extended && keypadSize > 459 {
                     quickKey("^", "xʸ", label: "Raise to a power")
                 }
                 Spacer(minLength: 0)
@@ -117,14 +169,30 @@ struct CalculatorKeypad: View {
             Button { model.openCommands() } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "square.grid.2x2").font(.body.weight(.semibold))
-                    if keypadSize >= 320 && !typeSize.isAccessibilitySize && !(science && !showTray && !extended) {
+                    if keypadSize >= 320 && !typeSize.isAccessibilitySize && !(science && !showTray && !extended && !workbench) {
                         Text("Library").font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
                     }
                 }
                 .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
             }
             .accessibilityLabel("Command library")
+            .keyboardShortcut("k", modifiers: .command)
             .accessibilityIdentifier("OpenLibrary")
+            .accessibilityHint("Touch and hold for pinned commands, memory and recipes")
+            .contextMenu {
+                let pins = CommandCompletion.pins(pinnedCommands)
+                if !pins.isEmpty {
+                    Section("Pinned") {
+                        ForEach(pins) { command in
+                            Button(command.name) {
+                                model.use(CommandCompletion(model.input).inserting(command), type: true)
+                            }
+                        }
+                    }
+                }
+                Button { model.sheet = .memory } label: { Label("Memory", systemImage: "tray.full") }
+                Button { model.sheet = .recipes } label: { Label("Recipes", systemImage: "function") }
+            }
             if extended {
                 Spacer(minLength: 0)
                 Button(action: onType) {

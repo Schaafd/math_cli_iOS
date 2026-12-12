@@ -6,6 +6,8 @@ final class MathCLIUITests: XCTestCase {
         let app = launchCalculator()
         hit(app, "Keyboard")
         let field = app.textFields["CalculatorInput"]
+        let keyboardTip = app.keyboards.firstMatch.buttons["Continue"].firstMatch
+        if keyboardTip.waitForExistence(timeout: 1), keyboardTip.isHittable { keyboardTip.tap() }
         let command = "add 2 3 | multiply 4"
         field.typeText(command)
         let typed = expectation(for: NSPredicate(format: "value == %@", command), evaluatedWith: field)

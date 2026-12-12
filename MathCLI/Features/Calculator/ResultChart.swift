@@ -83,8 +83,16 @@ struct ResultChart: View {
         }
         if graph.kind == .heatmap, let row {
             return graph.points.min {
-                abs($0.x - cursor) + abs($0.y - row) < abs($1.x - cursor) + abs($1.y - row)
+                abs($0.x - cursor) + abs($0.y + row) < abs($1.x - cursor) + abs($1.y + row)
             }
+        }
+        if graph.kind == .scatter, let row {
+            let width = max(1e-20, (graph.points.map(\.x).max() ?? 0) - (graph.points.map(\.x).min() ?? 0))
+            let height = max(1e-20, (graph.points.map(\.y).max() ?? 0) - (graph.points.map(\.y).min() ?? 0))
+            func distance(_ p: PlotSnapshot.Point) -> Double {
+                hypot((p.x - cursor) / width, (p.y - row) / height)
+            }
+            return graph.points.min { distance($0) < distance($1) }
         }
         return graph.points.min { abs($0.x - cursor) < abs($1.x - cursor) }
     }
@@ -97,7 +105,7 @@ struct ResultChart: View {
                     .accessibilityLabel(graph.summary)
             } else {
                 VStack(alignment: .leading, spacing: 12) {
-                    plot
+                    labeledPlot
                         .chartXSelection(value: $cursor)
                         .chartYSelection(value: $row)
                         .chartLegend(.hidden)
@@ -113,8 +121,64 @@ struct ResultChart: View {
         }
     }
 
+    @ViewBuilder
+    private var labeledPlot: some View {
+        if graph.kind == .heatmap {
+            plot
+                .chartXAxis {
+                    AxisMarks(values: ticks(graph.points.map(\.x))) { value in
+                        AxisValueLabel { if let n = value.as(Double.self) { Text(axisLabel(n)) } }
+                    }
+                }
+                .chartYAxis {
+                    AxisMarks(position: .leading, values: ticks(graph.points.map { -$0.y })) { value in
+                        AxisValueLabel { if let n = value.as(Double.self) { Text(axisLabel(-n)) } }
+                    }
+                }
+        } else if graph.kind == .line,
+                  let lo = graph.points.map(\.x).min(), let hi = graph.points.map(\.x).max(), hi > lo {
+            let step = (hi - lo) / 4
+            plot.chartXScale(domain: lo...hi)
+                .chartXAxis {
+                    AxisMarks(values: (0...4).map { lo + Double($0) * step }) {
+                        AxisGridLine()
+                        AxisValueLabel()
+                    }
+                }
+        } else if graph.kind == .box {
+            plot.chartYAxis(.hidden)
+        } else { plot }
+    }
+
+    private func ticks(_ coordinates: [Double]) -> [Double] {
+        let unique = Set(coordinates).sorted()
+        let step = max(1, (unique.count + 4) / 5)
+        return stride(from: 0, to: unique.count, by: step).map { unique[$0] }
+    }
+
+    private func axisLabel(_ n: Double) -> String {
+        if let index = Int(exactly: n), graph.labels.indices.contains(index) { return graph.labels[index] }
+        return OperationResult.format(n + 1)
+    }
+
+    private func displayY(_ point: PlotSnapshot.Point) -> Double {
+        switch graph.kind {
+        case .box: return 0
+        case .heatmap: return -point.y
+        default: return point.y
+        }
+    }
+
     private var plot: some View {
         Chart {
+            if let line = graph.fit,
+               let lo = graph.points.map(\.x).min(), let hi = graph.points.map(\.x).max() {
+                ForEach([lo, hi], id: \.self) { x in
+                    LineMark(x: .value("x", x), y: .value("Fitted value", line.y(x)))
+                        .lineStyle(StrokeStyle(lineWidth: 2, dash: [5, 3]))
+                        .foregroundStyle(palette.highlight)
+                }
+            }
             if graph.kind == .box {
                 if graph.points.count == 5 {
                     let p = graph.points
@@ -134,7 +198,7 @@ struct ResultChart: View {
                 ForEach(graph.points) { dot in
                     let n = dot.value ?? 0
                     RectangleMark(xStart: .value("X", dot.x - 0.5), xEnd: .value("X", dot.x + 0.5),
-                                  yStart: .value("Y", dot.y - 0.5), yEnd: .value("Y", dot.y + 0.5))
+                                  yStart: .value("Y", -dot.y - 0.5), yEnd: .value("Y", -dot.y + 0.5))
                         .foregroundStyle((n < 0 ? palette.highlight : ink).opacity(0.12 + 0.88 * abs(n) / extent))
                 }
             } else {
@@ -148,6 +212,14 @@ struct ResultChart: View {
                         PointMark(x: .value("x", point.x), y: .value("y", point.y))
                             .foregroundStyle(ink)
                             .symbolSize(miniature ? 18 : 34)
+                    case .histogram:
+                        if let width = graph.binWidth {
+                            RectangleMark(xStart: .value("From", point.x - width / 2), xEnd: .value("To", point.x + width / 2),
+                                          yStart: .value("Baseline", 0), yEnd: .value("Count", point.y))
+                                .foregroundStyle(ink.opacity(point.id.isMultiple(of: 2) ? 1 : 0.8))
+                        } else {
+                            BarMark(x: .value("x", point.x), y: .value("Count", point.y)).foregroundStyle(ink)
+                        }
                     default:
                         BarMark(x: .value("x", point.x), y: .value("y", point.y))
                             .foregroundStyle(ink.gradient)
@@ -159,7 +231,7 @@ struct ResultChart: View {
                 let x = graph.kind == .box ? point.y : point.x
                 RuleMark(x: .value("Selected", x))
                     .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3])).foregroundStyle(.secondary)
-                PointMark(x: .value("Selected", x), y: .value("Reading", graph.kind == .box ? 0 : point.y))
+                PointMark(x: .value("Selected", x), y: .value("Reading", displayY(point)))
                     .foregroundStyle(palette.highlight).symbolSize(56)
             }
         }
@@ -171,11 +243,13 @@ struct ResultChart: View {
             let label = labels.indices.contains(point.id) ? labels[point.id] : "Value"
             return label + "  " + OperationResult.format(point.y)
         }
-        func label(_ n: Double) -> String {
-            if let index = Int(exactly: n), graph.labels.indices.contains(index) { return graph.labels[index] }
-            return OperationResult.format(n)
+        if let value = point.value {
+            return "\(axisLabel(point.y)) × \(axisLabel(point.x))   \(OperationResult.format(value))"
         }
-        if let value = point.value { return "\(label(point.x)) × \(label(point.y))   \(OperationResult.format(value))" }
+        if graph.kind == .histogram, let width = graph.binWidth {
+            let upper = point.id == graph.points.last?.id ? "]" : ")"
+            return "[\(OperationResult.format(point.x - width / 2)), \(OperationResult.format(point.x + width / 2))\(upper)   ·   \(OperationResult.format(point.y))"
+        }
         return "x  \(OperationResult.format(point.x))     y  \(OperationResult.format(point.y))"
     }
 }

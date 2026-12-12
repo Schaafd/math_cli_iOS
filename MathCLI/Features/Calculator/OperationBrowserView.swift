@@ -13,8 +13,7 @@ struct OperationBrowserView: View {
     private let registry = OperationRegistry.shared
 
     private var pinned: [CalculatorOperation] {
-        let names = (try? JSONDecoder().decode([String].self, from: Data(saved.utf8))) ?? []
-        return names.compactMap { registry.getOperation(name: $0) }
+        CommandCompletion.pins(saved)
     }
 
     private var results: [CalculatorOperation] {
@@ -168,10 +167,7 @@ private struct CommandGuide: View {
                     .font(.system(.body, design: .monospaced)).textSelection(.enabled)
                     .foregroundStyle(palette.tint)
                 Button {
-                    let fragment = command.name + (command.arguments.isEmpty ? "" : " ")
-                    let input = model.input
-                    let insertion = input.hasSuffix("|") || input.hasSuffix("| ") ? input.trimmingCharacters(in: .whitespaces) + " " + fragment : fragment
-                    model.use(insertion, type: true)
+                    model.use(CommandCompletion(model.input).inserting(command), type: true)
                 } label: { Label("Insert command", systemImage: "text.cursor") }
                 .accessibilityIdentifier("InsertCommand")
             }
@@ -209,7 +205,8 @@ struct MemoryView: View {
                 ForEach(variables.getAllVariableNames(), id: \.self) { key in
                     if let value = variables.get(name: key) {
                         Button {
-                            model.use(model.input + (key == "ans" ? "ans" : "$" + key))
+                            model.insertVariable(key)
+                            model.sheet = nil
                         } label: {
                             VStack(alignment: .leading, spacing: 4) {
                                 Label(key, systemImage: variables.getPersistentVariableNames().contains(key) ? "globe" : "x.squareroot")
