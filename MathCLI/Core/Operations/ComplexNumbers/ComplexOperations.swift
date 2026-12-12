@@ -144,8 +144,19 @@ struct ConjugateOperation: MathOperation {
 
 struct PolarOperation: MathOperation {
     static var name = "polar"
+    static var arguments = ["real", "imaginary"]
+    static var help = "Rectangular coordinates to magnitude and phase in radians"
+    static var category = OperationCategory.complexNumbers
+
+    static func execute(args: [Any]) throws -> OperationResult {
+        try RectangularOperation.execute(args: args)
+    }
+}
+
+struct FromPolarOperation: MathOperation {
+    static var name = "from_polar"
     static var arguments = ["magnitude", "phase"]
-    static var help = "Convert polar to rectangular: polar magnitude phase"
+    static var help = "Convert polar to rectangular: from_polar magnitude phase"
     static var category = OperationCategory.complexNumbers
 
     static func execute(args: [Any]) throws -> OperationResult {
@@ -170,7 +181,7 @@ struct RectangularOperation: MathOperation {
     static func execute(args: [Any]) throws -> OperationResult {
         let (r, i) = try parseComplex(args)
 
-        let magnitude = sqrt(r * r + i * i)
+        let magnitude = hypot(r, i)
         let phase = atan2(i, r)
 
         return .array([magnitude, phase])
@@ -188,7 +199,7 @@ struct CsqrtOperation: MathOperation {
     static func execute(args: [Any]) throws -> OperationResult {
         let (r, i) = try parseComplex(args)
 
-        let magnitude = sqrt(r * r + i * i)
+        let magnitude = hypot(r, i)
         let angle = atan2(i, r)
 
         let newMagnitude = sqrt(magnitude)
@@ -233,7 +244,7 @@ struct ClogOperation: MathOperation {
         let (r, i) = try parseComplex(args)
 
         // log(a + bi) = log(|z|) + i*arg(z)
-        let magnitude = sqrt(r * r + i * i)
+        let magnitude = hypot(r, i)
         let angle = atan2(i, r)
 
         return .complex(real: log(magnitude), imaginary: angle)

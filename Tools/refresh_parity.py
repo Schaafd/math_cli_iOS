@@ -1,0 +1,82 @@
+"""Generate portable, offline reference cases using a trusted local Math CLI checkout.
+
+Run with the CLI virtualenv and all extras. No Python code runs on the phone.
+"""
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+DEST = Path(__file__).resolve().parents[1]
+
+
+def write(path, content):
+    path.parent.mkdir(exist_ok=True, parents=True)
+    path.write_text(json.dumps(content, allow_nan=False, ensure_ascii=False, indent=2) + "\n")
+
+
+def normalize(result):
+    if isinstance(result, complex):
+        return {"real": result.real, "imaginary": result.imag}
+    if isinstance(result, (list, tuple)):
+        return [normalize(x) for x in result]
+    if isinstance(result, dict):
+        return {str(k): normalize(v) for k, v in result.items()}
+    if hasattr(result, "tolist"):
+        return normalize(result.tolist())
+    return result
+
+
+def generate(cli):
+    from cli.command_engine import MathCommandEngine
+    from cli.command_parser import format_operation_usage
+    from cli.examples import example_for
+    from core.plugin_manager import PluginManager
+
+    fixtures = cli / "tests/fixtures"
+    revision = subprocess.check_output(["git", "-C", str(cli), "rev-parse", "HEAD"], text=True).strip()
+    manager = PluginManager()
+    manager.discover_plugins()
+    if manager.get_unavailable_plugins():
+        raise RuntimeError("Install all CLI extras first")
+    metadata = manager.get_operations_metadata()
+    catalog = {}
+    for name, info in sorted(metadata.items()):
+        if name.startswith("_"):
+            continue
+        catalog[name] = dict(
+            example=example_for(name, info),
+            usage=format_operation_usage(name, info),
+            help=info["help"],
+            category=info["category"],
+        )
+
+    def execute(command):
+        engine = MathCommandEngine(manager, metadata, record_history=False)
+        return normalize(engine.execute(command).result)
+
+    # Keep examples and answers separate. Test fixtures are never part of the app.
+    examples = []
+    for sample in json.loads((fixtures / "swift_samples.json").read_text())["samples"]:
+        command = sample["input"]
+        examples.append({"input": command, "value": execute(command)})
+    workflows = json.loads((fixtures / "portable_calculations.json").read_text())["cases"]
+    write(DEST / "MathCLI/Resources/Commands.json", catalog)
+    write(
+        DEST / "MathCLITests/Fixtures/Terminal.json",
+        {"source": revision, "samples": examples, "cases": workflows},
+    )
+
+
+if __name__ == "__main__":
+    source = Path(sys.argv[1]).resolve(strict=True)
+    sys.path.insert(0, str(source))
+    with tempfile.TemporaryDirectory() as work:
+        for key in ("HOME", "USERPROFILE", "APPDATA", "XDG_CONFIG_HOME"):
+            os.environ[key] = work
+        os.chdir(work)
+        generate(source)

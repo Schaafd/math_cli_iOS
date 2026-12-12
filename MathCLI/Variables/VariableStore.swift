@@ -1,316 +1,181 @@
-//
-//  VariableStore.swift
-//  MathCLI
-//
-//  Variable storage with scoping and persistence support
-//
-
 import Foundation
 
-/// Manages variables with scoping and persistence
-class VariableStore {
+/// Each notebook writes only its own typed values. The previous version stored
+/// every session in a single defaults dictionary of six-place display strings.
+final class VariableStore {
     static let shared = VariableStore()
+    private let defaults: UserDefaults
+    private let persistentKey = "MathCLI.TypedGlobals"
+    private var session: UUID?
+    private var variables: [String: OperationResult] = [:]
+    private var globals: [String: OperationResult] = [:]
+    private var scopes: [[String: OperationResult]] = []
+    private var batchDepth = 0
+    private var changed = false
+    private(set) var warning: String?
 
-    // Current session ID for variable scoping
-    private var currentSessionId: UUID?
-    
-    // Session-specific variables (sessionId -> [variableName -> value])
-    private var sessionVariables: [UUID: [String: OperationResult]] = [:]
-    
-    // Stack of scopes for the current session (each scope is a dictionary of variables)
-    private var scopes: [[String: OperationResult]] = [[:]]
-
-    // Persistent variables (saved across sessions)
-    private var persistentVariables: [String: OperationResult] = [:]
-
-    // Set of variable names that should be persisted
-    private var persistentKeys: Set<String> = []
-
-    private let persistenceKey = "MathCLI.PersistentVariables"
-    private let persistenceKeysKey = "MathCLI.PersistentKeys"
-    private let sessionVariablesKey = "MathCLI.SessionVariables"
-
-    private init() {
-        loadPersistentVariables()
-        loadSessionVariables()
+    init(defaults: UserDefaults = WorkspaceDefaults.current) {
+        self.defaults = defaults
+        globals = read(persistentKey) ?? Self.legacy(defaults.dictionary(forKey: "MathCLI.PersistentVariables"))
     }
-    
-    // MARK: - Session Management
-    
-    /// Set the current session for variable scoping
-    func setSession(_ sessionId: UUID) {
-        // Save current session variables if we have a session
-        if let currentId = currentSessionId {
-            saveCurrentSessionVariables(for: currentId)
+
+    private func key(_ id: UUID) -> String { "MathCLI.Values." + id.uuidString }
+
+    private func read(_ key: String) -> [String: OperationResult]? {
+        guard let data = defaults.data(forKey: key) else { return nil }
+        do { return try JSONDecoder().decode([String: OperationResult].self, from: data) }
+        catch { warning = "Some saved values could not be opened."; return nil }
+    }
+
+    private static func legacy(_ raw: [String: Any]?) -> [String: OperationResult] {
+        let values = (raw ?? [:]).compactMapValues { ($0 as? String).map(OperationResult.legacy) }
+        return values.filter { $0.key != "$" }
+    }
+
+    func values(for id: UUID) -> [String: OperationResult] {
+        if id == session { return variables }
+        if let saved = read(key(id)) { return saved }
+        let old = defaults.dictionary(forKey: "MathCLI.SessionVariables")
+        return Self.legacy(old?[id.uuidString] as? [String: Any])
+    }
+
+    func setSession(_ id: UUID) {
+        guard id != session else { return }
+        variables = values(for: id)
+        scopes.removeAll()
+        session = id
+    }
+
+    func getCurrentSession() -> UUID? { session }
+
+    private func save(_ values: [String: OperationResult], key: String) {
+        do {
+            defaults.set(try JSONEncoder().encode(values), forKey: key)
+        } catch {
+            warning = "A value couldn't be saved. Export your work before closing."
         }
-        
-        // Switch to new session
-        currentSessionId = sessionId
-        
-        // Load variables for the new session
-        loadSessionVariables(for: sessionId)
-    }
-    
-    /// Get the current session ID
-    func getCurrentSession() -> UUID? {
-        return currentSessionId
-    }
-    
-    /// Clear all variables for the current session
-    func clearSessionVariables() {
-        guard let sessionId = currentSessionId else { return }
-        sessionVariables[sessionId] = [:]
-        scopes = [[:]]
-        saveSessionVariables()
     }
 
-    /// Set a variable in the current scope
+    func replace(_ values: [String: OperationResult], for id: UUID) {
+        if id == session { variables = values }
+        save(values, key: key(id))
+    }
+
+    func removeSession(_ id: UUID) {
+        if id == session {
+            variables.removeAll()
+            scopes.removeAll()
+            session = nil
+        }
+        defaults.removeObject(forKey: key(id))
+        if var legacy = defaults.dictionary(forKey: "MathCLI.SessionVariables"),
+           legacy.removeValue(forKey: id.uuidString) != nil {
+            defaults.set(legacy, forKey: "MathCLI.SessionVariables")
+        }
+    }
+
+    func batch<T>(_ changes: () throws -> T) rethrows -> T {
+        batchDepth += 1
+        defer {
+            batchDepth -= 1
+            if batchDepth == 0 && changed { flush() }
+        }
+        return try changes()
+    }
+
+    private func flush() {
+        if batchDepth > 0 { changed = true; return }
+        changed = false
+        if let session { save(variables, key: key(session)) }
+    }
+
     func set(name: String, value: OperationResult, persist: Bool = false) {
-        guard !scopes.isEmpty else {
-            scopes.append([name: value])
+        let key = name == "$" ? "ans" : name
+        if !scopes.isEmpty {
+            scopes[scopes.count - 1][key] = value
             return
         }
-
-        scopes[scopes.count - 1][name] = value
-        
-        // Also save to session variables if we have a current session
-        if let sessionId = currentSessionId {
-            if sessionVariables[sessionId] == nil {
-                sessionVariables[sessionId] = [:]
-            }
-            sessionVariables[sessionId]![name] = value
-            saveSessionVariables()
-        }
-
+        variables[key] = value
         if persist {
-            persistentKeys.insert(name)
-            persistentVariables[name] = value
-            savePersistentVariables()
+            globals[key] = value
+            save(globals, key: persistentKey)
         }
+        flush()
     }
 
-    /// Get a variable value (searches from current scope upwards)
     func get(name: String) -> OperationResult? {
-        // Search in scopes from innermost to outermost
+        let key = name == "$" ? "ans" : name
         for scope in scopes.reversed() {
-            if let value = scope[name] {
-                return value
-            }
+            if let value = scope[key] { return value }
         }
-
-        // Check persistent variables
-        return persistentVariables[name]
+        return variables[key] ?? globals[key]
     }
 
-    /// Remove a variable from current scope
     func unset(name: String) {
-        guard !scopes.isEmpty else { return }
-        scopes[scopes.count - 1].removeValue(forKey: name)
-        
-        // Also remove from session variables
-        if let sessionId = currentSessionId {
-            sessionVariables[sessionId]?.removeValue(forKey: name)
-            saveSessionVariables()
-        }
-
-        // Also remove from persistent if it exists
-        if persistentKeys.contains(name) {
-            persistentKeys.remove(name)
-            persistentVariables.removeValue(forKey: name)
-            savePersistentVariables()
-        }
+        if !scopes.isEmpty { scopes[scopes.count - 1].removeValue(forKey: name); return }
+        variables.removeValue(forKey: name)
+        if globals.removeValue(forKey: name) != nil { save(globals, key: persistentKey) }
+        flush()
     }
 
-    /// Get all variables in current scope
     func getAllVariables() -> [String: OperationResult] {
-        var allVars: [String: OperationResult] = [:]
-
-        // Merge all scopes (outer scopes first, then override with inner)
-        for scope in scopes {
-            allVars.merge(scope) { _, new in new }
-        }
-
-        // Add persistent variables
-        allVars.merge(persistentVariables) { _, new in new }
-
-        return allVars
+        var result = globals.merging(variables) { _, local in local }
+        for scope in scopes { result.merge(scope) { _, local in local } }
+        return result
     }
 
-    /// Get all variable names
-    func getAllVariableNames() -> [String] {
-        return Array(getAllVariables().keys).sorted()
-    }
+    func getAllVariableNames() -> [String] { getAllVariables().keys.sorted() }
+    func getPersistentVariableNames() -> [String] { globals.keys.sorted() }
+    func exists(name: String) -> Bool { get(name: name) != nil }
+    func pushScope() { scopes.append([:]) }
+    func popScope() { _ = scopes.popLast() }
+    func clearSessionVariables() { variables.removeAll(); flush() }
 
-    /// Clear all variables in current scope
-    func clearCurrentScope() {
-        guard !scopes.isEmpty else { return }
-        scopes[scopes.count - 1].removeAll()
-    }
-
-    /// Clear all variables including persistent
     func clearAll() {
-        scopes = [[:]]
-        persistentVariables.removeAll()
-        persistentKeys.removeAll()
-        savePersistentVariables()
+        scopes.removeAll()
+        clearSessionVariables()
+        globals.removeAll()
+        save(globals, key: persistentKey)
+        defaults.removeObject(forKey: "MathCLI.PersistentVariables")
+        defaults.removeObject(forKey: "MathCLI.PersistentKeys")
     }
 
-    /// Push a new scope onto the stack
-    func pushScope() {
-        scopes.append([:])
-    }
-
-    /// Pop the current scope from the stack
-    func popScope() {
-        guard scopes.count > 1 else { return }
-        scopes.removeLast()
-    }
-
-    /// Make a variable persistent
     func persist(name: String) {
-        guard let value = get(name: name) else { return }
-        persistentKeys.insert(name)
-        persistentVariables[name] = value
-        savePersistentVariables()
+        if let value = get(name: name) { set(name: name, value: value, persist: true) }
     }
 
-    /// Get persistent variable names
-    func getPersistentVariableNames() -> [String] {
-        return Array(persistentKeys).sorted()
-    }
+    func exportVariables() -> [String: String] { getAllVariables().mapValues(\.description) }
 
-    /// Check if a variable exists
-    func exists(name: String) -> Bool {
-        return get(name: name) != nil
-    }
-
-    /// Export all variables to dictionary
-    func exportVariables() -> [String: String] {
-        let allVars = getAllVariables()
-        var exported: [String: String] = [:]
-
-        for (key, value) in allVars {
-            exported[key] = value.description
-        }
-
-        return exported
-    }
-
-    /// Import variables from dictionary
-    func importVariables(_ variables: [String: String], merge: Bool = true) {
-        if !merge {
-            clearAll()
-        }
-
-        for (key, valueStr) in variables {
-            // Try to parse as number
-            if let numValue = Double(valueStr) {
-                set(name: key, value: .number(numValue))
-            } else if valueStr == "true" {
-                set(name: key, value: .boolean(true))
-            } else if valueStr == "false" {
-                set(name: key, value: .boolean(false))
-            } else {
-                set(name: key, value: .string(valueStr))
-            }
+    func importVariables(_ source: [String: String], merge: Bool = true) {
+        batch {
+            if !merge { clearSessionVariables() }
+            for (name, value) in source where name != "$" { set(name: name, value: .legacy(value)) }
         }
     }
+}
 
-    // MARK: - Persistence
-
-    private func savePersistentVariables() {
-        let defaults = UserDefaults.standard
-
-        // Save persistent variable values
-        var savedVars: [String: String] = [:]
-        for (key, value) in persistentVariables {
-            savedVars[key] = value.description
-        }
-
-        defaults.set(savedVars, forKey: persistenceKey)
-        defaults.set(Array(persistentKeys), forKey: persistenceKeysKey)
+extension OperationResult {
+    static func legacy(_ text: String) -> OperationResult {
+        if let integer = Int(text) { return .integer(integer) }
+        if let n = Double(text), n.isFinite { return .number(n) }
+        if let boolean = Bool(text) { return .boolean(boolean) }
+        let data = Data(text.utf8)
+        let decoder = JSONDecoder()
+        if let matrix = try? decoder.decode([[Double]].self, from: data) { return .matrix(matrix) }
+        if let array = try? decoder.decode([Double].self, from: data) { return .array(array) }
+        if let string = try? decoder.decode(String.self, from: data) { return .string(string) }
+        return .string(text)
     }
+}
 
-    private func loadPersistentVariables() {
-        let defaults = UserDefaults.standard
-
-        // Load persistent keys
-        if let keys = defaults.array(forKey: persistenceKeysKey) as? [String] {
-            persistentKeys = Set(keys)
+enum WorkspaceDefaults {
+    static let current: UserDefaults = {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-UITestMode") ||
+            ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
+            return UserDefaults(suiteName: "MathCLI.tests." + UUID().uuidString) ?? .standard
         }
-
-        // Load persistent variables
-        if let savedVars = defaults.dictionary(forKey: persistenceKey) as? [String: String] {
-            for (key, valueStr) in savedVars {
-                if let numValue = Double(valueStr) {
-                    persistentVariables[key] = .number(numValue)
-                } else if valueStr == "true" {
-                    persistentVariables[key] = .boolean(true)
-                } else if valueStr == "false" {
-                    persistentVariables[key] = .boolean(false)
-                } else {
-                    persistentVariables[key] = .string(valueStr)
-                }
-            }
-        }
-    }
-    
-    // MARK: - Session Variable Persistence
-    
-    private func saveSessionVariables() {
-        let defaults = UserDefaults.standard
-        var sessionData: [String: [String: String]] = [:]
-        
-        for (sessionId, variables) in sessionVariables {
-            var sessionVars: [String: String] = [:]
-            for (key, value) in variables {
-                sessionVars[key] = value.description
-            }
-            sessionData[sessionId.uuidString] = sessionVars
-        }
-        
-        defaults.set(sessionData, forKey: sessionVariablesKey)
-    }
-    
-    private func loadSessionVariables() {
-        let defaults = UserDefaults.standard
-        
-        if let sessionData = defaults.dictionary(forKey: sessionVariablesKey) as? [String: [String: String]] {
-            for (sessionIdString, variables) in sessionData {
-                guard let sessionId = UUID(uuidString: sessionIdString) else { continue }
-                
-                var sessionVars: [String: OperationResult] = [:]
-                for (key, valueStr) in variables {
-                    if let numValue = Double(valueStr) {
-                        sessionVars[key] = .number(numValue)
-                    } else if valueStr == "true" {
-                        sessionVars[key] = .boolean(true)
-                    } else if valueStr == "false" {
-                        sessionVars[key] = .boolean(false)
-                    } else {
-                        sessionVars[key] = .string(valueStr)
-                    }
-                }
-                sessionVariables[sessionId] = sessionVars
-            }
-        }
-    }
-    
-    private func saveCurrentSessionVariables(for sessionId: UUID) {
-        // Save current scopes into session variables
-        var allVars: [String: OperationResult] = [:]
-        for scope in scopes {
-            allVars.merge(scope) { _, new in new }
-        }
-        sessionVariables[sessionId] = allVars
-        saveSessionVariables()
-    }
-    
-    private func loadSessionVariables(for sessionId: UUID) {
-        // Load session variables into scopes
-        scopes = [[:]]
-        if let sessionVars = sessionVariables[sessionId] {
-            scopes = [sessionVars]
-        }
-    }
+        #endif
+        return .standard
+    }()
 }

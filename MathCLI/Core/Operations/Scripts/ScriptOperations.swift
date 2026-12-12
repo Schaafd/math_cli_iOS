@@ -1,75 +1,60 @@
-//
-//  ScriptOperations.swift
-//  MathCLI
-//
-//  Script execution operations (2 operations)
-//
-
 import Foundation
 
-// MARK: - Run Script
-
-struct RunOperation: MathOperation {
-    static var name = "run"
-    static var arguments = ["filepath"]
-    static var help = "Run a .mathcli script file: run filepath"
-    static var category = OperationCategory.scripts
-
-    static func execute(args: [Any]) throws -> OperationResult {
-        guard args.count == 1 else {
-            throw OperationError.invalidArgumentCount(expected: 1, got: args.count)
-        }
-
-        let filepath = args[0] as? String ?? String(describing: args[0])
-
-        // Read file
-        guard let scriptContent = try? String(contentsOfFile: filepath, encoding: .utf8) else {
-            throw OperationError.fileNotFound(filepath)
-        }
-
-        // Split into lines
-        let lines = scriptContent.components(separatedBy: .newlines)
-
-        // Execute line by line
-        let executor = OperationExecutor()
-        var lastResult: OperationResult = .void
-
-        for line in lines {
-            let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
-
-            // Skip empty lines and comments
-            if trimmed.isEmpty || trimmed.hasPrefix("#") {
-                continue
-            }
-
-            // Execute line
-            do {
-                lastResult = try executor.execute(command: trimmed)
-            } catch {
-                throw OperationError.executionError("Script error on line: \(line) - \(error.localizedDescription)")
-            }
-        }
-
-        return lastResult
+enum ScriptSource {
+    static func load(_ file: String) throws -> String {
+        let url = try WorkspaceFiles.resolve(file)
+        let data = try WorkspaceFiles.read(url, limit: 65536)
+        guard let text = String(data: data, encoding: .utf8) else { throw OperationError.importError("Use a UTF-8 script") }
+        return text
     }
 }
 
-// MARK: - Eval
+/// File arguments are relative to the application's Documents folder on iOS.
+/// Only user-selected documents are read outside it, by the file importer.
+enum WorkspaceFiles {
+    static func resolve(_ path: String) throws -> URL {
+        guard !path.isEmpty, !path.contains("\0") else { throw OperationError.invalidValue("Enter a file name") }
+        let manager = FileManager.default
+        #if os(iOS)
+        let directory = try manager.url(for: .documentDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+        let result = URL(fileURLWithPath: path, relativeTo: directory).standardizedFileURL.resolvingSymlinksInPath()
+        let allowed = [directory, manager.temporaryDirectory].map { $0.resolvingSymlinksInPath().path + "/" }
+        guard allowed.contains(where: { result.path.hasPrefix($0) }) else {
+            throw OperationError.invalidValue("Choose a file inside Math CLI in Files")
+        }
+        return result
+        #else
+        return URL(fileURLWithPath: path).standardizedFileURL
+        #endif
+    }
+
+    static func read(_ url: URL, limit: Int = 8_388_608) throws -> Data {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { throw OperationError.fileNotFound(url.lastPathComponent) }
+        defer { try? handle.close() }
+        let data = try handle.read(upToCount: limit + 1) ?? Data()
+        guard data.count <= limit else { throw OperationError.importError("This file is too large") }
+        return data
+    }
+}
+
+struct RunOperation: MathOperation {
+    static let name = "run"
+    static let arguments = ["filepath"]
+    static let help = "Run a UTF-8 script from the Math CLI folder"
+    static let category = OperationCategory.scripts
+    static func execute(args: [Any]) throws -> OperationResult {
+        guard let path = args.first as? String else { throw OperationError.invalidValue("Enter a file name") }
+        return try OperationExecutor().execute(command: "run " + String(decoding: JSONEncoder().encode(path), as: UTF8.self))
+    }
+}
 
 struct EvalOperation: MathOperation {
-    static var name = "eval"
-    static var arguments = ["expression"]
-    static var help = "Evaluate an expression string: eval expression"
-    static var category = OperationCategory.scripts
-
+    static let name = "eval"
+    static let arguments = ["expression"]
+    static let help = "Evaluate a quoted list of calculations separated by semicolons"
+    static let category = OperationCategory.scripts
     static func execute(args: [Any]) throws -> OperationResult {
-        guard args.count == 1 else {
-            throw OperationError.invalidArgumentCount(expected: 1, got: args.count)
-        }
-
-        let expression = args[0] as? String ?? String(describing: args[0])
-
-        let executor = OperationExecutor()
-        return try executor.execute(command: expression)
+        guard let value = args.first as? String else { throw OperationError.invalidValue("Enter a calculation") }
+        return try OperationExecutor().execute(command: "eval " + String(decoding: JSONEncoder().encode(value), as: UTF8.self))
     }
 }

@@ -147,21 +147,7 @@ struct FactorialOperation: MathOperation {
             throw OperationError.invalidArgumentCount(expected: 1, got: args.count)
         }
 
-        let n = try parseInt(args[0], argumentName: "n")
-
-        guard n >= 0 else {
-            throw OperationError.invalidValue("Factorial requires non-negative integer")
-        }
-
-        guard n <= 20 else {
-            throw OperationError.invalidValue("Factorial input too large (max 20)")
-        }
-
-        func fact(_ n: Int) -> Int {
-            return n <= 1 ? 1 : n * fact(n - 1)
-        }
-
-        return .integer(fact(n))
+        return try Calculation.factorial(try parseDouble(args[0], argumentName: "n"))
     }
 }
 
@@ -170,7 +156,7 @@ struct FactorialOperation: MathOperation {
 struct LogOperation: MathOperation {
     static var name: String = "log"
     static var arguments: [String] = ["x", "base"]
-    static var help: String = "Calculate logarithm: log x [base] (default base=10)"
+    static var help: String = "Calculate logarithm: log x [base] (default natural log)"
     static var category: OperationCategory = .basicArithmetic
 
     static func execute(args: [Any]) throws -> OperationResult {
@@ -179,7 +165,7 @@ struct LogOperation: MathOperation {
         }
 
         let x = try parseDouble(args[0], argumentName: "x")
-        let base = args.count == 2 ? try parseDouble(args[1], argumentName: "base") : 10.0
+        let base = args.count == 2 ? try parseDouble(args[1], argumentName: "base") : M_E
 
         guard x > 0 else {
             throw OperationError.invalidValue("Logarithm requires positive number")

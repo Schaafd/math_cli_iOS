@@ -1,70 +1,85 @@
-//
-//  OperationRegistry.swift
-//  MathCLI
-//
-//  Central registry for all mathematical operations
-//
-
 import Foundation
 
-/// Registry that manages all available operations
-class OperationRegistry {
-    static let shared = OperationRegistry()
+struct CommandReference: Decodable {
+    let example: String
+    let usage: String
+    let help: String
+    let category: String
+}
 
-    private var operations: [String: any MathOperation.Type] = [:]
+struct CalculatorOperation: Identifiable {
+    let name: String
+    let arguments: [String]
+    let help: String
+    let category: OperationCategory
+    let isVariadic: Bool
+    let action: ([Any]) throws -> OperationResult
+    var id: String { name }
+
+    func execute(args: [Any]) throws -> OperationResult {
+        let count = arguments.count
+        let optionalLast = ["log", "round", "import_session", "export_session"].contains(name)
+        if !isVariadic && args.count != count && !(optionalLast && args.count == count - 1) {
+            throw OperationError.invalidArgumentCount(expected: count, got: args.count)
+        }
+        return try action(args).checked()
+    }
+}
+
+/// A single catalog serves the command line, expression calls, search, and keypad.
+final class OperationRegistry {
+    static let shared = OperationRegistry()
+    private var operations: [String: CalculatorOperation] = [:]
+    private(set) var sorted: [CalculatorOperation] = []
+    private(set) var references: [String: CommandReference] = [:]
 
     private init() {
-        registerAllOperations()
-    }
-
-    /// Register a single operation
-    func register<T: MathOperation>(_ operationType: T.Type) {
-        operations[operationType.name] = operationType
-    }
-
-    /// Get operation by name
-    func getOperation(name: String) -> (any MathOperation.Type)? {
-        return operations[name]
-    }
-
-    /// Get all operation names
-    func getAllOperationNames() -> [String] {
-        return Array(operations.keys).sorted()
-    }
-
-    /// Get operations by category
-    func getOperations(in category: OperationCategory) -> [(String, any MathOperation.Type)] {
-        return operations.filter { $0.value.category == category }
-            .map { ($0.key, $0.value) }
-            .sorted { $0.0 < $1.0 }
-    }
-
-    /// Get all categories that have operations
-    func getAvailableCategories() -> [OperationCategory] {
-        let categories = Set(operations.values.map { $0.category })
-        return categories.sorted { $0.rawValue < $1.rawValue }
-    }
-
-    /// Search operations by name (fuzzy matching)
-    func searchOperations(query: String) -> [(String, any MathOperation.Type)] {
-        let lowercaseQuery = query.lowercased()
-        return operations.filter { name, _ in
-            name.lowercased().contains(lowercaseQuery)
+        if let url = Bundle.main.url(forResource: "Commands", withExtension: "json"),
+           let data = try? Data(contentsOf: url) {
+            references = (try? JSONDecoder().decode([String: CommandReference].self, from: data)) ?? [:]
         }
-        .map { ($0.key, $0.value) }
-        .sorted { $0.0 < $1.0 }
+        registerAllOperations()
+        registerAdditionalOperations()
+        sorted = operations.values.sorted { $0.name < $1.name }
     }
 
-    /// Get operation count
-    var count: Int {
-        return operations.count
+    private func register<T: MathOperation>(_ type: T.Type) {
+        register(type.name, type.arguments, type.category, variadic: type.isVariadic, help: type.help,
+                 action: type.execute)
     }
 
-    /// Register all built-in operations (266 total!)
+    func register(_ name: String, _ arguments: [String], _ category: OperationCategory,
+                  variadic: Bool = false, help: String? = nil,
+                  action: @escaping ([Any]) throws -> OperationResult) {
+        let summary = help ?? references[name]?.help ?? name.replacingOccurrences(of: "_", with: " ")
+        operations[name] = CalculatorOperation(name: name, arguments: arguments, help: summary,
+                                             category: category, isVariadic: variadic, action: action)
+    }
+
+    func getOperation(name: String) -> CalculatorOperation? { operations[name] }
+    func getAllOperationNames() -> [String] { sorted.map(\.name) }
+    func getOperations(in category: OperationCategory) -> [(String, CalculatorOperation)] {
+        sorted.filter { $0.category == category }.map { ($0.name, $0) }
+    }
+    func getAvailableCategories() -> [OperationCategory] {
+        Array(Set(sorted.map(\.category))).sorted { $0.rawValue < $1.rawValue }
+    }
+    func searchOperations(query: String) -> [(String, CalculatorOperation)] {
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if term.isEmpty { return sorted.map { ($0.name, $0) } }
+        let fragment = term.replacingOccurrences(of: " ", with: "_")
+        let prefix = sorted.filter { $0.name.hasPrefix(fragment) }
+        let more = sorted.filter { !$0.name.hasPrefix(fragment) &&
+            ($0.name.contains(fragment) || $0.help.localizedCaseInsensitiveContains(term)) }
+        return (prefix + more).map { ($0.name, $0) }
+    }
+
+    var count: Int { operations.count }
+
     private func registerAllOperations() {
-        // ========================================
-        // PHASE 1: Original 47 Operations
-        // ========================================
+
+
+
 
         // Basic Arithmetic (14 operations)
         register(AddOperation.self)
@@ -121,9 +136,8 @@ class OperationRegistry {
         register(ProductOperation.self)
         register(CountOperation.self)
 
-        // ========================================
-        // PHASE 2: NEW 219 Operations
-        // ========================================
+
+
 
         // Constants (7 operations)
         register(PiOperation.self)
@@ -204,8 +218,6 @@ class OperationRegistry {
         register(CombinationsOperation.self)
         register(PermutationsOperation.self)
         register(FibonacciOperation.self)
-        register(IsPrimeOperation.self)
-        register(PrimeFactorsOperation.self)
         register(IsEvenOperation.self)
         register(IsOddOperation.self)
         register(IsPerfectSquareOperation.self)
@@ -236,6 +248,7 @@ class OperationRegistry {
         register(PhaseOperation.self)
         register(ConjugateOperation.self)
         register(PolarOperation.self)
+        register(FromPolarOperation.self)
         register(RectangularOperation.self)
         register(CsqrtOperation.self)
         register(CexpOperation.self)

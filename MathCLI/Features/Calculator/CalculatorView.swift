@@ -705,7 +705,7 @@ struct CommandShortcut: Identifiable, Hashable {
 
     var id: String { name }
 
-    init(name: String, operation: any MathOperation.Type) {
+    init(name: String, operation: CalculatorOperation) {
         self.name = name
         self.title = CommandShortcut.symbol(for: name)
         self.subtitle = name

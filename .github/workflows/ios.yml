@@ -33,7 +33,11 @@ jobs:
           xcodebuild -version
           xcrun simctl list devices available
           xcrun simctl help io || true
-          xcrun simctl help | grep -iE 'pose|fold|orient|angle' || true
+          xcrun simctl help ui || true
+          xcrun simctl help || true
+          sdk=$(xcrun --sdk iphonesimulator --show-sdk-path)
+          grep -h -e 'func reservedRegions' -e 'struct ArrangementView' "$sdk"/System/Library/Frameworks/SwiftUI*.framework/Modules/*.swiftmodule/arm64-apple-ios-simulator.swiftinterface | head -15 || true
+          grep -riE 'pose|fold' "$DEVELOPER_DIR"/Platforms/iPhoneSimulator.platform/Developer/Library/Frameworks/XCUIAutomation.framework/Headers/ | head -20 || true
       - name: Run calculator tests
         run: |
           set -o pipefail

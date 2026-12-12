@@ -1,71 +1,5 @@
-//
-//  MatrixOperations.swift
-//  MathCLI
-//
-//  Matrix operations (12 operations)
-//  Uses Accelerate framework for performance
-//
-//  Note: To suppress LAPACK deprecation warnings, compile with:
-//  -DACCELERATE_NEW_LAPACK
-//
-
 import Foundation
 import Accelerate
-
-// Helper to parse matrix from string like "[[1,2],[3,4]]"
-private func parseMatrix(_ value: Any) throws -> [[Double]] {
-    func validate(_ matrix: [[Double]]) throws -> [[Double]] {
-        guard !matrix.isEmpty else {
-            throw OperationError.invalidValue("Matrix cannot be empty")
-        }
-        guard let firstRowCount = matrix.first?.count, firstRowCount > 0 else {
-            throw OperationError.invalidValue("Matrix rows cannot be empty")
-        }
-        guard matrix.allSatisfy({ $0.count == firstRowCount && !$0.isEmpty }) else {
-            throw OperationError.matrixDimensionMismatch
-        }
-        return matrix
-    }
-
-    if let matrix = value as? [[Double]] {
-        return try validate(matrix)
-    } else if let stringValue = value as? String {
-        // Parse string representation
-        let cleaned = stringValue
-            .replacingOccurrences(of: " ", with: "")
-            .replacingOccurrences(of: "[[", with: "")
-            .replacingOccurrences(of: "]]", with: "")
-
-        guard !cleaned.isEmpty && cleaned != "[]" else {
-            throw OperationError.invalidValue("Matrix cannot be empty")
-        }
-
-        let rows = cleaned.components(separatedBy: "],[")
-        var matrix: [[Double]] = []
-
-        for row in rows {
-            guard !row.isEmpty else {
-                throw OperationError.invalidValue("Matrix rows cannot be empty")
-            }
-            let elements = row.components(separatedBy: ",")
-            let doubleElements = try elements.map { element -> Double in
-                guard let value = Double(element) else {
-                    throw OperationError.invalidValue("Invalid matrix element: \(element)")
-                }
-                return value
-            }
-            matrix.append(doubleElements)
-        }
-
-        return try validate(matrix)
-    } else {
-        throw OperationError.invalidArgumentType(
-            argument: "matrix",
-            expected: "matrix array",
-            got: String(describing: value)
-        )
-    }
-}
 
 private func determinantUsingElimination(_ matrix: [[Double]]) throws -> Double {
     var m = matrix
@@ -80,7 +14,7 @@ private func determinantUsingElimination(_ matrix: [[Double]]) throws -> Double 
             }
         }
 
-        guard abs(m[pivotRow][i]) > 1e-12 else {
+        guard m[pivotRow][i] != 0 else {
             return 0
         }
 
@@ -122,7 +56,7 @@ private func inverseUsingGaussJordan(_ matrix: [[Double]]) throws -> [[Double]] 
             }
         }
 
-        guard abs(augmented[pivotRow][pivotIndex]) > 1e-12 else {
+        guard augmented[pivotRow][pivotIndex] != 0 else {
             throw OperationError.singularMatrix
         }
 
@@ -157,7 +91,7 @@ struct DetOperation: MathOperation {
     static var category = OperationCategory.matrix
 
     static func execute(args: [Any]) throws -> OperationResult {
-        let matrix = try parseMatrix(args[0])
+        let matrix = try MatrixInput.parse(args[0])
 
         let rows = matrix.count
         let cols = matrix[0].count
@@ -179,7 +113,7 @@ struct TransposeOperation: MathOperation {
     static var category = OperationCategory.matrix
 
     static func execute(args: [Any]) throws -> OperationResult {
-        let matrix = try parseMatrix(args[0])
+        let matrix = try MatrixInput.parse(args[0])
 
         let rows = matrix.count
         let cols = matrix[0].count
@@ -196,123 +130,50 @@ struct TransposeOperation: MathOperation {
     }
 }
 
-// MARK: - Eigenvalues (simplified - real only)
+/// LAPACK expects columns in contiguous memory. Requesting right eigenvectors
+/// gives the same column convention as NumPy, including nonsymmetric matrices.
+private func eigenSystem(_ arg: Any, vectors: Bool) throws -> OperationResult {
+    let matrix = try MatrixInput.parse(arg)
+    let size = matrix.count
+    guard matrix[0].count == size else { throw OperationError.matrixDimensionMismatch }
+    var a = (0..<size).flatMap { column in matrix.map { $0[column] } }
+    var re = [Double](repeating: 0, count: size)
+    var im = re
+    var left = [0.0]
+    var right = [Double](repeating: 0, count: vectors ? size * size : 1)
+    var n = Int32(size), lda = n, ldvl: Int32 = 1, ldvr = vectors ? n : 1
+    var lwork = 8 * n
+    var work = [Double](repeating: 0, count: Int(lwork))
+    var info: Int32 = 0
+    var no: Int8 = 78
+    var mode: Int8 = vectors ? 86 : 78
+    dgeev_(&no, &mode, &n, &a, &lda, &re, &im, &left, &ldvl, &right, &ldvr, &work, &lwork, &info)
+    guard info == 0 else { throw OperationError.executionError("The eigensolver did not converge") }
+    guard im.allSatisfy({ $0 == 0 }) else {
+        throw OperationError.invalidValue("This matrix has complex eigenvalues. Use a real eigensystem.")
+    }
+    guard vectors else { return .array(re) }
+    var rows = matrix
+    for row in 0..<size {
+        for col in 0..<size { rows[row][col] = right[col * size + row] }
+    }
+    return .matrix(rows)
+}
 
 struct EigenvaluesOperation: MathOperation {
     static var name = "eigenvalues"
     static var arguments = ["matrix"]
-    static var help = "Calculate eigenvalues (real): eigenvalues matrix"
+    static var help = "Find the real eigenvalues of a square matrix"
     static var category = OperationCategory.matrix
-
-    static func execute(args: [Any]) throws -> OperationResult {
-        let matrix = try parseMatrix(args[0])
-
-        let n = matrix.count
-        guard n == matrix[0].count else {
-            throw OperationError.invalidValue("Eigenvalues require square matrix")
-        }
-
-        var flatMatrix = matrix.flatMap { $0 }
-        var eigenvaluesReal = [Double](repeating: 0, count: n)
-        var eigenvaluesImag = [Double](repeating: 0, count: n)
-
-        // Calculate eigenvalues using safe buffer pointer access
-        let info = flatMatrix.withUnsafeMutableBufferPointer { matrixBuffer in
-            eigenvaluesReal.withUnsafeMutableBufferPointer { realBuffer in
-                eigenvaluesImag.withUnsafeMutableBufferPointer { imagBuffer in
-                    var jobvl: Int8 = 78 // 'N'
-                    var jobvr: Int8 = 78 // 'N'
-                    var nSize = Int32(n)
-                    var lda = Int32(n)
-                    var lwork = Int32(4 * n)
-                    var work = [Double](repeating: 0, count: Int(lwork))
-                    var infoResult: Int32 = 0
-                    
-                    // Left and right eigenvectors not computed (nil pointers)
-                    let vl: UnsafeMutablePointer<Double>? = nil
-                    let vr: UnsafeMutablePointer<Double>? = nil
-                    var ldvl = Int32(1)
-                    var ldvr = Int32(1)
-                    
-                    dgeev_(&jobvl, &jobvr, &nSize, matrixBuffer.baseAddress!, &lda,
-                           realBuffer.baseAddress!, imagBuffer.baseAddress!,
-                           vl, &ldvl, vr, &ldvr,
-                           &work, &lwork, &infoResult)
-                    
-                    return infoResult
-                }
-            }
-        }
-
-        guard info == 0 else {
-            throw OperationError.executionError("Eigenvalue computation failed")
-        }
-
-        // Return only real parts for simplicity
-        return .array(eigenvaluesReal)
-    }
+    static func execute(args: [Any]) throws -> OperationResult { try eigenSystem(args[0], vectors: false) }
 }
-
-// MARK: - Eigenvectors
 
 struct EigenvectorsOperation: MathOperation {
     static var name = "eigenvectors"
     static var arguments = ["matrix"]
-    static var help = "Calculate eigenvectors: eigenvectors matrix"
+    static var help = "Find real eigenvectors in columns, ordered like eigenvalues"
     static var category = OperationCategory.matrix
-
-    static func execute(args: [Any]) throws -> OperationResult {
-        let matrix = try parseMatrix(args[0])
-
-        let n = matrix.count
-        guard n == matrix[0].count else {
-            throw OperationError.invalidValue("Eigenvectors require square matrix")
-        }
-
-        guard n == 2 else {
-            throw OperationError.invalidValue("Eigenvectors support 2x2 real matrices in v1")
-        }
-
-        let a = matrix[0][0]
-        let b = matrix[0][1]
-        let c = matrix[1][0]
-        let d = matrix[1][1]
-        let trace = a + d
-        let determinant = a * d - b * c
-        let discriminant = trace * trace - 4 * determinant
-
-        guard discriminant >= 0 else {
-            throw OperationError.invalidValue("Eigenvectors require real eigenvalues in v1")
-        }
-
-        let root = sqrt(discriminant)
-        let eigenvalues = [(trace + root) / 2, (trace - root) / 2]
-
-        let vectors = eigenvalues.map { lambda -> [Double] in
-            let x: Double
-            let y: Double
-
-            if abs(b) < 1e-12 && abs(c) < 1e-12 {
-                return abs(lambda - a) <= abs(lambda - d) ? [1.0, 0.0] : [0.0, 1.0]
-            }
-
-            if abs(b) > abs(c) {
-                x = b
-                y = lambda - a
-            } else {
-                x = lambda - d
-                y = c
-            }
-
-            let length = sqrt(x * x + y * y)
-            if length < 1e-12 {
-                return [1.0, 0.0]
-            }
-            return [x / length, y / length]
-        }
-
-        return .matrix(vectors)
-    }
+    static func execute(args: [Any]) throws -> OperationResult { try eigenSystem(args[0], vectors: true) }
 }
 
 // MARK: - Trace
@@ -324,7 +185,7 @@ struct TraceOperation: MathOperation {
     static var category = OperationCategory.matrix
 
     static func execute(args: [Any]) throws -> OperationResult {
-        let matrix = try parseMatrix(args[0])
+        let matrix = try MatrixInput.parse(args[0])
 
         let n = min(matrix.count, matrix[0].count)
         var trace: Double = 0
@@ -346,7 +207,7 @@ struct RankOperation: MathOperation {
     static var category = OperationCategory.matrix
 
     static func execute(args: [Any]) throws -> OperationResult {
-        let matrix = try parseMatrix(args[0])
+        let matrix = try MatrixInput.parse(args[0])
 
         // Simplified rank calculation using row reduction
         var m = matrix
@@ -354,35 +215,21 @@ struct RankOperation: MathOperation {
         let cols = m[0].count
         var rank = 0
 
-        for col in 0..<min(rows, cols) {
-            // Find pivot
-            var pivotRow = col
-            for row in (col + 1)..<rows {
-                if abs(m[row][col]) > abs(m[pivotRow][col]) {
-                    pivotRow = row
-                }
+        let scale = matrix.flatMap { $0 }.map(abs).max() ?? 0
+        let tolerance = scale * Double(max(rows, cols)) * Double.ulpOfOne
+        for col in 0..<cols where rank < rows {
+            var pivot = rank
+            for row in (rank + 1)..<rows where abs(m[row][col]) > abs(m[pivot][col]) {
+                pivot = row
             }
-
-            if abs(m[pivotRow][col]) < 1e-10 {
-                continue
+            guard abs(m[pivot][col]) > tolerance else { continue }
+            m.swapAt(rank, pivot)
+            for row in (rank + 1)..<rows {
+                let factor = m[row][col] / m[rank][col]
+                for c in col..<cols { m[row][c] -= factor * m[rank][c] }
             }
-
-            // Swap rows
-            if pivotRow != col {
-                m.swapAt(col, pivotRow)
-            }
-
             rank += 1
-
-            // Eliminate
-            for row in (col + 1)..<rows {
-                let factor = m[row][col] / m[col][col]
-                for c in col..<cols {
-                    m[row][c] -= factor * m[col][c]
-                }
-            }
         }
-
         return .integer(rank)
     }
 }
@@ -396,7 +243,7 @@ struct InverseOperation: MathOperation {
     static var category = OperationCategory.matrix
 
     static func execute(args: [Any]) throws -> OperationResult {
-        let matrix = try parseMatrix(args[0])
+        let matrix = try MatrixInput.parse(args[0])
 
         let n = matrix.count
         guard n == matrix[0].count else {
@@ -416,8 +263,8 @@ struct MatrixMultiplyOperation: MathOperation {
     static var category = OperationCategory.matrix
 
     static func execute(args: [Any]) throws -> OperationResult {
-        let matrix1 = try parseMatrix(args[0])
-        let matrix2 = try parseMatrix(args[1])
+        let matrix1 = try MatrixInput.parse(args[0])
+        let matrix2 = try MatrixInput.parse(args[1])
 
         let m = matrix1.count
         let n = matrix1[0].count
@@ -452,7 +299,7 @@ struct IdentityOperation: MathOperation {
     static func execute(args: [Any]) throws -> OperationResult {
         let n = try parseInt(args[0], argumentName: "n")
 
-        guard n > 0 else {
+        guard n > 0, n <= MatrixInput.limit else {
             throw OperationError.invalidValue("Matrix size must be positive")
         }
 
@@ -478,7 +325,7 @@ struct ZerosOperation: MathOperation {
         let rows = try parseInt(args[0], argumentName: "rows")
         let cols = try parseInt(args[1], argumentName: "cols")
 
-        guard rows > 0 && cols > 0 else {
+        guard (1...MatrixInput.limit).contains(rows), (1...MatrixInput.limit).contains(cols) else {
             throw OperationError.invalidValue("Matrix dimensions must be positive")
         }
 
@@ -499,7 +346,7 @@ struct OnesOperation: MathOperation {
         let rows = try parseInt(args[0], argumentName: "rows")
         let cols = try parseInt(args[1], argumentName: "cols")
 
-        guard rows > 0 && cols > 0 else {
+        guard (1...MatrixInput.limit).contains(rows), (1...MatrixInput.limit).contains(cols) else {
             throw OperationError.invalidValue("Matrix dimensions must be positive")
         }
 
@@ -530,6 +377,7 @@ struct DiagonalOperation: MathOperation {
         }
 
         let n = values.count
+        guard n <= MatrixInput.limit else { throw OperationError.invalidValue("Too many diagonal values") }
         var matrix = Array(repeating: Array(repeating: 0.0, count: n), count: n)
 
         for i in 0..<n {

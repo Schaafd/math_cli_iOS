@@ -7,11 +7,6 @@
 
 import Foundation
 
-// Helper function for GCD (used by multiple operations)
-private func gcd(_ a: Int, _ b: Int) -> Int {
-    return b == 0 ? abs(a) : gcd(b, a % b)
-}
-
 // MARK: - Is Prime (Number Theory version)
 
 struct IsPrimeNTOperation: MathOperation {
@@ -22,6 +17,7 @@ struct IsPrimeNTOperation: MathOperation {
 
     static func execute(args: [Any]) throws -> OperationResult {
         let n = try parseInt(args[0], argumentName: "n")
+        guard n <= 1_000_000_000_000 else { throw OperationError.invalidValue("Number exceeds the factoring limit") }
 
         if n < 2 { return .boolean(false) }
         if n == 2 { return .boolean(true) }
@@ -46,6 +42,7 @@ struct PrimeFactorsNTOperation: MathOperation {
 
     static func execute(args: [Any]) throws -> OperationResult {
         var n = try parseInt(args[0], argumentName: "n")
+        guard n <= 1_000_000_000_000 else { throw OperationError.invalidValue("Number exceeds the factoring limit") }
 
         guard n > 0 else {
             throw OperationError.invalidValue("n must be positive")
@@ -59,7 +56,7 @@ struct PrimeFactorsNTOperation: MathOperation {
         }
 
         var i = 3
-        while i * i <= n {
+        while i <= n / i {
             while n % i == 0 {
                 factors.append(Double(i))
                 n /= i
@@ -71,7 +68,7 @@ struct PrimeFactorsNTOperation: MathOperation {
             factors.append(Double(n))
         }
 
-        return .array(factors)
+        return .dictionary(factors.reduce(into: [:]) { $0[String(Int($1)), default: 0] += 1 })
     }
 }
 
@@ -97,10 +94,11 @@ struct NextPrimeOperation: MathOperation {
             return true
         }
 
-        n += 1
+        guard n < 1_000_000_000_000 else { throw OperationError.invalidValue("Prime search limit exceeded") }
+        n = max(n, 1) + 1
         while !isPrime(n) {
             n += 1
-            if n > 1_000_000 { // Safety limit
+            if n > 1_000_000_000_000 {
                 throw OperationError.executionError("Search limit exceeded")
             }
         }
@@ -125,13 +123,14 @@ struct PrimeCountOperation: MathOperation {
         }
 
         if n < 2 { return .integer(0) }
+        guard n <= 5_000_000 else { throw OperationError.invalidValue("Use a sieve limit of at most 5000000") }
 
         // Sieve of Eratosthenes
         var isPrime = Array(repeating: true, count: n + 1)
         isPrime[0] = false
         isPrime[1] = false
 
-        for i in 2...Int(sqrt(Double(n))) {
+        for i in stride(from: 2, through: Int(sqrt(Double(n))), by: 1) {
             if isPrime[i] {
                 for j in stride(from: i * i, through: n, by: i) {
                     isPrime[j] = false
@@ -154,6 +153,7 @@ struct EulerPhiOperation: MathOperation {
 
     static func execute(args: [Any]) throws -> OperationResult {
         var n = try parseInt(args[0], argumentName: "n")
+        guard n <= 1_000_000_000_000 else { throw OperationError.invalidValue("Number exceeds the factoring limit") }
 
         guard n > 0 else {
             throw OperationError.invalidValue("n must be positive")
@@ -163,7 +163,7 @@ struct EulerPhiOperation: MathOperation {
 
         // For each prime factor p, multiply result by (1 - 1/p)
         var p = 2
-        while p * p <= n {
+        while p <= n / p {
             if n % p == 0 {
                 while n % p == 0 {
                     n /= p
@@ -191,6 +191,7 @@ struct DivisorsOperation: MathOperation {
 
     static func execute(args: [Any]) throws -> OperationResult {
         let n = try parseInt(args[0], argumentName: "n")
+        guard n <= 1_000_000_000_000 else { throw OperationError.invalidValue("Number exceeds the factoring limit") }
 
         guard n > 0 else {
             throw OperationError.invalidValue("n must be positive")
@@ -221,18 +222,18 @@ struct PerfectNumberOperation: MathOperation {
 
     static func execute(args: [Any]) throws -> OperationResult {
         let n = try parseInt(args[0], argumentName: "n")
+        guard n <= 1_000_000_000_000 else { throw OperationError.invalidValue("Number exceeds the factoring limit") }
 
         guard n > 0 else {
             return .boolean(false)
         }
 
-        var sum = 0
-        for i in 1..<n {
-            if n % i == 0 {
-                sum += i
-            }
+        if n == 1 { return .boolean(false) }
+        var sum = 1
+        for i in stride(from: 2, through: Int(sqrt(Double(n))), by: 1) where n % i == 0 {
+            sum += i
+            if n / i != i { sum += n / i }
         }
-
         return .boolean(sum == n)
     }
 }
@@ -295,7 +296,7 @@ struct BellNumberOperation: MathOperation {
         var bell = [[Int]](repeating: [Int](repeating: 0, count: n + 1), count: n + 1)
         bell[0][0] = 1
 
-        for i in 1...n {
+        for i in 1..<(n + 1) {
             bell[i][0] = bell[i - 1][i - 1]
             for j in 1...i {
                 bell[i][j] = bell[i - 1][j - 1] + bell[i][j - 1]
@@ -340,7 +341,7 @@ struct StirlingOperation: MathOperation {
         }
         dp[0][0] = 1
 
-        for i in 1...n {
+        for i in 1..<(n + 1) {
             for j in 1...min(i, k) {
                 dp[i][j] = j * dp[i - 1][j] + dp[i - 1][j - 1]
             }
@@ -371,7 +372,7 @@ struct PartitionOperation: MathOperation {
         var partitions = [Int](repeating: 0, count: n + 1)
         partitions[0] = 1
 
-        for i in 1...n {
+        for i in 1..<(n + 1) {
             for j in i...n {
                 partitions[j] += partitions[j - i]
             }
@@ -391,6 +392,7 @@ struct MobiusOperation: MathOperation {
 
     static func execute(args: [Any]) throws -> OperationResult {
         let n = try parseInt(args[0], argumentName: "n")
+        guard n <= 1_000_000_000_000 else { throw OperationError.invalidValue("Number exceeds the factoring limit") }
 
         guard n > 0 else {
             throw OperationError.invalidValue("n must be positive")
@@ -403,7 +405,7 @@ struct MobiusOperation: MathOperation {
 
         // Check for square factors and count prime factors
         var p = 2
-        while p * p <= temp {
+        while p <= temp / p {
             if temp % p == 0 {
                 primeCount += 1
                 temp /= p

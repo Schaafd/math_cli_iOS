@@ -1,0 +1,1844 @@
+{
+  "abs": {
+    "example": "abs -12",
+    "usage": "abs <n>",
+    "help": "Calculate the absolute value of n",
+    "category": "arithmetic"
+  },
+  "acos": {
+    "example": "acos 0.5",
+    "usage": "acos <x>",
+    "help": "Calculate the arccosine (inverse cosine) of x, returns result in radians",
+    "category": "trigonometry"
+  },
+  "acosh": {
+    "example": "acosh 2",
+    "usage": "acosh <x>",
+    "help": "Calculate the inverse hyperbolic cosine of x",
+    "category": "trigonometry"
+  },
+  "acres_to_square_meters": {
+    "example": "acres_to_square_meters 10",
+    "usage": "acres_to_square_meters <acres>",
+    "help": "Convert acres to square meters",
+    "category": "conversion"
+  },
+  "add": {
+    "example": "add 38 4",
+    "usage": "add <a> <b>",
+    "help": "Add two numbers",
+    "category": "arithmetic"
+  },
+  "add_column": {
+    "example": "add_column measures tax 0.08",
+    "usage": "add_column <dataset> <column_name> <value> [<result_name>] or add_column <constant> <values> ...",
+    "help": "Add column: add_column mydata status active modified",
+    "category": "data_transform"
+  },
+  "aggregate_data": {
+    "example": "aggregate_data measures mean",
+    "usage": "aggregate_data <dataset> <function> or aggregate_data <function> <values> ...",
+    "help": "Aggregate: aggregate_data mydata mean",
+    "category": "data_transform"
+  },
+  "and": {
+    "example": "and true false",
+    "usage": "and <a> <b>",
+    "help": "Logical AND: and true false → false",
+    "category": "control_flow"
+  },
+  "area_circle": {
+    "example": "area_circle 5",
+    "usage": "area_circle <radius>",
+    "help": "Calculate the area of a circle given its radius",
+    "category": "geometry"
+  },
+  "area_rectangle": {
+    "example": "area_rectangle 6 4",
+    "usage": "area_rectangle <length> <width>",
+    "help": "Calculate the area of a rectangle",
+    "category": "geometry"
+  },
+  "area_regular_polygon": {
+    "example": "area_regular_polygon 6 2",
+    "usage": "area_regular_polygon <sides> <length>",
+    "help": "Calculate the area of a regular polygon given number of sides and side length",
+    "category": "geometry"
+  },
+  "area_square": {
+    "example": "area_square 5",
+    "usage": "area_square <side>",
+    "help": "Calculate the area of a square",
+    "category": "geometry"
+  },
+  "area_triangle": {
+    "example": "area_triangle 6 4",
+    "usage": "area_triangle <base> <height>",
+    "help": "Calculate the area of a triangle given base and height",
+    "category": "geometry"
+  },
+  "area_triangle_heron": {
+    "example": "area_triangle_heron 3 4 5",
+    "usage": "area_triangle_heron <a> <b> <c>",
+    "help": "Calculate triangle area using Heron's formula given three sides",
+    "category": "geometry"
+  },
+  "asin": {
+    "example": "asin 0.5",
+    "usage": "asin <x>",
+    "help": "Calculate the arcsine (inverse sine) of x, returns result in radians",
+    "category": "trigonometry"
+  },
+  "asinh": {
+    "example": "asinh 0.5",
+    "usage": "asinh <x>",
+    "help": "Calculate the inverse hyperbolic sine of x",
+    "category": "trigonometry"
+  },
+  "atan": {
+    "example": "atan 0.5",
+    "usage": "atan <x>",
+    "help": "Calculate the arctangent (inverse tangent) of x, returns result in radians",
+    "category": "trigonometry"
+  },
+  "atan2": {
+    "example": "atan2 1 1",
+    "usage": "atan2 <y> <x>",
+    "help": "Calculate the arctangent of y/x using the signs to determine quadrant",
+    "category": "trigonometry"
+  },
+  "atanh": {
+    "example": "atanh 0.5",
+    "usage": "atanh <x>",
+    "help": "Calculate the inverse hyperbolic tangent of x",
+    "category": "trigonometry"
+  },
+  "avogadro": {
+    "example": "avogadro",
+    "usage": "avogadro",
+    "help": "Return Avogadro's number (mol⁻¹)",
+    "category": "constants"
+  },
+  "bar_to_pascal": {
+    "example": "bar_to_pascal 10",
+    "usage": "bar_to_pascal <bar>",
+    "help": "Convert bar to pascals",
+    "category": "conversion"
+  },
+  "bell_number": {
+    "example": "bell_number 8",
+    "usage": "bell_number <n>",
+    "help": "Count the partitions of an n-element set",
+    "category": "number_theory"
+  },
+  "bin_data": {
+    "example": "bin_data measures units 2",
+    "usage": "bin_data <dataset> <column> <bins> [<result_name>]",
+    "help": "Bin data: bin_data mydata age 5 binned",
+    "category": "data_transform"
+  },
+  "binomial": {
+    "example": "binomial 6 2",
+    "usage": "binomial <n> <k>",
+    "help": "Binomial coefficient: binomial 5 2 -> 10",
+    "category": "number_theory"
+  },
+  "boltzmann": {
+    "example": "boltzmann",
+    "usage": "boltzmann",
+    "help": "Return Boltzmann constant (J/K)",
+    "category": "constants"
+  },
+  "bytes_to_gb": {
+    "example": "bytes_to_gb 1024",
+    "usage": "bytes_to_gb <bytes>",
+    "help": "Convert bytes to GiB (1073741824 bytes)",
+    "category": "conversion"
+  },
+  "bytes_to_kb": {
+    "example": "bytes_to_kb 1024",
+    "usage": "bytes_to_kb <bytes>",
+    "help": "Convert bytes to KiB (1024 bytes)",
+    "category": "conversion"
+  },
+  "bytes_to_mb": {
+    "example": "bytes_to_mb 1024",
+    "usage": "bytes_to_mb <bytes>",
+    "help": "Convert bytes to MiB (1048576 bytes)",
+    "category": "conversion"
+  },
+  "bytes_to_tb": {
+    "example": "bytes_to_tb 1024",
+    "usage": "bytes_to_tb <bytes>",
+    "help": "Convert bytes to TiB (1099511627776 bytes)",
+    "category": "conversion"
+  },
+  "cadd": {
+    "example": "cadd 3 4 1 2",
+    "usage": "cadd <z1_real> <z1_imag> <z2_real> <z2_imag>",
+    "help": "Add two complex numbers: cadd r1 i1 r2 i2",
+    "category": "complex"
+  },
+  "calories_to_joules": {
+    "example": "calories_to_joules 10",
+    "usage": "calories_to_joules <calories>",
+    "help": "Convert calories to joules",
+    "category": "conversion"
+  },
+  "catalan": {
+    "example": "catalan 8",
+    "usage": "catalan <n>",
+    "help": "Return the nth Catalan number, starting at index 0",
+    "category": "number_theory"
+  },
+  "ccos": {
+    "example": "ccos 3 4",
+    "usage": "ccos <real> <imaginary>",
+    "help": "Calculate cos(z) for complex z: ccos r i",
+    "category": "complex"
+  },
+  "cdiv": {
+    "example": "cdiv 3 4 1 2",
+    "usage": "cdiv <z1_real> <z1_imag> <z2_real> <z2_imag>",
+    "help": "Divide two complex numbers: cdiv r1 i1 r2 i2",
+    "category": "complex"
+  },
+  "ceil": {
+    "example": "ceil -3.75",
+    "usage": "ceil <x>",
+    "help": "Return the ceiling of x (smallest integer >= x)",
+    "category": "algebra"
+  },
+  "celsius_to_fahrenheit": {
+    "example": "celsius_to_fahrenheit 20",
+    "usage": "celsius_to_fahrenheit <celsius>",
+    "help": "Convert Celsius to Fahrenheit",
+    "category": "conversion"
+  },
+  "celsius_to_kelvin": {
+    "example": "celsius_to_kelvin 10",
+    "usage": "celsius_to_kelvin <celsius>",
+    "help": "Convert Celsius to Kelvin",
+    "category": "conversion"
+  },
+  "centimeters_to_inches": {
+    "example": "centimeters_to_inches 10",
+    "usage": "centimeters_to_inches <centimeters>",
+    "help": "Convert centimeters to inches",
+    "category": "conversion"
+  },
+  "cexp": {
+    "example": "cexp 3 4",
+    "usage": "cexp <real> <imaginary>",
+    "help": "Calculate e^z for complex z: cexp r i",
+    "category": "complex"
+  },
+  "circumference": {
+    "example": "circumference 5",
+    "usage": "circumference <radius>",
+    "help": "Calculate the circumference of a circle given its radius",
+    "category": "geometry"
+  },
+  "cis": {
+    "example": "cis 1.5707963",
+    "usage": "cis <theta>",
+    "help": "Return cos(theta) + i sin(theta), with theta in radians",
+    "category": "complex"
+  },
+  "clear_vars": {
+    "example": "clear_vars false",
+    "usage": "clear_vars [<persistent>]",
+    "help": "Clear all variables: clear_vars [true|false]",
+    "category": "scripting"
+  },
+  "clog": {
+    "example": "clog 3 4",
+    "usage": "clog <real> <imaginary>",
+    "help": "Calculate ln(z) for complex z: clog r i",
+    "category": "complex"
+  },
+  "cmul": {
+    "example": "cmul 3 4 1 2",
+    "usage": "cmul <z1_real> <z1_imag> <z2_real> <z2_imag>",
+    "help": "Multiply two complex numbers: cmul r1 i1 r2 i2",
+    "category": "complex"
+  },
+  "combinations": {
+    "example": "combinations 6 2",
+    "usage": "combinations <n> <r>",
+    "help": "Combinations: combinations 5 3 -> 10",
+    "category": "number_theory"
+  },
+  "complex": {
+    "example": "complex 3 4",
+    "usage": "complex <real> <imaginary>",
+    "help": "Create a complex number from real and imaginary parts (e.g., complex 3 4 -> 3+4j)",
+    "category": "complex"
+  },
+  "complex_add": {
+    "example": "complex_add 3 4 1 2",
+    "usage": "complex_add <real1> <imag1> <real2> <imag2>",
+    "help": "Add two complex numbers: (real1 + imag1*i) + (real2 + imag2*i)",
+    "category": "complex"
+  },
+  "complex_conjugate": {
+    "example": "complex_conjugate 3 4",
+    "usage": "complex_conjugate <real> <imag>",
+    "help": "Calculate the complex conjugate of a complex number",
+    "category": "complex"
+  },
+  "complex_divide": {
+    "example": "complex_divide 3 4 1 2",
+    "usage": "complex_divide <real1> <imag1> <real2> <imag2>",
+    "help": "Divide two complex numbers: (real1 + imag1*i) / (real2 + imag2*i)",
+    "category": "complex"
+  },
+  "complex_exp": {
+    "example": "complex_exp 3 4",
+    "usage": "complex_exp <real> <imag>",
+    "help": "Calculate e^(real + imag*i) using Euler's formula",
+    "category": "complex"
+  },
+  "complex_log": {
+    "example": "complex_log 3 4",
+    "usage": "complex_log <real> <imag>",
+    "help": "Calculate the natural logarithm of a complex number",
+    "category": "complex"
+  },
+  "complex_magnitude": {
+    "example": "complex_magnitude 3 4",
+    "usage": "complex_magnitude <real> <imag>",
+    "help": "Calculate the magnitude (absolute value) of a complex number",
+    "category": "complex"
+  },
+  "complex_multiply": {
+    "example": "complex_multiply 3 4 1 2",
+    "usage": "complex_multiply <real1> <imag1> <real2> <imag2>",
+    "help": "Multiply two complex numbers: (real1 + imag1*i) * (real2 + imag2*i)",
+    "category": "complex"
+  },
+  "complex_phase": {
+    "example": "complex_phase 3 4",
+    "usage": "complex_phase <real> <imag>",
+    "help": "Calculate the phase (argument) of a complex number in radians",
+    "category": "complex"
+  },
+  "complex_power": {
+    "example": "complex_power 1 1 2",
+    "usage": "complex_power <real> <imag> <exponent>",
+    "help": "Raise a complex number to a real power using De Moivre's theorem",
+    "category": "complex"
+  },
+  "complex_subtract": {
+    "example": "complex_subtract 3 4 1 2",
+    "usage": "complex_subtract <real1> <imag1> <real2> <imag2>",
+    "help": "Subtract two complex numbers: (real1 + imag1*i) - (real2 + imag2*i)",
+    "category": "complex"
+  },
+  "conjugate": {
+    "example": "conjugate 3 4",
+    "usage": "conjugate <real> <imaginary>",
+    "help": "Calculate complex conjugate: conjugate r i -> r-ij",
+    "category": "complex"
+  },
+  "correlation": {
+    "example": "correlation 3 1 2 3 2 4 6",
+    "usage": "correlation <n> <values> ...",
+    "help": "Calculate correlation: correlation 3 x1 x2 x3 y1 y2 y3",
+    "category": "statistics"
+  },
+  "correlation_matrix": {
+    "example": "correlation_matrix measures",
+    "usage": "correlation_matrix <dataset> [<method>] or correlation_matrix <x_values> <y_values>",
+    "help": "Correlation matrix: correlation_matrix mydata pearson",
+    "category": "data_analysis"
+  },
+  "cos": {
+    "example": "cos pi",
+    "usage": "cos <angle>",
+    "help": "Calculate the cosine of an angle in radians",
+    "category": "trigonometry"
+  },
+  "cosh": {
+    "example": "cosh 0.5",
+    "usage": "cosh <x>",
+    "help": "Calculate the hyperbolic cosine of x",
+    "category": "trigonometry"
+  },
+  "count": {
+    "example": "count 2 4 4 6 9",
+    "usage": "count <numbers> ...",
+    "help": "Count the number of values provided",
+    "category": "statistics"
+  },
+  "covariance": {
+    "example": "covariance 3 1 2 3 2 4 6",
+    "usage": "covariance <n> <values> ...",
+    "help": "Calculate covariance: covariance 3 x1 x2 x3 y1 y2 y3",
+    "category": "statistics"
+  },
+  "cpow": {
+    "example": "cpow 3 4 1 2",
+    "usage": "cpow <z_real> <z_imag> <n_real> <n_imag>",
+    "help": "Calculate z1^z2 for complex numbers: cpow z1r z1i z2r z2i",
+    "category": "complex"
+  },
+  "cpower": {
+    "example": "cpower 3 4 1 2",
+    "usage": "cpower <real1> <imag1> <real2> <imag2>",
+    "help": "Raise one complex number to a complex power",
+    "category": "complex"
+  },
+  "crosstab": {
+    "example": "crosstab measures city day",
+    "usage": "crosstab <dataset> <column1> <column2>",
+    "help": "Crosstab: crosstab mydata category region",
+    "category": "data_analysis"
+  },
+  "csin": {
+    "example": "csin 3 4",
+    "usage": "csin <real> <imaginary>",
+    "help": "Calculate sin(z) for complex z: csin r i",
+    "category": "complex"
+  },
+  "csqrt": {
+    "example": "csqrt 3 4",
+    "usage": "csqrt <real> <imaginary>",
+    "help": "Calculate sqrt(z) for complex z: csqrt r i",
+    "category": "complex"
+  },
+  "csub": {
+    "example": "csub 3 4 1 2",
+    "usage": "csub <z1_real> <z1_imag> <z2_real> <z2_imag>",
+    "help": "Subtract two complex numbers: csub r1 i1 r2 i2",
+    "category": "complex"
+  },
+  "ctan": {
+    "example": "ctan 3 4",
+    "usage": "ctan <real> <imag>",
+    "help": "Calculate the tangent of a complex number",
+    "category": "complex"
+  },
+  "data_info": {
+    "example": "data_info measures",
+    "usage": "data_info <dataset> or data_info <values> ...",
+    "help": "Dataset info: data_info mydata",
+    "category": "data_analysis"
+  },
+  "days_to_hours": {
+    "example": "days_to_hours 10",
+    "usage": "days_to_hours <days>",
+    "help": "Convert days to hours",
+    "category": "conversion"
+  },
+  "def": {
+    "example": "def double x = multiply $x 2",
+    "usage": "def <definition> ...",
+    "help": "Define function: def square x = multiply $x $x",
+    "category": "scripting"
+  },
+  "derivative": {
+    "example": "derivative 'x^3 + 2*x' x",
+    "usage": "derivative <expression> <variable> or derivative <coefficient> <exponent> <x>",
+    "help": "Differentiate a formula or evaluate the derivative of a*x^n at x",
+    "category": "calculus"
+  },
+  "derivative2": {
+    "example": "derivative2 'x^3' x",
+    "usage": "derivative2 <expression> <variable> or derivative2 <coefficient> <exponent> <x>",
+    "help": "Find the second derivative symbolically or evaluate it for a*x^n",
+    "category": "calculus"
+  },
+  "describe_data": {
+    "example": "describe_data measures",
+    "usage": "describe_data <dataset> or describe_data <values> ...",
+    "help": "Statistical summary: describe_data mydata",
+    "category": "data_analysis"
+  },
+  "det": {
+    "example": "det 2 2 1 1 2",
+    "usage": "det <matrix> ...",
+    "help": "Determinant of a square matrix. Use det $A or det n values...",
+    "category": "matrix"
+  },
+  "detect_outliers": {
+    "example": "detect_outliers measures cost",
+    "usage": "detect_outliers <dataset> <column> [<threshold>] or detect_outliers <values> ...",
+    "help": "Detect outliers: detect_outliers mydata price 1.5",
+    "category": "data_analysis"
+  },
+  "diagonal": {
+    "example": "diagonal 2 4 6",
+    "usage": "diagonal <values> ...",
+    "help": "Create a diagonal matrix, e.g. diagonal 2 3 5",
+    "category": "matrix"
+  },
+  "digit_sum": {
+    "example": "digit_sum 12345",
+    "usage": "digit_sum <n>",
+    "help": "Calculate the sum of digits in a number",
+    "category": "number_theory"
+  },
+  "distance": {
+    "example": "distance 1 1 4 5",
+    "usage": "distance <x1> <y1> <x2> <y2>",
+    "help": "Calculate the Euclidean distance between two points (x1,y1) and (x2,y2)",
+    "category": "geometry"
+  },
+  "distance3d": {
+    "example": "distance3d 0 0 0 3 4 12",
+    "usage": "distance3d <x1> <y1> <z1> <x2> <y2> <z2>",
+    "help": "Calculate the 3D Euclidean distance between two points",
+    "category": "geometry"
+  },
+  "divergence": {
+    "example": "divergence [0,1,4] [0,2,4]",
+    "usage": "divergence <x_values> <y_values>",
+    "help": "Sum unit-spaced gradients of two vectors, e.g. divergence [1,2,4] [0,1,3]",
+    "category": "calculus"
+  },
+  "divide": {
+    "example": "divide 126 3",
+    "usage": "divide <a> <b>",
+    "help": "Divide a by b",
+    "category": "arithmetic"
+  },
+  "divisors": {
+    "example": "divisors 12",
+    "usage": "divisors <n>",
+    "help": "List the positive divisors of n in ascending order",
+    "category": "number_theory"
+  },
+  "drop_column": {
+    "example": "drop_column 1 2 4 6",
+    "usage": "drop_column <index> <values> ...",
+    "help": "Remove a value by its zero-based position in a sequence",
+    "category": "data_transform"
+  },
+  "drop_nulls": {
+    "example": "drop_nulls measures",
+    "usage": "drop_nulls <dataset> [<result_name>] or drop_nulls <values> ...",
+    "help": "Drop nulls: drop_nulls mydata cleaned",
+    "category": "data_transform"
+  },
+  "e": {
+    "example": "e",
+    "usage": "e",
+    "help": "Return Euler's number (e)",
+    "category": "constants"
+  },
+  "eigenvalues": {
+    "example": "eigenvalues 2 2 1 1 2",
+    "usage": "eigenvalues <matrix> ...",
+    "help": "Eigenvalues of a square matrix. Use eigenvalues $A or eigenvalues n values...",
+    "category": "matrix"
+  },
+  "eigenvectors": {
+    "example": "eigenvectors 2 2 1 1 2",
+    "usage": "eigenvectors <matrix> ...",
+    "help": "Right eigenvectors as columns. Use eigenvectors $A or eigenvectors n values...",
+    "category": "matrix"
+  },
+  "electron_mass": {
+    "example": "electron_mass",
+    "usage": "electron_mass",
+    "help": "Return electron rest mass (kg)",
+    "category": "constants"
+  },
+  "elementary_charge": {
+    "example": "elementary_charge",
+    "usage": "elementary_charge",
+    "help": "Return elementary charge (C)",
+    "category": "constants"
+  },
+  "eq": {
+    "example": "eq 12 8",
+    "usage": "eq <a> <b>",
+    "help": "Equal: eq 5 5 → true",
+    "category": "control_flow"
+  },
+  "euler_gamma": {
+    "example": "euler_gamma",
+    "usage": "euler_gamma",
+    "help": "Return the Euler-Mascheroni constant γ ≈ 0.5772",
+    "category": "constants"
+  },
+  "euler_phi": {
+    "example": "euler_phi 12",
+    "usage": "euler_phi <n>",
+    "help": "Euler totient: euler_phi 12 -> 4",
+    "category": "number_theory"
+  },
+  "eval": {
+    "example": "eval 'set x 7; multiply $x 6'",
+    "usage": "eval <script_content>",
+    "help": "Evaluate a sequence, e.g. eval 'set x 10; add $x 5'",
+    "category": "scripting"
+  },
+  "exp": {
+    "example": "exp 2",
+    "usage": "exp <x>",
+    "help": "Calculate e raised to the power of x",
+    "category": "algebra"
+  },
+  "expand": {
+    "example": "expand '(x+2)^3'",
+    "usage": "expand <expression>",
+    "help": "Expand a polynomial, e.g. expand '(x+1)^3'",
+    "category": "calculus"
+  },
+  "export_funcs": {
+    "example": "export_funcs functions.json",
+    "usage": "export_funcs <filepath>",
+    "help": "Export functions: export_funcs functions.json",
+    "category": "integration"
+  },
+  "export_session": {
+    "example": "export_session session.json",
+    "usage": "export_session <filepath> [<format>]",
+    "help": "Export session: export_session session.json [json|markdown|latex]",
+    "category": "integration"
+  },
+  "export_vars": {
+    "example": "export_vars variables.json",
+    "usage": "export_vars <filepath>",
+    "help": "Export variables: export_vars variables.json",
+    "category": "integration"
+  },
+  "factor": {
+    "example": "factor 'x^2-9'",
+    "usage": "factor <expression>",
+    "help": "Factor a polynomial, e.g. factor 'x^2-1'",
+    "category": "calculus"
+  },
+  "factorial": {
+    "example": "factorial 5",
+    "usage": "factorial <n>",
+    "help": "Factorial: factorial 5 -> 120",
+    "category": "number_theory"
+  },
+  "fahrenheit_to_celsius": {
+    "example": "fahrenheit_to_celsius 68",
+    "usage": "fahrenheit_to_celsius <fahrenheit>",
+    "help": "Convert Fahrenheit to Celsius",
+    "category": "conversion"
+  },
+  "fahrenheit_to_kelvin": {
+    "example": "fahrenheit_to_kelvin 10",
+    "usage": "fahrenheit_to_kelvin <fahrenheit>",
+    "help": "Convert Fahrenheit to Kelvin",
+    "category": "conversion"
+  },
+  "feet_to_meters": {
+    "example": "feet_to_meters 10",
+    "usage": "feet_to_meters <feet>",
+    "help": "Convert feet to meters",
+    "category": "conversion"
+  },
+  "fibonacci": {
+    "example": "fibonacci 10",
+    "usage": "fibonacci <n>",
+    "help": "Fibonacci number: fibonacci 10 -> 55",
+    "category": "number_theory"
+  },
+  "fill_nulls": {
+    "example": "fill_nulls measures mean",
+    "usage": "fill_nulls <dataset> <value_or_method> [<result_name>] or fill_nulls <replacement> <values> ...",
+    "help": "Fill nulls: fill_nulls mydata mean filled",
+    "category": "data_transform"
+  },
+  "filter_data": {
+    "example": "filter_data measures cost > 6",
+    "usage": "filter_data <dataset> <column> <operator> <value> [<result_name>] or filter_data <threshold> <values> ...",
+    "help": "Filter data: filter_data mydata price > 100 filtered",
+    "category": "data_transform"
+  },
+  "floor": {
+    "example": "floor -3.75",
+    "usage": "floor <x>",
+    "help": "Return the floor of x (largest integer <= x)",
+    "category": "algebra"
+  },
+  "fluid_ounces_to_milliliters": {
+    "example": "fluid_ounces_to_milliliters 10",
+    "usage": "fluid_ounces_to_milliliters <fluid_ounces>",
+    "help": "Convert US fluid ounces to milliliters",
+    "category": "conversion"
+  },
+  "from_polar": {
+    "example": "from_polar 2 1.5707963",
+    "usage": "from_polar <magnitude> <phase>",
+    "help": "Create complex number from polar form: from_polar mag phase",
+    "category": "complex"
+  },
+  "funcs": {
+    "example": "funcs",
+    "usage": "funcs",
+    "help": "List all functions: funcs",
+    "category": "scripting"
+  },
+  "gallons_to_liters": {
+    "example": "gallons_to_liters 10",
+    "usage": "gallons_to_liters <gallons>",
+    "help": "Convert US gallons to liters",
+    "category": "conversion"
+  },
+  "gb_to_bytes": {
+    "example": "gb_to_bytes 10",
+    "usage": "gb_to_bytes <gb>",
+    "help": "Convert GiB to bytes (1073741824 bytes)",
+    "category": "conversion"
+  },
+  "gcd": {
+    "example": "gcd 84 126",
+    "usage": "gcd <numbers> ...",
+    "help": "Greatest common divisor: gcd 48 18 24",
+    "category": "number_theory"
+  },
+  "geometric_mean": {
+    "example": "geometric_mean 2 4 4 6 9",
+    "usage": "geometric_mean <numbers> ...",
+    "help": "Calculate the geometric mean of a list of positive numbers",
+    "category": "statistics"
+  },
+  "get": {
+    "example": "get radius",
+    "usage": "get <name>",
+    "help": "Get variable: get x",
+    "category": "scripting"
+  },
+  "golden_ratio": {
+    "example": "golden_ratio",
+    "usage": "golden_ratio",
+    "help": "Return the golden ratio φ (phi) ≈ 1.618",
+    "category": "constants"
+  },
+  "gradient": {
+    "example": "gradient 'x*y' x y",
+    "usage": "gradient <expression> <variables> ...",
+    "help": "Symbolic gradient or unit-spaced differences, e.g. gradient 0 1 4 9",
+    "category": "calculus"
+  },
+  "grams_to_ounces": {
+    "example": "grams_to_ounces 10",
+    "usage": "grams_to_ounces <grams>",
+    "help": "Convert grams to ounces",
+    "category": "conversion"
+  },
+  "grams_to_pounds": {
+    "example": "grams_to_pounds 10",
+    "usage": "grams_to_pounds <grams>",
+    "help": "Convert grams to pounds",
+    "category": "conversion"
+  },
+  "gravitational_constant": {
+    "example": "gravitational_constant",
+    "usage": "gravitational_constant",
+    "help": "Return the gravitational constant G (m³/kg⋅s²)",
+    "category": "constants"
+  },
+  "groupby": {
+    "example": "groupby measures city sum",
+    "usage": "groupby <dataset> <column> [<agg_func>]",
+    "help": "Group by: groupby mydata category mean",
+    "category": "data_analysis"
+  },
+  "gt": {
+    "example": "gt 12 8",
+    "usage": "gt <a> <b>",
+    "help": "Greater than: gt 10 5 → true",
+    "category": "control_flow"
+  },
+  "gte": {
+    "example": "gte 12 8",
+    "usage": "gte <a> <b>",
+    "help": "Greater or equal: gte 10 10 → true",
+    "category": "control_flow"
+  },
+  "harmonic_mean": {
+    "example": "harmonic_mean 2 4 4 6 9",
+    "usage": "harmonic_mean <numbers> ...",
+    "help": "Calculate the harmonic mean of a list of positive numbers",
+    "category": "statistics"
+  },
+  "hours_to_seconds": {
+    "example": "hours_to_seconds 10",
+    "usage": "hours_to_seconds <hours>",
+    "help": "Convert hours to seconds",
+    "category": "conversion"
+  },
+  "identity": {
+    "example": "identity 3",
+    "usage": "identity <n>",
+    "help": "Create an n by n identity matrix",
+    "category": "matrix"
+  },
+  "if": {
+    "example": "if true 42 0",
+    "usage": "if <condition> <then_value> <else_value>",
+    "help": "Conditional: if true 10 20 → 10",
+    "category": "control_flow"
+  },
+  "imag_part": {
+    "example": "imag_part 3 4",
+    "usage": "imag_part <real> <imaginary>",
+    "help": "Extract imaginary part: imag_part r i -> i",
+    "category": "complex"
+  },
+  "import_funcs": {
+    "example": "import_funcs functions.json",
+    "usage": "import_funcs <filepath>",
+    "help": "Import functions: import_funcs functions.json",
+    "category": "integration"
+  },
+  "import_session": {
+    "example": "import_session session.json",
+    "usage": "import_session <filepath>",
+    "help": "Import session: import_session session.json",
+    "category": "integration"
+  },
+  "import_vars": {
+    "example": "import_vars variables.json",
+    "usage": "import_vars <filepath>",
+    "help": "Import variables: import_vars variables.json",
+    "category": "integration"
+  },
+  "inches_to_centimeters": {
+    "example": "inches_to_centimeters 10",
+    "usage": "inches_to_centimeters <inches>",
+    "help": "Convert inches to centimeters",
+    "category": "conversion"
+  },
+  "inches_to_meters": {
+    "example": "inches_to_meters 10",
+    "usage": "inches_to_meters <inches>",
+    "help": "Convert inches to meters",
+    "category": "conversion"
+  },
+  "integrate": {
+    "example": "integrate 'x^2' 0 3",
+    "usage": "integrate <function> <lower> <upper> or integrate <coefficient> <exponent> <a> <b>",
+    "help": "Integrate a function of x between two bounds, e.g. integrate 'x^2' 0 1",
+    "category": "calculus"
+  },
+  "integrate_symbolic": {
+    "example": "integrate_symbolic '2*x' x",
+    "usage": "integrate_symbolic <expression> <variable> or integrate_symbolic <coefficient> <exponent>",
+    "help": "Return an antiderivative, omitting the arbitrary integration constant",
+    "category": "calculus"
+  },
+  "inverse": {
+    "example": "inverse 2 2 1 1 2",
+    "usage": "inverse <matrix> ...",
+    "help": "Invert a square matrix. Use inverse $A or inverse n values...",
+    "category": "matrix"
+  },
+  "iqr": {
+    "example": "iqr 2 4 4 6 9",
+    "usage": "iqr <values> ...",
+    "help": "Calculate IQR: iqr 1 2 3 4 5 6 7 8 9",
+    "category": "statistics"
+  },
+  "is_bool": {
+    "example": "is_bool true",
+    "usage": "is_bool <value>",
+    "help": "Check if boolean: is_bool true → true",
+    "category": "control_flow"
+  },
+  "is_coprime": {
+    "example": "is_coprime 8 15",
+    "usage": "is_coprime <a> <b>",
+    "help": "Test if coprime: is_coprime 8 15 -> true",
+    "category": "number_theory"
+  },
+  "is_even": {
+    "example": "is_even 12",
+    "usage": "is_even <n>",
+    "help": "Return True for even integers",
+    "category": "number_theory"
+  },
+  "is_number": {
+    "example": "is_number 42",
+    "usage": "is_number <value>",
+    "help": "Check if number: is_number 42 → true",
+    "category": "control_flow"
+  },
+  "is_odd": {
+    "example": "is_odd 12",
+    "usage": "is_odd <n>",
+    "help": "Return True for odd integers",
+    "category": "number_theory"
+  },
+  "is_perfect_square": {
+    "example": "is_perfect_square 81",
+    "usage": "is_perfect_square <n>",
+    "help": "Return True for perfect squares",
+    "category": "number_theory"
+  },
+  "is_prime": {
+    "example": "is_prime 97",
+    "usage": "is_prime <n>",
+    "help": "Test if prime: is_prime 17 -> true",
+    "category": "number_theory"
+  },
+  "is_string": {
+    "example": "is_string hello",
+    "usage": "is_string <value>",
+    "help": "Check if string: is_string hello → true",
+    "category": "control_flow"
+  },
+  "joules_to_calories": {
+    "example": "joules_to_calories 10",
+    "usage": "joules_to_calories <joules>",
+    "help": "Convert joules to calories",
+    "category": "conversion"
+  },
+  "joules_to_kwh": {
+    "example": "joules_to_kwh 10",
+    "usage": "joules_to_kwh <joules>",
+    "help": "Convert joules to kilowatt-hours",
+    "category": "conversion"
+  },
+  "kb_to_bytes": {
+    "example": "kb_to_bytes 10",
+    "usage": "kb_to_bytes <kb>",
+    "help": "Convert KiB to bytes (1024 bytes)",
+    "category": "conversion"
+  },
+  "kelvin_to_celsius": {
+    "example": "kelvin_to_celsius 10",
+    "usage": "kelvin_to_celsius <kelvin>",
+    "help": "Convert Kelvin to Celsius",
+    "category": "conversion"
+  },
+  "kelvin_to_fahrenheit": {
+    "example": "kelvin_to_fahrenheit 10",
+    "usage": "kelvin_to_fahrenheit <kelvin>",
+    "help": "Convert Kelvin to Fahrenheit",
+    "category": "conversion"
+  },
+  "kilograms_to_pounds": {
+    "example": "kilograms_to_pounds 10",
+    "usage": "kilograms_to_pounds <kilograms>",
+    "help": "Convert kilograms to pounds",
+    "category": "conversion"
+  },
+  "kilometers_to_miles": {
+    "example": "kilometers_to_miles 10",
+    "usage": "kilometers_to_miles <kilometers>",
+    "help": "Convert kilometers to miles",
+    "category": "conversion"
+  },
+  "kph_to_mph": {
+    "example": "kph_to_mph 10",
+    "usage": "kph_to_mph <kilometers_per_hour>",
+    "help": "Convert kilometers per hour to miles per hour",
+    "category": "conversion"
+  },
+  "kurtosis": {
+    "example": "kurtosis 2 4 4 6 9",
+    "usage": "kurtosis <values> ...",
+    "help": "Calculate kurtosis: kurtosis 1 2 3 4 5",
+    "category": "statistics"
+  },
+  "kwh_to_joules": {
+    "example": "kwh_to_joules 10",
+    "usage": "kwh_to_joules <kilowatt_hours>",
+    "help": "Convert kilowatt-hours to joules",
+    "category": "conversion"
+  },
+  "laplacian": {
+    "example": "laplacian 'x^2+y^2' x y",
+    "usage": "laplacian <expression> <variables> ...",
+    "help": "Sum second partial derivatives, or return second differences of samples",
+    "category": "calculus"
+  },
+  "lcm": {
+    "example": "lcm 6 8",
+    "usage": "lcm <numbers> ...",
+    "help": "Least common multiple: lcm 12 18 24",
+    "category": "number_theory"
+  },
+  "limit": {
+    "example": "limit 'sin(x)/x' x 0",
+    "usage": "limit <expression> <variable> <point> or limit <coefficient> <exponent> <point>",
+    "help": "Find a limit, e.g. limit 'sin(x)/x' x 0",
+    "category": "calculus"
+  },
+  "linear_regression": {
+    "example": "linear_regression 3 1 2 3 2 4 6",
+    "usage": "linear_regression <n> <values> ...",
+    "help": "Linear regression: linear_regression 3 x1 x2 x3 y1 y2 y3",
+    "category": "statistics"
+  },
+  "list_datasets": {
+    "example": "list_datasets",
+    "usage": "list_datasets",
+    "help": "List datasets: list_datasets",
+    "category": "data_analysis"
+  },
+  "liters_to_gallons": {
+    "example": "liters_to_gallons 10",
+    "usage": "liters_to_gallons <liters>",
+    "help": "Convert liters to US gallons",
+    "category": "conversion"
+  },
+  "liters_to_quarts": {
+    "example": "liters_to_quarts 10",
+    "usage": "liters_to_quarts <liters>",
+    "help": "Convert liters to US quarts",
+    "category": "conversion"
+  },
+  "ln": {
+    "example": "ln 2",
+    "usage": "ln <n>",
+    "help": "Natural logarithm (base e)",
+    "category": "arithmetic"
+  },
+  "ln10": {
+    "example": "ln10",
+    "usage": "ln10",
+    "help": "Return the natural logarithm of 10",
+    "category": "constants"
+  },
+  "ln2": {
+    "example": "ln2",
+    "usage": "ln2",
+    "help": "Return the natural logarithm of 2",
+    "category": "constants"
+  },
+  "load_data": {
+    "example": "load_data measures.csv",
+    "usage": "load_data <filepath> [<format>] [<name>]",
+    "help": "Load data: load_data 'data.csv' csv mydata",
+    "category": "data_analysis"
+  },
+  "log": {
+    "example": "log 100 10",
+    "usage": "log <n> [<base>]",
+    "help": "Logarithm of n, natural log if the base is omitted",
+    "category": "arithmetic"
+  },
+  "log10": {
+    "example": "log10 1000",
+    "usage": "log10 <n>",
+    "help": "Common logarithm (base 10)",
+    "category": "arithmetic"
+  },
+  "lt": {
+    "example": "lt 12 8",
+    "usage": "lt <a> <b>",
+    "help": "Less than: lt 5 10 → true",
+    "category": "control_flow"
+  },
+  "lte": {
+    "example": "lte 12 8",
+    "usage": "lte <a> <b>",
+    "help": "Less or equal: lte 5 5 → true",
+    "category": "control_flow"
+  },
+  "madd": {
+    "example": "madd 2 2 1 2 3 4 5 6 7 8",
+    "usage": "madd <matrices> ...",
+    "help": "Add two matrices. Use madd $A $B or madd rows cols a... b...",
+    "category": "matrix"
+  },
+  "magnitude": {
+    "example": "magnitude 3 4",
+    "usage": "magnitude <real> <imaginary>",
+    "help": "Calculate magnitude of complex number: magnitude r i -> |r+ij|",
+    "category": "complex"
+  },
+  "matrix": {
+    "example": "matrix 2 2 1 2 3 4",
+    "usage": "matrix <rows> <cols> <values> ...",
+    "help": "Create a row-major matrix, e.g. matrix 2 2 1 2 3 4",
+    "category": "matrix"
+  },
+  "matrix_multiply": {
+    "example": "matrix_multiply 2 2 1 2 3 4 2 1 5 6",
+    "usage": "matrix_multiply <matrices> ...",
+    "help": "Multiply matrices as on iPhone, e.g. matrix_multiply $A $B",
+    "category": "matrix"
+  },
+  "max": {
+    "example": "max 2 4 4 6 9",
+    "usage": "max <numbers> ...",
+    "help": "Find the maximum value in a list of numbers",
+    "category": "statistics"
+  },
+  "mb_to_bytes": {
+    "example": "mb_to_bytes 10",
+    "usage": "mb_to_bytes <mb>",
+    "help": "Convert MiB to bytes (1048576 bytes)",
+    "category": "conversion"
+  },
+  "mean": {
+    "example": "mean 2 4 4 6 9",
+    "usage": "mean <values> ...",
+    "help": "Calculate mean: mean 1 2 3 4 5",
+    "category": "statistics"
+  },
+  "median": {
+    "example": "median 2 4 4 6 9",
+    "usage": "median <values> ...",
+    "help": "Calculate median: median 1 2 3 4 5",
+    "category": "statistics"
+  },
+  "merge_data": {
+    "example": "merge_data [1,2] [3,4]",
+    "usage": "merge_data <values> ...",
+    "help": "Combine values or vectors in order, e.g. merge_data [1,2] [3,4]",
+    "category": "data_transform"
+  },
+  "meters_to_feet": {
+    "example": "meters_to_feet 10",
+    "usage": "meters_to_feet <meters>",
+    "help": "Convert meters to feet",
+    "category": "conversion"
+  },
+  "meters_to_inches": {
+    "example": "meters_to_inches 10",
+    "usage": "meters_to_inches <meters>",
+    "help": "Convert meters to inches",
+    "category": "conversion"
+  },
+  "miles_to_kilometers": {
+    "example": "miles_to_kilometers 10",
+    "usage": "miles_to_kilometers <miles>",
+    "help": "Convert miles to kilometers",
+    "category": "conversion"
+  },
+  "milliliters_to_fluid_ounces": {
+    "example": "milliliters_to_fluid_ounces 10",
+    "usage": "milliliters_to_fluid_ounces <milliliters>",
+    "help": "Convert milliliters to US fluid ounces",
+    "category": "conversion"
+  },
+  "min": {
+    "example": "min 2 4 4 6 9",
+    "usage": "min <numbers> ...",
+    "help": "Find the minimum value in a list of numbers",
+    "category": "statistics"
+  },
+  "minutes_to_seconds": {
+    "example": "minutes_to_seconds 10",
+    "usage": "minutes_to_seconds <minutes>",
+    "help": "Convert minutes to seconds",
+    "category": "conversion"
+  },
+  "missing_values": {
+    "example": "missing_values measures",
+    "usage": "missing_values <dataset> or missing_values <values> ...",
+    "help": "Missing values analysis: missing_values mydata",
+    "category": "data_analysis"
+  },
+  "mmul": {
+    "example": "mmul 2 2 1 2 3 4 2 1 5 6",
+    "usage": "mmul <matrices> ...",
+    "help": "Multiply matrices. Use mmul $A $B or mmul r1 c1 a... r2 c2 b...",
+    "category": "matrix"
+  },
+  "mobius": {
+    "example": "mobius 30",
+    "usage": "mobius <n>",
+    "help": "Return the Möbius function of a positive integer",
+    "category": "number_theory"
+  },
+  "mod": {
+    "example": "mod 17 5",
+    "usage": "mod <a> <b>",
+    "help": "Calculate a modulo b (remainder of a divided by b)",
+    "category": "algebra"
+  },
+  "mod_inverse": {
+    "example": "mod_inverse 3 11",
+    "usage": "mod_inverse <a> <m>",
+    "help": "Modular inverse: mod_inverse 3 11",
+    "category": "number_theory"
+  },
+  "mod_power": {
+    "example": "mod_power 2 10 7",
+    "usage": "mod_power <base> <exponent> <modulus>",
+    "help": "Modular power: mod_power 3 4 5 -> 3^4 mod 5",
+    "category": "number_theory"
+  },
+  "mode": {
+    "example": "mode 2 4 4 6 9",
+    "usage": "mode <values> ...",
+    "help": "Calculate mode: mode 1 2 2 3 3 3",
+    "category": "statistics"
+  },
+  "mph_to_kph": {
+    "example": "mph_to_kph 10",
+    "usage": "mph_to_kph <miles_per_hour>",
+    "help": "Convert miles per hour to kilometers per hour",
+    "category": "conversion"
+  },
+  "mph_to_mps": {
+    "example": "mph_to_mps 10",
+    "usage": "mph_to_mps <miles_per_hour>",
+    "help": "Convert miles per hour to meters per second",
+    "category": "conversion"
+  },
+  "mps_to_mph": {
+    "example": "mps_to_mph 10",
+    "usage": "mps_to_mph <meters_per_second>",
+    "help": "Convert meters per second to miles per hour",
+    "category": "conversion"
+  },
+  "multiply": {
+    "example": "multiply 6 7",
+    "usage": "multiply <a> <b>",
+    "help": "Multiply two numbers",
+    "category": "arithmetic"
+  },
+  "neq": {
+    "example": "neq 12 8",
+    "usage": "neq <a> <b>",
+    "help": "Not equal: neq 5 3 → true",
+    "category": "control_flow"
+  },
+  "neutron_mass": {
+    "example": "neutron_mass",
+    "usage": "neutron_mass",
+    "help": "Return neutron rest mass (kg)",
+    "category": "constants"
+  },
+  "next_prime": {
+    "example": "next_prime 8",
+    "usage": "next_prime <n>",
+    "help": "Next prime: next_prime 10 -> 11",
+    "category": "number_theory"
+  },
+  "normal_cdf": {
+    "example": "normal_cdf 1.96 0 1",
+    "usage": "normal_cdf <x> <mean> <std>",
+    "help": "Calculate P(X <= x) for normal: normal_cdf 1.5 0 1",
+    "category": "statistics"
+  },
+  "normal_pdf": {
+    "example": "normal_pdf 0 0 1",
+    "usage": "normal_pdf <x> <mean> <std>",
+    "help": "Calculate normal PDF at x: normal_pdf 0 0 1",
+    "category": "statistics"
+  },
+  "normalize_data": {
+    "example": "normalize_data measures",
+    "usage": "normalize_data <dataset> [<method>] [<result_name>] or normalize_data <values> ...",
+    "help": "Normalize: normalize_data mydata minmax normalized",
+    "category": "data_transform"
+  },
+  "not": {
+    "example": "not false",
+    "usage": "not <value>",
+    "help": "Logical NOT: not true → false",
+    "category": "control_flow"
+  },
+  "nth_prime": {
+    "example": "nth_prime 8",
+    "usage": "nth_prime <n>",
+    "help": "Nth prime: nth_prime 10 -> 29",
+    "category": "number_theory"
+  },
+  "ones": {
+    "example": "ones 2 3",
+    "usage": "ones <rows> <cols>",
+    "help": "Create a matrix filled with ones",
+    "category": "matrix"
+  },
+  "or": {
+    "example": "or true false",
+    "usage": "or <a> <b>",
+    "help": "Logical OR: or true false → true",
+    "category": "control_flow"
+  },
+  "ounces_to_grams": {
+    "example": "ounces_to_grams 10",
+    "usage": "ounces_to_grams <ounces>",
+    "help": "Convert ounces to grams",
+    "category": "conversion"
+  },
+  "partial": {
+    "example": "partial 'x^2*y' x",
+    "usage": "partial <expression> <variable> [<other_vars> ...] or partial <coefficient> <exponent> <x>",
+    "help": "Differentiate with respect to one variable, e.g. partial 'x*y' x",
+    "category": "calculus"
+  },
+  "partition": {
+    "example": "partition 8",
+    "usage": "partition <n>",
+    "help": "Count the integer partitions of n",
+    "category": "number_theory"
+  },
+  "pascal_to_bar": {
+    "example": "pascal_to_bar 10",
+    "usage": "pascal_to_bar <pascal>",
+    "help": "Convert pascals to bar",
+    "category": "conversion"
+  },
+  "pascal_to_psi": {
+    "example": "pascal_to_psi 10",
+    "usage": "pascal_to_psi <pascal>",
+    "help": "Convert pascals to pounds per square inch",
+    "category": "conversion"
+  },
+  "percentile": {
+    "example": "percentile 90 2 4 7 9 12",
+    "usage": "percentile <percentile> <values> ...",
+    "help": "Calculate percentile: percentile 75 1 2 3 4 5",
+    "category": "statistics"
+  },
+  "perfect_number": {
+    "example": "perfect_number 28",
+    "usage": "perfect_number <n>",
+    "help": "Test whether n equals the sum of its positive proper divisors",
+    "category": "number_theory"
+  },
+  "perimeter_rectangle": {
+    "example": "perimeter_rectangle 6 4",
+    "usage": "perimeter_rectangle <length> <width>",
+    "help": "Calculate the perimeter of a rectangle",
+    "category": "geometry"
+  },
+  "permutations": {
+    "example": "permutations 6 2",
+    "usage": "permutations <n> <r>",
+    "help": "Permutations: permutations 5 3 -> 60",
+    "category": "number_theory"
+  },
+  "persist": {
+    "example": "persist tax 0.08",
+    "usage": "persist <name> [<value>]",
+    "help": "Keep a value across sessions, e.g. persist rate 0.06 or persist rate",
+    "category": "scripting"
+  },
+  "phase": {
+    "example": "phase 3 4",
+    "usage": "phase <real> <imaginary>",
+    "help": "Calculate phase/argument of complex number in radians: phase r i",
+    "category": "complex"
+  },
+  "pi": {
+    "example": "pi",
+    "usage": "pi",
+    "help": "Return the mathematical constant π (pi)",
+    "category": "constants"
+  },
+  "pivot_table": {
+    "example": "pivot_table measures cost city day mean",
+    "usage": "pivot_table <dataset> <values> <index> [<columns>] [<aggfunc>]",
+    "help": "Pivot: pivot_table mydata sales region product mean",
+    "category": "data_analysis"
+  },
+  "planck": {
+    "example": "planck",
+    "usage": "planck",
+    "help": "Return Planck's constant in J⋅s",
+    "category": "constants"
+  },
+  "plot": {
+    "example": "plot sin -6 6",
+    "usage": "plot <function> <start> <end> or plot <values> ...",
+    "help": "Plot a function or expression, e.g. plot sin 0 6.28 or plot 'x^2 + 1' -2 2",
+    "category": "visualization"
+  },
+  "plot_bar": {
+    "example": "plot_bar 1 4 2 6 3 8",
+    "usage": "plot_bar <values> ...",
+    "help": "Draw a bar chart, e.g. plot_bar 3 8 5 7",
+    "category": "visualization"
+  },
+  "plot_box": {
+    "example": "plot_box measures cost",
+    "usage": "plot_box <dataset> <column> [<label>] or plot_box <values> ...",
+    "help": "Show a box plot, e.g. plot_box data height",
+    "category": "visualization"
+  },
+  "plot_data": {
+    "example": "plot_data 1 4 2 6 3 8",
+    "usage": "plot_data <values> ... or plot_data <dataset> <x_column> <y_column>",
+    "help": "Plot data points, e.g. plot_data 10 20 15 30 25",
+    "category": "visualization"
+  },
+  "plot_heatmap": {
+    "example": "plot_heatmap measures",
+    "usage": "plot_heatmap <dataset> or plot_heatmap <matrix>",
+    "help": "Show correlations between numerical columns, e.g. plot_heatmap data",
+    "category": "visualization"
+  },
+  "plot_hist": {
+    "example": "plot_hist measures units 4",
+    "usage": "plot_hist <dataset> <column> [<bins>] or plot_hist <bins> <values> ...",
+    "help": "Show a histogram, e.g. plot_hist data height 10",
+    "category": "visualization"
+  },
+  "plot_line": {
+    "example": "plot_line 1 4 2 6 3 8",
+    "usage": "plot_line <values> ...",
+    "help": "Draw a line chart, e.g. plot_line 3 8 5 7",
+    "category": "visualization"
+  },
+  "plot_scatter": {
+    "example": "plot_scatter measures units cost",
+    "usage": "plot_scatter <dataset> <x_column> <y_column> or plot_scatter <x_values> <y_values>",
+    "help": "Plot points and a fitted line, e.g. plot_scatter data height weight",
+    "category": "visualization"
+  },
+  "polar": {
+    "example": "polar 3 4",
+    "usage": "polar <real> <imaginary>",
+    "help": "Convert to polar form: polar r i -> (magnitude, phase)",
+    "category": "complex"
+  },
+  "polar_to_rect": {
+    "example": "polar_to_rect 2 1.5707963",
+    "usage": "polar_to_rect <magnitude> <phase>",
+    "help": "Convert from polar form (magnitude, phase) to rectangular form (real + imag*i)",
+    "category": "complex"
+  },
+  "pop_std_dev": {
+    "example": "pop_std_dev 2 4 4 6 9",
+    "usage": "pop_std_dev <numbers> ...",
+    "help": "Calculate the population standard deviation of a list of numbers",
+    "category": "statistics"
+  },
+  "pop_variance": {
+    "example": "pop_variance 2 4 4 6 9",
+    "usage": "pop_variance <numbers> ...",
+    "help": "Calculate the population variance of a list of numbers",
+    "category": "statistics"
+  },
+  "pounds_to_grams": {
+    "example": "pounds_to_grams 10",
+    "usage": "pounds_to_grams <pounds>",
+    "help": "Convert pounds to grams",
+    "category": "conversion"
+  },
+  "pounds_to_kilograms": {
+    "example": "pounds_to_kilograms 10",
+    "usage": "pounds_to_kilograms <pounds>",
+    "help": "Convert pounds to kilograms",
+    "category": "conversion"
+  },
+  "power": {
+    "example": "power 2 10",
+    "usage": "power <base> <exponent>",
+    "help": "Raise base to the power of exponent",
+    "category": "arithmetic"
+  },
+  "prime_count": {
+    "example": "prime_count 100",
+    "usage": "prime_count <n>",
+    "help": "Count primes: prime_count 100 -> 25",
+    "category": "number_theory"
+  },
+  "prime_factors": {
+    "example": "prime_factors 84",
+    "usage": "prime_factors <n>",
+    "help": "Prime factorization: prime_factors 84",
+    "category": "number_theory"
+  },
+  "product": {
+    "example": "product 2 4 4 6 9",
+    "usage": "product <numbers> ...",
+    "help": "Calculate the product of a list of numbers",
+    "category": "statistics"
+  },
+  "proton_mass": {
+    "example": "proton_mass",
+    "usage": "proton_mass",
+    "help": "Return proton rest mass (kg)",
+    "category": "constants"
+  },
+  "psi_to_pascal": {
+    "example": "psi_to_pascal 10",
+    "usage": "psi_to_pascal <psi>",
+    "help": "Convert pounds per square inch to pascals",
+    "category": "conversion"
+  },
+  "pythagorean": {
+    "example": "pythagorean 3 4",
+    "usage": "pythagorean <a> <b>",
+    "help": "Calculate the hypotenuse of a right triangle using Pythagorean theorem",
+    "category": "geometry"
+  },
+  "pythagorean_side": {
+    "example": "pythagorean_side 5 3",
+    "usage": "pythagorean_side <hypotenuse> <side>",
+    "help": "Calculate the unknown side of a right triangle given hypotenuse and one side",
+    "category": "geometry"
+  },
+  "quartiles": {
+    "example": "quartiles 2 4 4 6 9",
+    "usage": "quartiles <values> ...",
+    "help": "Calculate quartiles: quartiles 1 2 3 4 5 6 7 8 9",
+    "category": "statistics"
+  },
+  "quarts_to_liters": {
+    "example": "quarts_to_liters 10",
+    "usage": "quarts_to_liters <quarts>",
+    "help": "Convert US quarts to liters",
+    "category": "conversion"
+  },
+  "range": {
+    "example": "range 2 4 4 6 9",
+    "usage": "range <values> ...",
+    "help": "Calculate range: range 1 2 3 4 5",
+    "category": "statistics"
+  },
+  "rank": {
+    "example": "rank 2 2 1 2 2 4",
+    "usage": "rank <matrix> ...",
+    "help": "Rank of a matrix. Use rank $A or rank rows cols values...",
+    "category": "matrix"
+  },
+  "real_part": {
+    "example": "real_part 3 4",
+    "usage": "real_part <real> <imaginary>",
+    "help": "Extract real part: real_part r i -> r",
+    "category": "complex"
+  },
+  "rect_to_polar": {
+    "example": "rect_to_polar 3 4",
+    "usage": "rect_to_polar <real> <imag>",
+    "help": "Convert from rectangular form (real + imag*i) to polar form (returns magnitude and phase)",
+    "category": "complex"
+  },
+  "rectangular": {
+    "example": "rectangular 3 4",
+    "usage": "rectangular <real> <imag>",
+    "help": "Return [magnitude, phase in radians] for a rectangular complex number",
+    "category": "complex"
+  },
+  "remainder": {
+    "example": "remainder 17 5",
+    "usage": "remainder <a> <b>",
+    "help": "Calculate the IEEE remainder of a divided by b",
+    "category": "algebra"
+  },
+  "rename_column": {
+    "example": "rename_column measures cost price",
+    "usage": "rename_column <dataset> <old_name> <new_name> [<result_name>]",
+    "help": "Rename: rename_column mydata old_col new_col renamed",
+    "category": "data_transform"
+  },
+  "reverse_number": {
+    "example": "reverse_number 12345",
+    "usage": "reverse_number <n>",
+    "help": "Reverse the digits of a number",
+    "category": "number_theory"
+  },
+  "rolling_mean": {
+    "example": "rolling_mean 3 2 4 8 10 14",
+    "usage": "rolling_mean <window_size> <values> ...",
+    "help": "Calculate the mean of each complete moving window",
+    "category": "data_analysis"
+  },
+  "round": {
+    "example": "round 3.14159 3",
+    "usage": "round <x> [<digits>]",
+    "help": "Round x to the given number of decimal places",
+    "category": "algebra"
+  },
+  "run": {
+    "example": "run budget.mathcli",
+    "usage": "run <script_path> [<verbose>]",
+    "help": "Run a .mathcli file. Pass true to see each step.",
+    "category": "scripting"
+  },
+  "sample_data": {
+    "example": "sample_data measures 2",
+    "usage": "sample_data <dataset> <n> [<result_name>] or sample_data <n> <values> ...",
+    "help": "Sample data: sample_data mydata 100 sample",
+    "category": "data_transform"
+  },
+  "save_data": {
+    "example": "save_data measures results.csv",
+    "usage": "save_data <dataset> <filepath> [<format>] or save_data <filepath> <values> ...",
+    "help": "Save data: save_data mydata 'output.csv' csv",
+    "category": "data_analysis"
+  },
+  "seconds_to_milliseconds": {
+    "example": "seconds_to_milliseconds 10",
+    "usage": "seconds_to_milliseconds <seconds>",
+    "help": "Convert seconds to milliseconds",
+    "category": "conversion"
+  },
+  "select_columns": {
+    "example": "select_columns measures city cost",
+    "usage": "select_columns <dataset> <columns> ...",
+    "help": "Select columns: select_columns mydata name price category",
+    "category": "data_transform"
+  },
+  "series": {
+    "example": "series 0 10 2",
+    "usage": "series <start> <end> <step>",
+    "help": "Generate an inclusive arithmetic sequence of up to 10,000 values",
+    "category": "calculus"
+  },
+  "set": {
+    "example": "set radius 12",
+    "usage": "set <name> <value>",
+    "help": "Set variable: set x 42",
+    "category": "scripting"
+  },
+  "simplify": {
+    "example": "simplify '(x^2-1)/(x-1)'",
+    "usage": "simplify <expression>",
+    "help": "Simplify a formula, e.g. simplify 'sin(x)^2 + cos(x)^2'",
+    "category": "calculus"
+  },
+  "sin": {
+    "example": "sin pi / 2",
+    "usage": "sin <angle>",
+    "help": "Calculate the sine of an angle in radians",
+    "category": "trigonometry"
+  },
+  "sinh": {
+    "example": "sinh 0.5",
+    "usage": "sinh <x>",
+    "help": "Calculate the hyperbolic sine of x",
+    "category": "trigonometry"
+  },
+  "skewness": {
+    "example": "skewness 2 4 4 6 9",
+    "usage": "skewness <values> ...",
+    "help": "Calculate skewness: skewness 1 2 3 4 5",
+    "category": "statistics"
+  },
+  "solve_ode": {
+    "example": "solve_ode 2 1 0 4 4",
+    "usage": "solve_ode <slope> <y0> <x0> <x_end> <steps>",
+    "help": "Sample the solution to dy/dx = slope, including the initial value",
+    "category": "calculus"
+  },
+  "sort_data": {
+    "example": "sort_data measures cost false",
+    "usage": "sort_data <dataset> <column> [<ascending>] [<result_name>] or sort_data <ascending> <values> ...",
+    "help": "Sort data: sort_data mydata price false sorted",
+    "category": "data_transform"
+  },
+  "speed_of_light": {
+    "example": "speed_of_light",
+    "usage": "speed_of_light",
+    "help": "Return the speed of light in vacuum (m/s)",
+    "category": "constants"
+  },
+  "sqrt": {
+    "example": "sqrt 144",
+    "usage": "sqrt <n>",
+    "help": "Calculate the square root of n",
+    "category": "arithmetic"
+  },
+  "sqrt2": {
+    "example": "sqrt2",
+    "usage": "sqrt2",
+    "help": "Return the square root of 2",
+    "category": "constants"
+  },
+  "sqrt3": {
+    "example": "sqrt3",
+    "usage": "sqrt3",
+    "help": "Return the square root of 3",
+    "category": "constants"
+  },
+  "square_feet_to_square_meters": {
+    "example": "square_feet_to_square_meters 10",
+    "usage": "square_feet_to_square_meters <square_feet>",
+    "help": "Convert square feet to square meters",
+    "category": "conversion"
+  },
+  "square_meters_to_acres": {
+    "example": "square_meters_to_acres 10",
+    "usage": "square_meters_to_acres <square_meters>",
+    "help": "Convert square meters to acres",
+    "category": "conversion"
+  },
+  "square_meters_to_square_feet": {
+    "example": "square_meters_to_square_feet 10",
+    "usage": "square_meters_to_square_feet <square_meters>",
+    "help": "Convert square meters to square feet",
+    "category": "conversion"
+  },
+  "std_dev": {
+    "example": "std_dev 2 4 4 6 9",
+    "usage": "std_dev <numbers> ...",
+    "help": "Calculate the sample standard deviation of a list of numbers",
+    "category": "statistics"
+  },
+  "stdev": {
+    "example": "stdev 2 4 4 6 9",
+    "usage": "stdev <values> ...",
+    "help": "Calculate standard deviation: stdev 1 2 3 4 5",
+    "category": "statistics"
+  },
+  "stirling": {
+    "example": "stirling 6 2",
+    "usage": "stirling <n> <k>",
+    "help": "Count partitions into k nonempty subsets (Stirling number of the second kind)",
+    "category": "number_theory"
+  },
+  "subtract": {
+    "example": "subtract 50 8",
+    "usage": "subtract <a> <b>",
+    "help": "Subtract b from a",
+    "category": "arithmetic"
+  },
+  "sum": {
+    "example": "sum 2 4 4 6 9",
+    "usage": "sum <numbers> ...",
+    "help": "Calculate the sum of a list of numbers",
+    "category": "statistics"
+  },
+  "surface_area_sphere": {
+    "example": "surface_area_sphere 5",
+    "usage": "surface_area_sphere <radius>",
+    "help": "Calculate the surface area of a sphere",
+    "category": "geometry"
+  },
+  "tan": {
+    "example": "tan pi / 4",
+    "usage": "tan <angle>",
+    "help": "Calculate the tangent of an angle in radians",
+    "category": "trigonometry"
+  },
+  "tanh": {
+    "example": "tanh 0.5",
+    "usage": "tanh <x>",
+    "help": "Calculate the hyperbolic tangent of x",
+    "category": "trigonometry"
+  },
+  "tau": {
+    "example": "tau",
+    "usage": "tau",
+    "help": "Return the mathematical constant τ (tau = 2π)",
+    "category": "constants"
+  },
+  "taylor": {
+    "example": "taylor 'sin(x)' x 0 5",
+    "usage": "taylor <expression> <variable> <point> <order> or taylor <function> <point> <terms>",
+    "help": "Symbolic Taylor expansion, or approximate exp, sin or cos with a Maclaurin series",
+    "category": "calculus"
+  },
+  "tb_to_bytes": {
+    "example": "tb_to_bytes 10",
+    "usage": "tb_to_bytes <tb>",
+    "help": "Convert TiB to bytes (1099511627776 bytes)",
+    "category": "conversion"
+  },
+  "time_series_analysis": {
+    "example": "time_series_analysis 1 4 2 6 3 8",
+    "usage": "time_series_analysis <values> ...",
+    "help": "Fit a linear trend to values indexed from zero",
+    "category": "data_analysis"
+  },
+  "to_degrees": {
+    "example": "to_degrees 1.5707963",
+    "usage": "to_degrees <radians>",
+    "help": "Convert radians to degrees",
+    "category": "trigonometry"
+  },
+  "to_radians": {
+    "example": "to_radians 90",
+    "usage": "to_radians <degrees>",
+    "help": "Convert degrees to radians",
+    "category": "trigonometry"
+  },
+  "totient": {
+    "example": "totient 12",
+    "usage": "totient <n>",
+    "help": "Count integers from 1 through n that are coprime to n (Euler's totient)",
+    "category": "number_theory"
+  },
+  "trace": {
+    "example": "trace 2 2 1 1 2",
+    "usage": "trace <matrix> ...",
+    "help": "Sum the diagonal. Use trace $A or trace n values...",
+    "category": "matrix"
+  },
+  "transpose": {
+    "example": "transpose 2 3 1 2 3 4 5 6",
+    "usage": "transpose <matrix> ...",
+    "help": "Transpose a matrix. Use transpose $A or transpose rows cols values...",
+    "category": "matrix"
+  },
+  "trunc": {
+    "example": "trunc -3.75",
+    "usage": "trunc <x>",
+    "help": "Truncate x to an integer (remove fractional part)",
+    "category": "algebra"
+  },
+  "ttest": {
+    "example": "ttest 10 7 9 10 11 14",
+    "usage": "ttest <mu> <values> ...",
+    "help": "One-sample t-test: ttest 5 4 5 6 7 8",
+    "category": "statistics"
+  },
+  "undef": {
+    "example": "undef double",
+    "usage": "undef <name>",
+    "help": "Delete function: undef square",
+    "category": "scripting"
+  },
+  "unique_values": {
+    "example": "unique_values measures city",
+    "usage": "unique_values <dataset> <column> or unique_values <values> ...",
+    "help": "Count unique: unique_values mydata category",
+    "category": "data_analysis"
+  },
+  "unset": {
+    "example": "unset radius",
+    "usage": "unset <name>",
+    "help": "Delete variable: unset x",
+    "category": "scripting"
+  },
+  "variance": {
+    "example": "variance 2 4 4 6 9",
+    "usage": "variance <values> ...",
+    "help": "Calculate variance: variance 1 2 3 4 5",
+    "category": "statistics"
+  },
+  "vars": {
+    "example": "vars",
+    "usage": "vars",
+    "help": "List all variables: vars",
+    "category": "scripting"
+  },
+  "volume_cylinder": {
+    "example": "volume_cylinder 6 4",
+    "usage": "volume_cylinder <radius> <height>",
+    "help": "Calculate the volume of a cylinder",
+    "category": "geometry"
+  },
+  "volume_sphere": {
+    "example": "volume_sphere 5",
+    "usage": "volume_sphere <radius>",
+    "help": "Calculate the volume of a sphere",
+    "category": "geometry"
+  },
+  "weeks_to_days": {
+    "example": "weeks_to_days 10",
+    "usage": "weeks_to_days <weeks>",
+    "help": "Convert weeks to days",
+    "category": "conversion"
+  },
+  "years_to_days": {
+    "example": "years_to_days 10",
+    "usage": "years_to_days <years>",
+    "help": "Convert Julian years to days (365.25 days per year)",
+    "category": "conversion"
+  },
+  "zeros": {
+    "example": "zeros 2 3",
+    "usage": "zeros <rows> <cols>",
+    "help": "Create a matrix filled with zeros",
+    "category": "matrix"
+  },
+  "zscore": {
+    "example": "zscore 7 2 4 6 8 10",
+    "usage": "zscore <value> <population> ...",
+    "help": "Calculate z-score: zscore 10 5 6 7 8 9 10 11",
+    "category": "statistics"
+  }
+}

@@ -47,8 +47,9 @@ struct RoundOperation: MathOperation {
         let x = try parseDouble(args[0], argumentName: "x")
         let decimals = args.count > 1 ? try parseInt(args[1], argumentName: "decimals") : 0
 
+        guard (-308...308).contains(decimals) else { throw OperationError.invalidValue("Enter -308 to 308 decimals") }
         let multiplier = pow(10.0, Double(decimals))
-        return .number(Darwin.round(x * multiplier) / multiplier)
+        return .number((x * multiplier).rounded(.toNearestOrEven) / multiplier)
     }
 }
 
@@ -78,11 +79,9 @@ struct GcdOperation: MathOperation {
         let a = try parseInt(args[0], argumentName: "a")
         let b = try parseInt(args[1], argumentName: "b")
 
-        func gcdFunc(_ a: Int, _ b: Int) -> Int {
-            return b == 0 ? abs(a) : gcdFunc(b, a % b)
-        }
+        let gcd = try greatestCommonDivisor(a, b)
 
-        return .integer(gcdFunc(a, b))
+        return .integer(gcd)
     }
 }
 
@@ -98,15 +97,15 @@ struct LcmOperation: MathOperation {
         let a = try parseInt(args[0], argumentName: "a")
         let b = try parseInt(args[1], argumentName: "b")
 
-        func gcdFunc(_ a: Int, _ b: Int) -> Int {
-            return b == 0 ? abs(a) : gcdFunc(b, a % b)
-        }
+        let gcd = try greatestCommonDivisor(a, b)
 
         guard a != 0 && b != 0 else {
             return .integer(0)
         }
 
-        return .integer(abs(a * b) / gcdFunc(a, b))
+        let (lcm, overflow) = (a / gcd).multipliedReportingOverflow(by: b)
+        guard !overflow, lcm != Int.min else { throw OperationError.invalidValue("LCM exceeds integer precision") }
+        return .integer(abs(lcm))
     }
 }
 
@@ -126,7 +125,7 @@ struct ModOperation: MathOperation {
             throw OperationError.divisionByZero
         }
 
-        return .number(a.truncatingRemainder(dividingBy: b))
+        return .number(try Calculation.modulo(a, b))
     }
 }
 
@@ -142,4 +141,12 @@ struct ExpOperation: MathOperation {
         let x = try parseDouble(args[0], argumentName: "x")
         return .number(exp(x))
     }
+}
+
+func greatestCommonDivisor(_ a: Int, _ b: Int) throws -> Int {
+    var x = a.magnitude
+    var y = b.magnitude
+    while y != 0 { (x, y) = (y, x % y) }
+    guard let gcd = Int(exactly: x) else { throw OperationError.invalidValue("GCD exceeds integer precision") }
+    return gcd
 }

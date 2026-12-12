@@ -190,19 +190,17 @@ struct DetectOutliersOperation: MathOperation {
 struct MissingValuesOperation: MathOperation {
     static var name = "missing_values"
     static var arguments = ["values..."]
-    static var help = "Count missing/zero values: missing_values val1 val2 val3 ..."
+    static var help = "Count null values: missing_values val1 val2 val3 ..."
     static var category = OperationCategory.dataAnalysis
     static var isVariadic = true
 
     static func execute(args: [Any]) throws -> OperationResult {
-        let missingCount = args.filter { arg in
-            if let num = try? parseDouble(arg, argumentName: "value") {
-                return num == 0
-            }
-            return true
-        }.count
-
-        return .integer(missingCount)
+        let missing = try args.reduce(0) { count, argument in
+            if Calculation.null(argument) { return count + 1 }
+            _ = try Calculation.number(argument)
+            return count
+        }
+        return .integer(missing)
     }
 }
 

@@ -1,14 +1,6 @@
-//
-//  FunctionRegistry.swift
-//  MathCLI
-//
-//  Registry for user-defined functions
-//
-
 import Foundation
 
-/// Represents a user-defined function
-struct UserFunction: Codable {
+struct UserFunction: Codable, Equatable {
     let name: String
     let parameters: [String]
     let body: String
@@ -22,287 +14,105 @@ struct UserFunction: Codable {
     }
 }
 
-/// Manages user-defined functions
-class FunctionRegistry {
+/// Functions belong to a notebook. Legacy global definitions remain available
+/// until deleted, but parameters and new bodies never spill into another notebook.
+final class FunctionRegistry {
     static let shared = FunctionRegistry()
+    private var session: UUID?
+    private var local: [String: UserFunction] = [:]
+    private var globals: [String: UserFunction] = [:]
+    private let defaults: UserDefaults
+    private let legacyKey = "MathCLI.SessionFunctions"
+    private let globalKey = "MathCLI.UserFunctions"
 
-    // Current session ID for function scoping
-    private var currentSessionId: UUID?
-    
-    // Session-specific functions (sessionId -> [functionName -> UserFunction])
-    private var sessionFunctions: [UUID: [String: UserFunction]] = [:]
-    
-    // Global functions (available across all sessions)
-    private var functions: [String: UserFunction] = [:]
-    private let persistenceKey = "MathCLI.UserFunctions"
-    private let sessionFunctionsKey = "MathCLI.SessionFunctions"
-
-    private init() {
-        loadFunctions()
-        loadSessionFunctions()
+    init(defaults: UserDefaults = WorkspaceDefaults.current) {
+        self.defaults = defaults
+        globals = Self.read(defaults.array(forKey: globalKey))
     }
-    
-    // MARK: - Session Management
-    
-    /// Set the current session for function scoping
-    func setSession(_ sessionId: UUID) {
-        // Save current session functions if we have a session
-        if let currentId = currentSessionId {
-            saveCurrentSessionFunctions(for: currentId)
+
+    private func key(_ id: UUID) -> String { "MathCLI.Functions." + id.uuidString }
+
+    private static func read(_ values: [Any]?) -> [String: UserFunction] {
+        var entries: [String: UserFunction] = [:]
+        for case let row as [String: Any] in values ?? [] {
+            guard let fn = row["name"] as? String, let params = row["parameters"] as? [String],
+                  let body = row["body"] as? String else { continue }
+            entries[fn] = UserFunction(name: fn, parameters: params, body: body, help: row["help"] as? String)
         }
-        
-        // Switch to new session
-        currentSessionId = sessionId
-        
-        // Load functions for the new session
-        loadSessionFunctions(for: sessionId)
-    }
-    
-    /// Get the current session ID
-    func getCurrentSession() -> UUID? {
-        return currentSessionId
-    }
-    
-    /// Clear all functions for the current session
-    func clearSessionFunctions() {
-        guard let sessionId = currentSessionId else { return }
-        sessionFunctions[sessionId] = [:]
-        saveSessionFunctions()
+        return entries
     }
 
-    /// Define a new function
+    func functions(for id: UUID) -> [String: UserFunction] {
+        if id == session { return local }
+        return Self.read(defaults.array(forKey: key(id)) ?? defaults.dictionary(forKey: legacyKey)?[id.uuidString] as? [Any])
+    }
+
+    func setSession(_ id: UUID) {
+        guard session != id else { return }
+        local = functions(for: id)
+        session = id
+    }
+
+    func removeSession(_ id: UUID) {
+        defaults.removeObject(forKey: key(id))
+        if var legacy = defaults.dictionary(forKey: legacyKey), legacy.removeValue(forKey: id.uuidString) != nil {
+            defaults.set(legacy, forKey: legacyKey)
+        }
+        if session == id { session = nil; local.removeAll() }
+    }
+
+    func replace(_ definitions: [String: UserFunction], for id: UUID) {
+        if session == id { local = definitions }
+        defaults.set(Self.encode(definitions), forKey: key(id))
+    }
+
+    func getCurrentSession() -> UUID? { session }
+    func getFunction(name: String) -> UserFunction? { local[name] ?? globals[name] }
+    func exists(name: String) -> Bool { getFunction(name: name) != nil }
+    func getAllFunctionNames() -> [String] { Set(local.keys).union(globals.keys).sorted() }
+    func getAllFunctions() -> [UserFunction] { getAllFunctionNames().compactMap { getFunction(name: $0) } }
+
     func define(name: String, parameters: [String], body: String, help: String? = nil) {
         let function = UserFunction(name: name, parameters: parameters, body: body, help: help)
-        
-        if let sessionId = currentSessionId {
-            // Define in current session
-            if sessionFunctions[sessionId] == nil {
-                sessionFunctions[sessionId] = [:]
-            }
-            sessionFunctions[sessionId]![name] = function
-            saveSessionFunctions()
+        if session != nil {
+            local[name] = function
         } else {
-            // Define globally if no session
-            functions[name] = function
-            saveFunctions()
+            globals[name] = function
         }
+        save()
     }
 
-    /// Get a function by name
-    func getFunction(name: String) -> UserFunction? {
-        // First check current session
-        if let sessionId = currentSessionId,
-           let sessionFunction = sessionFunctions[sessionId]?[name] {
-            return sessionFunction
-        }
-        
-        // Then check global functions
-        return functions[name]
-    }
-
-    /// Remove a function
     func undefine(name: String) {
-        // First try to remove from current session
-        if let sessionId = currentSessionId,
-           sessionFunctions[sessionId]?.removeValue(forKey: name) != nil {
-            saveSessionFunctions()
-        }
-        
-        // Also try to remove from global functions
-        if functions.removeValue(forKey: name) != nil {
-            saveFunctions()
-        }
+        if local.removeValue(forKey: name) != nil { save() }
+        else if globals.removeValue(forKey: name) != nil { defaults.set(Self.encode(globals), forKey: globalKey) }
     }
 
-    /// Get all function names
-    func getAllFunctionNames() -> [String] {
-        var allNames = Set(functions.keys)
-        
-        // Add session function names
-        if let sessionId = currentSessionId,
-           let sessionFuncs = sessionFunctions[sessionId] {
-            allNames.formUnion(sessionFuncs.keys)
-        }
-        
-        return Array(allNames).sorted()
-    }
-
-    /// Get all functions
-    func getAllFunctions() -> [UserFunction] {
-        var allFunctions: [String: UserFunction] = functions
-        
-        // Add session functions (they override global ones with same name)
-        if let sessionId = currentSessionId,
-           let sessionFuncs = sessionFunctions[sessionId] {
-            for (name, function) in sessionFuncs {
-                allFunctions[name] = function
-            }
-        }
-        
-        return Array(allFunctions.values).sorted { $0.name < $1.name }
-    }
-
-    /// Clear all functions
+    func clearSessionFunctions() { local.removeAll(); save() }
     func clearAll() {
-        // Clear session functions
-        if let sessionId = currentSessionId {
-            sessionFunctions[sessionId] = [:]
-            saveSessionFunctions()
-        }
-        
-        // Clear global functions
-        functions.removeAll()
-        saveFunctions()
+        globals.removeAll()
+        defaults.removeObject(forKey: globalKey)
+        clearSessionFunctions()
     }
 
-    /// Check if a function exists
-    func exists(name: String) -> Bool {
-        // Check session functions first
-        if let sessionId = currentSessionId,
-           let sessionFuncs = sessionFunctions[sessionId],
-           sessionFuncs[name] != nil {
-            return true
-        }
-        
-        // Then check global functions
-        return functions[name] != nil
+    private func save() {
+        if let session { defaults.set(Self.encode(local), forKey: key(session)) }
+        else { defaults.set(Self.encode(globals), forKey: globalKey) }
     }
 
-    /// Export functions to dictionary
-    func exportFunctions() -> [[String: Any]] {
-        let allFunctions = getAllFunctions()
-        return allFunctions.map { function in
-            var dict: [String: Any] = [
-                "name": function.name,
-                "parameters": function.parameters,
-                "body": function.body
-            ]
-            if let help = function.help {
-                dict["help"] = help
-            }
-            return dict
+    private static func encode(_ functions: [String: UserFunction]) -> [[String: Any]] {
+        functions.values.sorted { $0.name < $1.name }.map { f in
+            var row: [String: Any] = ["name": f.name, "parameters": f.parameters, "body": f.body]
+            if let help = f.help { row["help"] = help }
+            return row
         }
     }
 
-    /// Import functions from dictionary
-    func importFunctions(_ functionsData: [[String: Any]], merge: Bool = true) {
-        if !merge {
-            clearAll()
-        }
+    func exportFunctions() -> [[String: Any]] { Self.encode(globals.merging(local) { _, value in value }) }
 
-        for funcDict in functionsData {
-            guard let name = funcDict["name"] as? String,
-                  let parameters = funcDict["parameters"] as? [String],
-                  let body = funcDict["body"] as? String else {
-                continue
-            }
-
-            let help = funcDict["help"] as? String
-            define(name: name, parameters: parameters, body: body, help: help)
-        }
-    }
-
-    // MARK: - Persistence
-
-    private func saveFunctions() {
-        let defaults = UserDefaults.standard
-
-        let encoded = functions.values.map { function -> [String: Any] in
-            var dict: [String: Any] = [
-                "name": function.name,
-                "parameters": function.parameters,
-                "body": function.body
-            ]
-            if let help = function.help {
-                dict["help"] = help
-            }
-            return dict
-        }
-
-        defaults.set(encoded, forKey: persistenceKey)
-    }
-
-    private func loadFunctions() {
-        let defaults = UserDefaults.standard
-
-        guard let functionsData = defaults.array(forKey: persistenceKey) as? [[String: Any]] else {
-            return
-        }
-
-        for funcDict in functionsData {
-            guard let name = funcDict["name"] as? String,
-                  let parameters = funcDict["parameters"] as? [String],
-                  let body = funcDict["body"] as? String else {
-                continue
-            }
-
-            let help = funcDict["help"] as? String
-            let function = UserFunction(name: name, parameters: parameters, body: body, help: help)
-            functions[name] = function
-        }
-    }
-    
-    // MARK: - Session Persistence
-    
-    private func saveSessionFunctions() {
-        let defaults = UserDefaults.standard
-        
-        // Convert to a serializable format
-        var sessionData: [String: [[String: Any]]] = [:]
-        
-        for (sessionId, functions) in sessionFunctions {
-            let functionsData = functions.values.map { function -> [String: Any] in
-                var dict: [String: Any] = [
-                    "name": function.name,
-                    "parameters": function.parameters,
-                    "body": function.body
-                ]
-                if let help = function.help {
-                    dict["help"] = help
-                }
-                return dict
-            }
-            sessionData[sessionId.uuidString] = functionsData
-        }
-        
-        defaults.set(sessionData, forKey: sessionFunctionsKey)
-    }
-    
-    private func loadSessionFunctions() {
-        let defaults = UserDefaults.standard
-        
-        guard let sessionData = defaults.object(forKey: sessionFunctionsKey) as? [String: [[String: Any]]] else {
-            return
-        }
-        
-        for (sessionIdString, functionsData) in sessionData {
-            guard let sessionId = UUID(uuidString: sessionIdString) else { continue }
-            
-            var functions: [String: UserFunction] = [:]
-            
-            for funcDict in functionsData {
-                guard let name = funcDict["name"] as? String,
-                      let parameters = funcDict["parameters"] as? [String],
-                      let body = funcDict["body"] as? String else {
-                    continue
-                }
-                
-                let help = funcDict["help"] as? String
-                let function = UserFunction(name: name, parameters: parameters, body: body, help: help)
-                functions[name] = function
-            }
-            
-            sessionFunctions[sessionId] = functions
-        }
-    }
-    
-    private func saveCurrentSessionFunctions(for sessionId: UUID) {
-        // This is called when switching sessions to save current state
-        saveSessionFunctions()
-    }
-    
-    private func loadSessionFunctions(for sessionId: UUID) {
-        // Session functions are loaded in loadSessionFunctions()
-        // This method exists for consistency with the interface
+    func importFunctions(_ definitions: [[String: Any]], merge: Bool = true) {
+        let decoded = Self.read(definitions)
+        if session != nil { local = merge ? local.merging(decoded) { _, value in value } : decoded }
+        else { globals = merge ? globals.merging(decoded) { _, value in value } : decoded }
+        save()
     }
 }

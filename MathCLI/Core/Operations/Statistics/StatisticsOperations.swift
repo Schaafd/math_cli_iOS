@@ -72,7 +72,7 @@ struct ModeOperation: MathOperation {
         }
 
         let maxFrequency = frequencies.values.max() ?? 0
-        let modes = frequencies.filter { $0.value == maxFrequency }.keys
+        let modes = values.filter { frequencies[$0] == maxFrequency }
 
         return .number(modes.first ?? 0)
     }
@@ -305,33 +305,9 @@ private func parseVariadicDoubles(_ args: [Any]) throws -> [Double] {
     var values: [Double] = []
 
     for (index, arg) in args.enumerated() {
-        let value = try parseDoubleValue(arg, argumentName: "value\(index + 1)")
+        let value = try Calculation.number(arg, "value\(index + 1)")
         values.append(value)
     }
 
     return values
-}
-
-/// Parse a value as Double, handling various input types
-private func parseDoubleValue(_ value: Any, argumentName: String) throws -> Double {
-    if let doubleValue = value as? Double {
-        return doubleValue
-    } else if let intValue = value as? Int {
-        return Double(intValue)
-    } else if let stringValue = value as? String {
-        guard let doubleValue = Double(stringValue) else {
-            throw OperationError.invalidArgumentType(
-                argument: argumentName,
-                expected: "number",
-                got: stringValue
-            )
-        }
-        return doubleValue
-    } else {
-        throw OperationError.invalidArgumentType(
-            argument: argumentName,
-            expected: "number",
-            got: String(describing: value)
-        )
-    }
 }

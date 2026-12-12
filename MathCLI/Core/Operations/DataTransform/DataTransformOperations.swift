@@ -138,7 +138,7 @@ struct AggregateDataOperation: MathOperation {
 struct FillNullsOperation: MathOperation {
     static var name = "fill_nulls"
     static var arguments = ["fill_value", "values..."]
-    static var help = "Replace zeros with value: fill_nulls fill_value val1 val2 ..."
+    static var help = "Replace null entries with a value: fill_nulls fill_value val1 val2 ..."
     static var category = OperationCategory.dataTransform
     static var isVariadic = true
 
@@ -151,8 +151,7 @@ struct FillNullsOperation: MathOperation {
         var values: [Double] = []
 
         for i in 1..<args.count {
-            let val = try parseDouble(args[i], argumentName: "value")
-            values.append(val == 0 ? fillValue : val)
+            values.append(try Calculation.null(args[i]) ? fillValue : parseDouble(args[i], argumentName: "value"))
         }
 
         guard !values.isEmpty else {
@@ -168,17 +167,14 @@ struct FillNullsOperation: MathOperation {
 struct DropNullsOperation: MathOperation {
     static var name = "drop_nulls"
     static var arguments = ["values..."]
-    static var help = "Remove zero values: drop_nulls val1 val2 val3 ..."
+    static var help = "Remove null entries: drop_nulls val1 val2 val3 ..."
     static var category = OperationCategory.dataTransform
     static var isVariadic = true
 
     static func execute(args: [Any]) throws -> OperationResult {
         var values: [Double] = []
         for arg in args {
-            let val = try parseDouble(arg, argumentName: "value")
-            if val != 0 {
-                values.append(val)
-            }
+            if !Calculation.null(arg) { values.append(try Calculation.number(arg)) }
         }
 
         guard !args.isEmpty else {

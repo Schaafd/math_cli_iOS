@@ -1,19 +1,98 @@
-//
-//  OperationExecutor.swift
-//  MathCLI
-//
-//  Executes mathematical operations with variable substitution
-//
-
 import Foundation
 
-/// Executes operations and manages the calculation context
-class OperationExecutor {
+/// Tokenize only calculator syntax. Quotes, escaped separators and array
+/// boundaries must survive the pipeline split before arguments are decoded.
+enum CommandText {
+    static func split(_ text: String, separator: Character? = nil) throws -> [String] {
+        var words: [String] = []
+        var word = ""
+        var quote: Character?
+        var escaped = false
+        var brackets = 0
+        var started = false
+        func finish() {
+            if separator == nil {
+                if started { words.append(word) }
+            } else { words.append(word.trimmingCharacters(in: .whitespacesAndNewlines)) }
+            word = ""
+            started = false
+        }
+        for char in text {
+            if escaped {
+                word.append(char)
+                escaped = false
+            } else if char == "\\" && quote != "'" {
+                if separator != nil { word.append(char) }
+                escaped = true
+                started = true
+            } else if let opening = quote {
+                if char == opening { quote = nil }
+                if separator != nil || char != opening { word.append(char) }
+            } else if char == "'" || char == "\"" {
+                quote = char
+                started = true
+                if separator != nil { word.append(char) }
+            } else if brackets == 0 && (separator.map { $0 == char } ?? char.isWhitespace) {
+                finish()
+            } else {
+                if char == "[" { brackets += 1 }
+                if char == "]" { brackets -= 1 }
+                guard (0...8).contains(brackets) else { throw OperationError.parsingError("Check the array brackets") }
+                word.append(char)
+                started = true
+            }
+        }
+        guard quote == nil, !escaped, brackets == 0 else {
+            throw OperationError.parsingError("Close the quote, escape or array before continuing")
+        }
+        finish()
+        return words
+    }
+
+    static func valid(_ name: String) -> Bool {
+        guard let first = name.first, first.isLetter || first == "_", name.count <= 80 else { return false }
+        return name.lowercased() != "ans" && name.allSatisfy { $0.isLetter || $0.isNumber || $0 == "_" }
+    }
+
+    static func definition(_ source: String) throws -> UserFunction {
+        let pair = try split(source, separator: "=")
+        let name: String
+        let parameters: [String]
+        let body: String
+        if pair.count >= 2 {
+            let header = try split(pair[0])
+            guard header.count >= 2 else { throw OperationError.invalidValue("Use def double x = 2*x") }
+            name = header[1]
+            parameters = Array(header.dropFirst(2))
+            body = pair.dropFirst().joined(separator: "=")
+        } else {
+            let words = try split(source)
+            guard words.count >= 4, let last = words.last else { throw OperationError.invalidValue("Use def double x = 2*x") }
+            name = words[1]
+            parameters = Array(words.dropFirst(2).dropLast())
+            body = last
+        }
+        let fn = UserFunction(name: name, parameters: parameters, body: body)
+        try validate(fn)
+        return fn
+    }
+
+    static func validate(_ fn: UserFunction) throws {
+        guard valid(fn.name), fn.parameters.allSatisfy(valid), Set(fn.parameters).count == fn.parameters.count,
+              fn.parameters.count <= 32, !fn.body.isEmpty, fn.body.utf8.count <= 8192 else {
+            throw OperationError.invalidValue("Use a name, distinct parameters and a formula. Try def double x = 2*x")
+        }
+    }
+}
+
+final class OperationExecutor {
     private let registry: OperationRegistry
     private let variableStore: VariableStore
     private let functionRegistry: FunctionRegistry
+    private var depth = 0
+    private var remainingCalls = 0
 
-    var lastResult: OperationResult = .void
+    var lastResult: OperationResult { variableStore.get(name: "ans") ?? .void }
 
     init(registry: OperationRegistry = .shared,
          variableStore: VariableStore = .shared,
@@ -23,688 +102,278 @@ class OperationExecutor {
         self.functionRegistry = functionRegistry
     }
 
-    /// Execute a command string
-    /// - Parameter command: The command to execute (e.g., "add 5 10" or "multiply $x $y")
-    /// - Returns: Result of the execution
-    /// - Throws: OperationError if execution fails
     func execute(command: String) throws -> OperationResult {
-        let trimmed = command.trimmingCharacters(in: .whitespacesAndNewlines)
-
-        guard !trimmed.isEmpty else {
-            return .void
+        remainingCalls = 1024
+        return try variableStore.batch {
+            try evaluate(command, previous: variableStore.get(name: "ans"), mode: .commit)
         }
+    }
 
-        if let assignment = try executeExpressionAssignment(trimmed) {
-            storeLastResult(assignment)
-            return assignment
-        }
-
-        // Check for chain operations (separated by |)
-        if trimmed.contains("|") {
-            return try executeChain(trimmed)
-        }
-
-        if looksLikeExpression(trimmed) {
-            let result = try evaluateExpression(trimmed)
-            storeLastResult(result)
-            return result
-        }
-
-        // Parse command into components
-        let components = parseCommand(trimmed)
-        guard !components.isEmpty else {
-            return .void
-        }
-
-        let operationName = components[0]
-        var args = Array(components.dropFirst())
-
-        // Substitute variables and special references
-        args = try substituteVariables(args)
-
-        // Check if it's a user-defined function
-        if let userFunction = functionRegistry.getFunction(name: operationName) {
-            return try executeUserFunction(userFunction, args: args)
-        }
-
-        // Get the operation from registry
-        guard let operation = registry.getOperation(name: operationName) else {
-            throw OperationError.operationNotFound(operationName)
-        }
-
-        // Validate argument count (skip for variadic operations)
-        if !operation.isVariadic && args.count != operation.arguments.count {
-            throw OperationError.invalidArgumentCount(
-                expected: operation.arguments.count,
-                got: args.count
-            )
-        }
-
-        // Execute the operation
-        let result = try operation.execute(args: args)
-
-        storeLastResult(result)
-
+    /// Never execute a script, an import, a definition or an assignment while typing.
+    func preview(_ command: String) -> OperationResult? {
+        guard command.utf8.count <= 256, !command.contains("=") else { return nil }
+        remainingCalls = 32
+        guard let result = try? evaluate(command, previous: variableStore.get(name: "ans"), mode: .preview),
+              result.scalar != nil else { return nil }
         return result
     }
 
-    /// Execute a chain of operations (e.g., "add 5 10 | multiply 2 | sqrt")
-    private func executeChain(_ command: String) throws -> OperationResult {
-        let operations = command.components(separatedBy: "|").map {
-            $0.trimmingCharacters(in: .whitespacesAndNewlines)
+    private enum Mode { case commit, function, preview }
+
+    private func evaluate(_ command: String, previous: OperationResult?, mode: Mode) throws -> OperationResult {
+        guard command.utf8.count <= 65536, depth < 12, remainingCalls > 0 else {
+            throw OperationError.invalidValue("Calculation exceeds the nesting or length limit")
+        }
+        depth += 1
+        remainingCalls -= 1
+        defer { depth -= 1 }
+
+        var text = command.trimmingCharacters(in: .whitespacesAndNewlines)
+        if text.isEmpty { return .void }
+        if text.hasPrefix("chain ") { text = String(text.dropFirst(6)) }
+        let first = text.split(whereSeparator: \.isWhitespace).first.map(String.init) ?? ""
+        if first == "def" {
+            guard mode == .commit else { throw OperationError.invalidValue("Define a function outside the expression") }
+            let fn = try CommandText.definition(text)
+            guard registry.getOperation(name: fn.name) == nil else {
+                throw OperationError.invalidValue("That name is already a calculator command")
+            }
+            functionRegistry.define(name: fn.name, parameters: fn.parameters, body: fn.body)
+            return .string("\(fn.name)(\(fn.parameters.joined(separator: ", "))) = \(fn.body)")
+        }
+        let parts = try CommandText.split(text, separator: "|")
+        guard parts.count <= 64, !parts.contains("") else {
+            throw OperationError.parsingError("Enter a calculation on both sides of each pipe")
         }
 
-        var result: OperationResult = .void
+        var current = previous
+        for (index, part) in parts.enumerated() {
+            current = try step(part, previous: current, piped: index > 0, mode: mode).checked()
+        }
+        let value = current ?? .void
+        guard mode == .commit else { return value }
+        let administrative: Set<String> = [
+            "def", "funcs", "vars", "undef", "unset", "clear_vars", "import_vars", "import_funcs",
+            "import_session", "export_session", "export_vars", "export_funcs", "load_data", "save_data",
+            "list_datasets", "run", "eval"
+        ]
+        if parts.count > 1 || !administrative.contains(first) {
+            if case .void = value { return value }
+            variableStore.set(name: "ans", value: value)
+        }
+        return value
+    }
 
-        for (index, operation) in operations.enumerated() {
-            if index == 0 {
-                // First operation executes normally
-                result = try execute(command: operation)
-            } else {
-                // Subsequent operations use previous result as first argument
-                let components = parseCommand(operation)
-                guard !components.isEmpty else { continue }
+    private func step(_ text: String, previous: OperationResult?, piped: Bool, mode: Mode) throws -> OperationResult {
+        let words = try CommandText.split(text)
+        guard let name = words.first else { throw OperationError.parsingError("Enter a calculation") }
+        var arguments = Array(words.dropFirst())
 
-                let operationName = components[0]
-                var args = Array(components.dropFirst())
-
-                // Prepend the previous result
-                args.insert(resultToString(result), at: 0)
-
-                // Execute with substitution
-                args = try substituteVariables(args)
-
-                guard let op = registry.getOperation(name: operationName) else {
-                    throw OperationError.operationNotFound(operationName)
-                }
-
-                result = try op.execute(args: args)
-                storeLastResult(result)
+        if let eq = text.firstIndex(of: "=") {
+            let variable = text[..<eq].trimmingCharacters(in: .whitespaces)
+            if CommandText.valid(variable) {
+                let expression = String(text[text.index(after: eq)...]).trimmingCharacters(in: .whitespaces)
+                return try assign(variable, expression, previous: previous, mode: mode)
             }
         }
-
-        // Store the final result in session-scoped VariableStore
-        storeLastResult(result)
-
-        return result
-    }
-
-    private func storeLastResult(_ result: OperationResult) {
-        lastResult = result
-        variableStore.set(name: "ans", value: result)
-        variableStore.set(name: "$", value: result)
-    }
-
-    private func executeExpressionAssignment(_ command: String) throws -> OperationResult? {
-        let components = parseCommand(command)
-        if components.count >= 3, components[0] == "set" {
-            let name = components[1]
-            let expression = command
-                .dropFirst(3)
+        if name == "set" || name == "persist" {
+            guard mode == .commit, let key = arguments.first else {
+                throw OperationError.invalidValue("Use set radius 12 or persist radius")
+            }
+            let variable = key.hasPrefix("$") ? String(key.dropFirst()) : key
+            if arguments.count == 1 {
+                if name == "persist", let value = variableStore.get(name: variable) {
+                    variableStore.persist(name: variable)
+                    return value
+                }
+                if piped, let previous, CommandText.valid(variable) {
+                    variableStore.set(name: variable, value: previous, persist: name == "persist")
+                    return previous
+                }
+                throw OperationError.invalidValue("Enter a value after \(variable)")
+            }
+            let literal = text.dropFirst(name.count).drop(while: \.isWhitespace).dropFirst(key.count)
                 .trimmingCharacters(in: .whitespaces)
-                .dropFirst(name.count)
-                .trimmingCharacters(in: .whitespaces)
+            return try assign(variable, literal, previous: previous, mode: mode, persist: name == "persist")
+        }
 
-            guard isValidVariableName(name), !expression.isEmpty else {
-                return nil
+        if words.count == 1 {
+            if ["$", "ans", "$ans"].contains(name) { return try answer(previous) }
+            if let variable = variableStore.get(name: name.hasPrefix("$") ? String(name.dropFirst()) : name) { return variable }
+            if name.hasPrefix("[") { return try array(name) }
+        }
+
+        let op = registry.getOperation(name: name)
+        let function = functionRegistry.getFunction(name: name)
+        let math = arguments.first?.first.map { "+-*/%^!(×÷−".contains($0) } == true
+        if (op == nil && function == nil) || (op?.arguments.isEmpty == true && math) ||
+            (arguments.first?.first == "(" && op?.category != .calculus) {
+            if op == nil && function == nil && CommandText.valid(name) && !math && name != "pi" && name != "e" && name != "π" && name != "tau" {
+                throw OperationError.operationNotFound(name)
             }
-
-            let result = try evaluateExpression(expression)
-            variableStore.set(name: name, value: result)
-            return result
+            return .number(try scalar(Formula.parse(text), previous: previous, mode: mode))
         }
-
-        guard let equalsIndex = command.firstIndex(of: "=") else {
-            return nil
-        }
-
-        let name = command[..<equalsIndex].trimmingCharacters(in: .whitespacesAndNewlines)
-        let expression = command[command.index(after: equalsIndex)...].trimmingCharacters(in: .whitespacesAndNewlines)
-
-        guard isValidVariableName(name), !expression.isEmpty else {
-            return nil
-        }
-
-        let result = try evaluateExpression(expression)
-        variableStore.set(name: name, value: result)
-        return result
-    }
-
-    private func isValidVariableName(_ name: String) -> Bool {
-        guard let first = name.first, first.isLetter || first == "_" else {
-            return false
-        }
-        return name.allSatisfy { $0.isLetter || $0.isNumber || $0 == "_" }
-    }
-
-    private func looksLikeExpression(_ command: String) -> Bool {
-        if Double(command) != nil {
-            return true
-        }
-
-        if variableStore.exists(name: command) || command == "$" || command == "ans" {
-            return true
-        }
-
-        return command.contains { char in
-            "+-*/^()%!,".contains(char)
-        }
-    }
-
-    private func evaluateExpression(_ expression: String) throws -> OperationResult {
-        let parser = try ExpressionParser(
-            expression: expression,
-            variableResolver: { name in
-                try self.resolveExpressionVariable(name)
-            },
-            functionResolver: { name, args in
-                try self.resolveExpressionFunction(name: name, args: args)
+        if let op {
+            if mode == .preview && !Self.previewCategories.contains(op.category) {
+                throw OperationError.invalidValue("Run the command to see its result")
             }
-        )
-        return .number(try parser.parse())
-    }
-
-    private func resolveExpressionVariable(_ name: String) throws -> Double {
-        let lookupName: String
-        if name == "$" {
-            lookupName = "$"
-        } else if name.hasPrefix("$") {
-            lookupName = String(name.dropFirst())
-        } else {
-            lookupName = name
-        }
-
-        if lookupName.lowercased() == "pi" || lookupName == "π" {
-            return Double.pi
-        }
-        if lookupName.lowercased() == "e" {
-            return Darwin.M_E
-        }
-        if lookupName.lowercased() == "tau" {
-            return 2 * Double.pi
-        }
-
-        guard let value = variableStore.get(name: lookupName) else {
-            throw OperationError.variableNotFound(lookupName)
-        }
-
-        switch value {
-        case .number(let number):
-            return number
-        case .integer(let integer):
-            return Double(integer)
-        case .boolean(let bool):
-            return bool ? 1 : 0
-        default:
-            throw OperationError.invalidArgumentType(
-                argument: lookupName,
-                expected: "numeric variable",
-                got: value.description
-            )
-        }
-    }
-
-    private func resolveExpressionFunction(name: String, args: [Double]) throws -> Double {
-        let normalizedName = name.lowercased()
-
-        switch normalizedName {
-        case "sin": return sin(try requireUnary(args, name))
-        case "cos": return cos(try requireUnary(args, name))
-        case "tan": return tan(try requireUnary(args, name))
-        case "asin", "arcsin": return asin(try requireUnary(args, name))
-        case "acos", "arccos": return acos(try requireUnary(args, name))
-        case "atan", "arctan": return atan(try requireUnary(args, name))
-        case "sinh": return sinh(try requireUnary(args, name))
-        case "cosh": return cosh(try requireUnary(args, name))
-        case "tanh": return tanh(try requireUnary(args, name))
-        case "asinh": return asinh(try requireUnary(args, name))
-        case "acosh": return acosh(try requireUnary(args, name))
-        case "atanh": return atanh(try requireUnary(args, name))
-        case "sqrt": return sqrt(try requireUnary(args, name))
-        case "cbrt": return cbrt(try requireUnary(args, name))
-        case "abs": return abs(try requireUnary(args, name))
-        case "ln": return log(try requireUnary(args, name))
-        case "log", "log10": return log10(try requireUnary(args, name))
-        case "exp": return exp(try requireUnary(args, name))
-        case "floor": return floor(try requireUnary(args, name))
-        case "ceil": return ceil(try requireUnary(args, name))
-        case "round": return round(try requireUnary(args, name))
-        case "trunc": return trunc(try requireUnary(args, name))
-        case "to_radians", "radians": return try requireUnary(args, name) * Double.pi / 180
-        case "to_degrees", "degrees": return try requireUnary(args, name) * 180 / Double.pi
-        case "pow", "power":
-            guard args.count == 2 else {
-                throw OperationError.invalidArgumentCount(expected: 2, got: args.count)
+            if mode != .commit && !Self.safeCategories.contains(op.category) {
+                throw OperationError.invalidValue("Only calculations can run inside a formula")
             }
-            return pow(args[0], args[1])
-        case "atan2":
-            guard args.count == 2 else {
-                throw OperationError.invalidArgumentCount(expected: 2, got: args.count)
+            if name == "eval" || name == "run" {
+                guard arguments.count == 1 else { throw OperationError.invalidArgumentCount(expected: 1, got: arguments.count) }
+                let script = name == "run" ? try ScriptSource.load(arguments[0]) : arguments[0]
+                return try run(script, previous: previous)
             }
-            return atan2(args[0], args[1])
-        case "min":
-            guard !args.isEmpty else {
-                throw OperationError.invalidValue("min requires at least one value")
-            }
-            return args.min()!
-        case "max":
-            guard !args.isEmpty else {
-                throw OperationError.invalidValue("max requires at least one value")
-            }
-            return args.max()!
-        case "mean", "avg", "average":
-            guard !args.isEmpty else {
-                throw OperationError.invalidValue("mean requires at least one value")
-            }
-            return args.reduce(0, +) / Double(args.count)
-        default:
-            return try executeExpressionBackedFunction(name: name, args: args)
-        }
-    }
-
-    private func requireUnary(_ args: [Double], _ name: String) throws -> Double {
-        guard args.count == 1 else {
-            throw OperationError.invalidArgumentCount(expected: 1, got: args.count)
-        }
-        return args[0]
-    }
-
-    private func executeExpressionBackedFunction(name: String, args: [Double]) throws -> Double {
-        let stringArgs = args.map { resultToString(.number($0)) }
-
-        if let userFunction = functionRegistry.getFunction(name: name) {
-            let result = try executeUserFunction(userFunction, args: stringArgs)
-            return try numericResult(result, functionName: name)
         }
 
-        guard let operation = registry.getOperation(name: name) else {
-            throw OperationError.operationNotFound(name)
+        let explicit = arguments.contains { ["$", "ans", "$ans"].contains($0) }
+        if piped && !explicit { arguments.insert("$", at: 0) }
+
+        if Self.unary.contains(name), arguments.count > 1 {
+            let result = try scalar(Formula.parse(arguments.joined(separator: " ")), previous: previous, mode: mode)
+            arguments = [OperationResult.number(result).argument]
         }
-
-        if !operation.isVariadic && args.count != operation.arguments.count {
-            throw OperationError.invalidArgumentCount(expected: operation.arguments.count, got: args.count)
-        }
-
-        let result = try operation.execute(args: stringArgs)
-        return try numericResult(result, functionName: name)
-    }
-
-    private func numericResult(_ result: OperationResult, functionName: String) throws -> Double {
-        switch result {
-        case .number(let number):
-            return number
-        case .integer(let integer):
-            return Double(integer)
-        case .boolean(let bool):
-            return bool ? 1 : 0
-        default:
-            throw OperationError.invalidArgumentType(
-                argument: functionName,
-                expected: "numeric function result",
-                got: result.description
-            )
-        }
-    }
-
-    /// Parse command string into components, respecting quotes
-    private func parseCommand(_ command: String) -> [String] {
-        var components: [String] = []
-        var current = ""
-        var inQuotes = false
-
-        for char in command {
-            if char == "\"" {
-                inQuotes.toggle()
-            } else if char.isWhitespace && !inQuotes {
-                if !current.isEmpty {
-                    components.append(current)
-                    current = ""
-                }
+        var args: [String] = []
+        for token in arguments {
+            if ["get", "unset", "undef"].contains(name) {
+                args.append(token.hasPrefix("$") ? String(token.dropFirst()) : token)
+            } else if ["$", "ans", "$ans"].contains(token) {
+                args.append(try answer(previous).argument)
+            } else if token.hasPrefix("$") {
+                let key = String(token.dropFirst())
+                guard let value = variableStore.get(name: key) else { throw OperationError.variableNotFound(key) }
+                args.append(value.argument)
+            } else if let value = variableStore.get(name: token), op?.category != .plotting && op?.category != .calculus {
+                args.append(value.argument)
+            } else if Self.unary.contains(name), Double(token) == nil {
+                let n = try scalar(Formula.parse(token), previous: previous, mode: mode)
+                args.append(OperationResult.number(n).argument)
             } else {
-                current.append(char)
+                args.append(token.replacingOccurrences(of: "−", with: "-"))
             }
         }
-
-        if !current.isEmpty {
-            components.append(current)
+        if let function {
+            guard mode != .preview else { throw OperationError.invalidValue("Run to evaluate the function") }
+            return try call(function, args: args, previous: previous)
         }
-
-        return components
+        guard let op else { throw OperationError.operationNotFound(name) }
+        return try invoke(op, args: args, previous: previous, mode: mode)
     }
 
-    /// Substitute variable references in arguments
-    private func substituteVariables(_ args: [String]) throws -> [String] {
-        return try args.map { arg in
-            // Check for variable reference
-            if arg.hasPrefix("$") {
-                let varName = String(arg.dropFirst())
-
-                // Handle $ by treating it as the variable named "$"
-                // This ensures it's session-scoped through VariableStore
-                let lookupName = varName.isEmpty ? "$" : varName
-
-                // Get from variable store (which is session-scoped)
-                guard let value = variableStore.get(name: lookupName) else {
-                    throw OperationError.variableNotFound(lookupName)
-                }
-
-                return resultToString(value)
-            }
-
-            return arg
+    private func assign(_ name: String, _ expression: String, previous: OperationResult?,
+                        mode: Mode, persist: Bool = false) throws -> OperationResult {
+        guard mode == .commit, CommandText.valid(name), !expression.isEmpty else {
+            throw OperationError.invalidValue("Use a variable name followed by a value")
         }
-    }
-
-    /// Convert OperationResult to String for argument passing
-    private func resultToString(_ result: OperationResult) -> String {
-        switch result {
-        case .number(let value):
-            return "\(value)"
-        case .integer(let value):
-            return "\(value)"
-        case .string(let value):
-            return value
-        case .boolean(let value):
-            return value ? "true" : "false"
-        case .array(let values):
-            return values.map { "\($0)" }.joined(separator: ",")
-        default:
-            return result.description
-        }
-    }
-
-    /// Execute a user-defined function
-    private func executeUserFunction(_ function: UserFunction, args: [String]) throws -> OperationResult {
-        guard args.count == function.parameters.count else {
-            throw OperationError.invalidArgumentCount(
-                expected: function.parameters.count,
-                got: args.count
-            )
-        }
-
-        // Create new scope
-        variableStore.pushScope()
-
-        // Bind parameters to arguments
-        for (param, arg) in zip(function.parameters, args) {
-            // Try to parse as number, otherwise store as string
-            if let numValue = Double(arg) {
-                variableStore.set(name: param, value: .number(numValue))
-            } else {
-                variableStore.set(name: param, value: .string(arg))
-            }
-        }
-
-        // Execute function body
         let result: OperationResult
-        do {
-            result = try execute(command: function.body)
-        } catch {
-            variableStore.popScope()
-            throw error
+        if expression.first == "\"" || expression.first == "'" {
+            let words = try CommandText.split(expression)
+            guard words.count == 1 else { throw OperationError.invalidValue("Quote a single string") }
+            result = .string(words[0])
+        } else {
+            result = try evaluate(expression, previous: previous, mode: .function)
         }
-
-        // Pop scope
-        variableStore.popScope()
-
+        variableStore.set(name: name, value: result, persist: persist)
         return result
     }
-}
 
-private final class ExpressionParser {
-    private enum Token: Equatable {
-        case number(Double)
-        case identifier(String)
-        case plus
-        case minus
-        case multiply
-        case divide
-        case modulo
-        case power
-        case factorial
-        case leftParen
-        case rightParen
-        case comma
-        case end
+    private func array(_ text: String) throws -> OperationResult {
+        let data = Data(text.utf8)
+        if let values = try? JSONDecoder().decode([Double].self, from: data) { return .array(values) }
+        return .matrix(try MatrixInput.parse(text))
     }
 
-    private let tokens: [Token]
-    private let variableResolver: (String) throws -> Double
-    private let functionResolver: (String, [Double]) throws -> Double
-    private var index = 0
-
-    init(
-        expression: String,
-        variableResolver: @escaping (String) throws -> Double,
-        functionResolver: @escaping (String, [Double]) throws -> Double
-    ) throws {
-        self.tokens = try ExpressionParser.tokenize(expression)
-        self.variableResolver = variableResolver
-        self.functionResolver = functionResolver
+    private func answer(_ previous: OperationResult?) throws -> OperationResult {
+        guard let previous else { throw OperationError.invalidValue("No previous answer. Run a calculation first.") }
+        return previous
     }
 
-    func parse() throws -> Double {
-        let value = try parseAdditive()
-        guard current == .end else {
-            throw OperationError.parsingError("Unexpected token near '\(current)'")
+    private func call(_ fn: UserFunction, args: [String], previous: OperationResult?) throws -> OperationResult {
+        guard fn.parameters.count == args.count else {
+            throw OperationError.invalidArgumentCount(expected: fn.parameters.count, got: args.count)
         }
-        guard value.isFinite else {
-            throw OperationError.invalidValue("Expression result must be finite")
+        variableStore.pushScope()
+        defer { variableStore.popScope() }
+        for (key, value) in zip(fn.parameters, args) {
+            variableStore.set(name: key, value: .legacy(value))
         }
-        return value
+        return try evaluate(fn.body, previous: previous, mode: .function)
     }
 
-    private static func tokenize(_ expression: String) throws -> [Token] {
-        var tokens: [Token] = []
-        var index = expression.startIndex
-
-        while index < expression.endIndex {
-            let char = expression[index]
-
-            if char.isWhitespace {
-                index = expression.index(after: index)
-                continue
-            }
-
-            if char.isNumber || char == "." {
-                let start = index
-                var hasExponent = false
-                index = expression.index(after: index)
-
-                while index < expression.endIndex {
-                    let next = expression[index]
-                    if next.isNumber || next == "." {
-                        index = expression.index(after: index)
-                    } else if (next == "e" || next == "E") && !hasExponent {
-                        hasExponent = true
-                        index = expression.index(after: index)
-                        if index < expression.endIndex, (expression[index] == "+" || expression[index] == "-") {
-                            index = expression.index(after: index)
-                        }
-                    } else {
-                        break
-                    }
+    private func run(_ script: String, previous: OperationResult?) throws -> OperationResult {
+        guard script.utf8.count <= 65536 else { throw OperationError.invalidValue("Script too long") }
+        var last = previous
+        for (number, line) in script.components(separatedBy: "\n").enumerated() {
+            let source = line.trimmingCharacters(in: .whitespacesAndNewlines)
+            if source.isEmpty || source.hasPrefix("#") { continue }
+            do {
+                for statement in try CommandText.split(source, separator: ";") where !statement.isEmpty {
+                    last = try evaluate(statement, previous: last, mode: .commit)
                 }
-
-                let text = String(expression[start..<index])
-                tokens.append(.number(Double(text) ?? .nan))
-                continue
+            } catch {
+                throw OperationError.executionError("Line \(number + 1) · \(error.localizedDescription)")
             }
-
-            if char.isLetter || char == "_" || char == "$" || char == "π" {
-                let start = index
-                index = expression.index(after: index)
-                while index < expression.endIndex {
-                    let next = expression[index]
-                    if next.isLetter || next.isNumber || next == "_" {
-                        index = expression.index(after: index)
-                    } else {
-                        break
-                    }
-                }
-                tokens.append(.identifier(String(expression[start..<index])))
-                continue
-            }
-
-            switch char {
-            case "+": tokens.append(.plus)
-            case "-": tokens.append(.minus)
-            case "*", "×": tokens.append(.multiply)
-            case "/", "÷": tokens.append(.divide)
-            case "%": tokens.append(.modulo)
-            case "^": tokens.append(.power)
-            case "!": tokens.append(.factorial)
-            case "(": tokens.append(.leftParen)
-            case ")": tokens.append(.rightParen)
-            case ",": tokens.append(.comma)
-            default:
-                throw OperationError.parsingError("Unsupported character '\(char)' in expression")
-            }
-            index = expression.index(after: index)
         }
-
-        tokens.append(.end)
-        return tokens
+        return last ?? .void
     }
 
-    private var current: Token {
-        tokens[index]
+    private static let unary: Set<String> = ["sin", "cos", "tan", "sqrt", "abs", "ln", "log10",
+        "exp", "ceil", "floor", "trunc", "to_degrees", "to_radians", "factorial"]
+    private static let previewCategories: Set<OperationCategory> = [.basicArithmetic, .advancedMath, .constants,
+        .trigonometry, .conversions, .geometry, .statistics]
+    private static let safeCategories = previewCategories.union([.complexNumbers, .calculus, .combinatorics,
+        .controlFlow, .numberTheory, .matrix])
+
+    func numeric(_ expression: Formula, bindings: [String: Double] = [:]) throws -> Double {
+        try scalar(expression, previous: variableStore.get(name: "ans"), mode: .preview, bindings: bindings)
     }
 
-    @discardableResult
-    private func consume(_ token: Token) -> Bool {
-        guard current == token else {
-            return false
-        }
-        index += 1
-        return true
+    private func scalar(_ formula: Formula, previous: OperationResult?, mode: Mode,
+                        bindings: [String: Double] = [:]) throws -> Double {
+        try formula.evaluate(lookup: { name in
+            let key = name.hasPrefix("$") && name != "$" ? String(name.dropFirst()) : name
+            if let bound = bindings[key] { return bound }
+            if key == "$" || key == "ans" {
+                guard let result = try self.answer(previous).scalar else { throw OperationError.invalidValue("The previous answer isn't a number") }
+                return result
+            }
+            if let n = self.variableStore.get(name: key)?.scalar { return n }
+            if key == "π" { return Double.pi }
+            if let constant = self.registry.getOperation(name: key.lowercased()), constant.arguments.isEmpty,
+               constant.category == .constants || ["pi", "e"].contains(constant.name),
+               let number = try constant.execute(args: []).scalar { return number }
+            throw OperationError.variableNotFound(key)
+        }, call: { name, numbers in
+            let aliases = ["pow": "power", "avg": "mean", "average": "mean", "arcsin": "asin", "arccos": "acos",
+                           "arctan": "atan", "radians": "to_radians", "degrees": "to_degrees"]
+            let key = aliases[name] ?? name.lowercased()
+            if key == "cbrt", numbers.count == 1 { return cbrt(numbers[0]) }
+            if key == "sqrt", numbers.count == 1 { return sqrt(numbers[0]) }
+            let args = numbers.map { OperationResult.number($0).argument }
+            let result: OperationResult
+            if let fn = self.functionRegistry.getFunction(name: name), mode != .preview {
+                result = try self.call(fn, args: args, previous: previous)
+            } else if let op = self.registry.getOperation(name: key),
+                      (mode == .preview ? Self.previewCategories : Self.safeCategories).contains(op.category) {
+                result = try self.invoke(op, args: args, previous: previous, mode: mode)
+            } else { throw OperationError.operationNotFound(name) }
+            guard let n = result.scalar else { throw OperationError.invalidValue("\(name) does not return a number") }
+            return n
+        })
     }
 
-    private func parseAdditive() throws -> Double {
-        var value = try parseMultiplicative()
-
-        while true {
-            if consume(.plus) {
-                value += try parseMultiplicative()
-            } else if consume(.minus) {
-                value -= try parseMultiplicative()
-            } else {
-                return value
+    private func invoke(_ op: CalculatorOperation, args: [String], previous: OperationResult?, mode: Mode) throws -> OperationResult {
+        if op.category == .matrix { return try MatrixInput.invoke(op, args) }
+        if op.name == "partial" && args.count == 3 { return try DerivativeOperation.execute(args: args) }
+        var values = args
+        if op.isVariadic && !["divergence", "correlation_matrix", "plot_scatter"].contains(op.name) {
+            values = try args.flatMap { text -> [String] in
+                guard text.hasPrefix("[") && !text.hasPrefix("[[") else { return [text] }
+                guard text.hasSuffix("]") else { throw OperationError.invalidValue("Invalid list") }
+                return text.dropFirst().dropLast().components(separatedBy: ",").map { $0.trimmingCharacters(in: .whitespaces) }
             }
         }
-    }
-
-    private func parseMultiplicative() throws -> Double {
-        var value = try parseUnary()
-
-        while true {
-            if consume(.multiply) {
-                value *= try parseUnary()
-            } else if consume(.divide) {
-                let divisor = try parseUnary()
-                guard divisor != 0 else {
-                    throw OperationError.divisionByZero
-                }
-                value /= divisor
-            } else if consume(.modulo) {
-                let divisor = try parseUnary()
-                guard divisor != 0 else {
-                    throw OperationError.divisionByZero
-                }
-                value.formTruncatingRemainder(dividingBy: divisor)
-            } else {
-                return value
-            }
-        }
-    }
-
-    private func parsePower() throws -> Double {
-        let base = try parsePostfix()
-        if consume(.power) {
-            return pow(base, try parseUnary())
-        }
-        return base
-    }
-
-    private func parseUnary() throws -> Double {
-        if consume(.plus) {
-            return try parseUnary()
-        }
-        if consume(.minus) {
-            let value = try parseUnary()
-            return -value
-        }
-        return try parsePower()
-    }
-
-    private func parsePostfix() throws -> Double {
-        var value = try parsePrimary()
-
-        while consume(.factorial) {
-            guard value >= 0, value.rounded() == value else {
-                throw OperationError.invalidValue("Factorial requires a non-negative integer")
-            }
-            guard value <= 20 else {
-                throw OperationError.invalidValue("Factorial input too large (max 20)")
-            }
-            value = factorial(Int(value))
-        }
-
-        return value
-    }
-
-    private func parsePrimary() throws -> Double {
-        switch current {
-        case .number(let value):
-            index += 1
-            guard value.isFinite else {
-                throw OperationError.invalidValue("Invalid number")
-            }
-            return value
-
-        case .identifier(let name):
-            index += 1
-            if consume(.leftParen) {
-                let args = try parseFunctionArguments()
-                return try functionResolver(name, args)
-            }
-            return try variableResolver(name)
-
-        case .leftParen:
-            index += 1
-            let value = try parseAdditive()
-            guard consume(.rightParen) else {
-                throw OperationError.parsingError("Missing closing parenthesis")
-            }
-            return value
-
-        default:
-            throw OperationError.parsingError("Expected number, variable, or function")
-        }
-    }
-
-    private func parseFunctionArguments() throws -> [Double] {
-        if consume(.rightParen) {
-            return []
-        }
-
-        var args: [Double] = []
-        while true {
-            args.append(try parseAdditive())
-            if consume(.comma) {
-                continue
-            }
-            guard consume(.rightParen) else {
-                throw OperationError.parsingError("Missing closing parenthesis")
-            }
-            return args
-        }
-    }
-
-    private func factorial(_ value: Int) -> Double {
-        guard value > 1 else {
-            return 1
-        }
-        return Double((2...value).reduce(1, *))
+        return try op.execute(args: values)
     }
 }

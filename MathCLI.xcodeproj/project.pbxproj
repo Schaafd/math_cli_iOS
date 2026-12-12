@@ -7,6 +7,11 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		8E0140470CFF05496830D99E /* Commands.json in Resources */ = {isa = PBXBuildFile; fileRef = 7FD2A6FA560416BD9C944D70 /* Commands.json */; };
+		BBBF457D1B23787145760AAE /* MatrixInput.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A9C4C98779E892070892F15 /* MatrixInput.swift */; };
+		70E96570EF6D0715EDC22AD6 /* Formula.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C047D990C91255D60735073 /* Formula.swift */; };
+		62C7BCDBDA91EEDBB279D844 /* ExtendedStatistics.swift in Sources */ = {isa = PBXBuildFile; fileRef = B17774D3110C62326056E884 /* ExtendedStatistics.swift */; };
+		C3C79FC72BB7884BE1560D5E /* AdditionalOperations.swift in Sources */ = {isa = PBXBuildFile; fileRef = B75D19CBF7349E0CE61A0135 /* AdditionalOperations.swift */; };
 		EB877A4A2EC041C7003BF8AD /* Session.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB877A492EC041C7003BF8AD /* Session.swift */; };
 		EBB166DE2EC03B30004459D0 /* MatrixOperationsTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = EBB166DD2EC03B30004459D0 /* MatrixOperationsTest.swift */; };
 		EBB62D812EB7C95500DCAECA /* OperationRegistry.swift in Sources */ = {isa = PBXBuildFile; fileRef = EBB62D802EB7C95500DCAECA /* OperationRegistry.swift */; };
@@ -62,6 +67,11 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		7FD2A6FA560416BD9C944D70 /* Commands.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = Resources/Commands.json; sourceTree = "<group>"; };
+		2A9C4C98779E892070892F15 /* MatrixInput.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MatrixInput.swift; sourceTree = "<group>"; };
+		6C047D990C91255D60735073 /* Formula.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Formula.swift; sourceTree = "<group>"; };
+		B17774D3110C62326056E884 /* ExtendedStatistics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExtendedStatistics.swift; sourceTree = "<group>"; };
+		B75D19CBF7349E0CE61A0135 /* AdditionalOperations.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdditionalOperations.swift; sourceTree = "<group>"; };
 		EB877A492EC041C7003BF8AD /* Session.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Session.swift; sourceTree = "<group>"; };
 		EB937D022EB714A000544AFD /* MathCLI.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MathCLI.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		EB937D132EB714A100544AFD /* MathCLITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = MathCLITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -165,6 +175,7 @@
 		EB937D322EB7178200544AFD /* MathCLI */ = {
 			isa = PBXGroup;
 			children = (
+				7FD2A6FA560416BD9C944D70 /* Commands.json */,
 				EB937D582EB721DE00544AFD /* Utils */,
 				EB937D542EB721C800544AFD /* UI */,
 				EB937D532EB721C300544AFD /* Services */,
@@ -198,6 +209,10 @@
 		EB937D352EB71FE800544AFD /* Engine */ = {
 			isa = PBXGroup;
 			children = (
+				2A9C4C98779E892070892F15 /* MatrixInput.swift */,
+				6C047D990C91255D60735073 /* Formula.swift */,
+				B17774D3110C62326056E884 /* ExtendedStatistics.swift */,
+				B75D19CBF7349E0CE61A0135 /* AdditionalOperations.swift */,
 				EBB62D7F2EB7C95500DCAECA /* OperationExecutor.swift */,
 				EBB62D802EB7C95500DCAECA /* OperationRegistry.swift */,
 			);
@@ -628,6 +643,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				8E0140470CFF05496830D99E /* Commands.json in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -652,6 +668,10 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				BBBF457D1B23787145760AAE /* MatrixInput.swift in Sources */,
+				70E96570EF6D0715EDC22AD6 /* Formula.swift in Sources */,
+				62C7BCDBDA91EEDBB279D844 /* ExtendedStatistics.swift in Sources */,
+				C3C79FC72BB7884BE1560D5E /* AdditionalOperations.swift in Sources */,
 				EB877A4A2EC041C7003BF8AD /* Session.swift in Sources */,
 				EBB62D812EB7C95500DCAECA /* OperationRegistry.swift in Sources */,
 				EBB62DA02EB7CA5100DCAECA /* MatrixOperations.swift in Sources */,
@@ -760,6 +780,9 @@
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+ttttOTHER_SWIFT_FLAGS = "$(inherited) -Xcc -DACCELERATE_NEW_LAPACK";
+ttttINFOPLIST_KEY_UIFileSharingEnabled = YES;
+ttttINFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = YES;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_OBJC_BRIDGING_HEADER = "MathCLI/App/MathCLI-Bridging-Header.h";
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
@@ -810,6 +833,9 @@
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+ttttOTHER_SWIFT_FLAGS = "$(inherited) -Xcc -DACCELERATE_NEW_LAPACK";
+ttttINFOPLIST_KEY_UIFileSharingEnabled = YES;
+ttttINFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = YES;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_OBJC_BRIDGING_HEADER = "MathCLI/App/MathCLI-Bridging-Header.h";
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;

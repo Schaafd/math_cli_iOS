@@ -167,7 +167,7 @@ struct GallonsToLitersOperation: MathOperation {
 
     static func execute(args: [Any]) throws -> OperationResult {
         let gallons = try parseDouble(args[0], argumentName: "gallons")
-        return .number(gallons * 3.78541)
+        return .number(gallons * 3.785411784)
     }
 }
 
@@ -179,7 +179,7 @@ struct LitersToGallonsOperation: MathOperation {
 
     static func execute(args: [Any]) throws -> OperationResult {
         let liters = try parseDouble(args[0], argumentName: "liters")
-        return .number(liters / 3.78541)
+        return .number(liters / 3.785411784)
     }
 }
 
@@ -441,7 +441,7 @@ struct PsiToPascalOperation: MathOperation {
 
     static func execute(args: [Any]) throws -> OperationResult {
         let psi = try parseDouble(args[0], argumentName: "psi")
-        return .number(psi * 6894.76)
+        return .number(psi * 6894.757293168)
     }
 }
 
@@ -453,7 +453,7 @@ struct PascalToPsiOperation: MathOperation {
 
     static func execute(args: [Any]) throws -> OperationResult {
         let pascal = try parseDouble(args[0], argumentName: "pascal")
-        return .number(pascal / 6894.76)
+        return .number(pascal / 6894.757293168)
     }
 }
 

@@ -1,0 +1,1555 @@
+{
+  "source": "b76c1c98f4bd67eee5b348c25e09d8c0940a9592",
+  "samples": [
+    {
+      "input": "abs -12",
+      "value": 12
+    },
+    {
+      "input": "acos 0.5",
+      "value": 1.0471975511965976
+    },
+    {
+      "input": "acosh 2",
+      "value": 1.3169578969248166
+    },
+    {
+      "input": "add 38 4",
+      "value": 42
+    },
+    {
+      "input": "add_column 5 1 3 7",
+      "value": [
+        6,
+        8,
+        12
+      ]
+    },
+    {
+      "input": "aggregate_data mean 4 8 12",
+      "value": 8
+    },
+    {
+      "input": "and true false",
+      "value": false
+    },
+    {
+      "input": "area_circle 5",
+      "value": 78.53981633974483
+    },
+    {
+      "input": "area_rectangle 6 4",
+      "value": 24
+    },
+    {
+      "input": "area_regular_polygon 6 2",
+      "value": 10.392304845413266
+    },
+    {
+      "input": "area_square 5",
+      "value": 25
+    },
+    {
+      "input": "area_triangle 6 4",
+      "value": 12.0
+    },
+    {
+      "input": "area_triangle_heron 3 4 5",
+      "value": 6.0
+    },
+    {
+      "input": "asin 0.5",
+      "value": 0.5235987755982988
+    },
+    {
+      "input": "asinh 0.5",
+      "value": 0.48121182505960347
+    },
+    {
+      "input": "atan 0.5",
+      "value": 0.46364760900080615
+    },
+    {
+      "input": "atan2 1 1",
+      "value": 0.7853981633974483
+    },
+    {
+      "input": "atanh 0.5",
+      "value": 0.5493061443340549
+    },
+    {
+      "input": "avogadro",
+      "value": 6.02214076e+23
+    },
+    {
+      "input": "bar_to_pascal 10",
+      "value": 1000000
+    },
+    {
+      "input": "bell_number 8",
+      "value": 4140
+    },
+    {
+      "input": "boltzmann",
+      "value": 1.380649e-23
+    },
+    {
+      "input": "bytes_to_gb 1024",
+      "value": 9.5367431640625e-07
+    },
+    {
+      "input": "bytes_to_kb 1024",
+      "value": 1.0
+    },
+    {
+      "input": "bytes_to_mb 1024",
+      "value": 0.0009765625
+    },
+    {
+      "input": "bytes_to_tb 1024",
+      "value": 9.313225746154785e-10
+    },
+    {
+      "input": "cadd 3 4 1 2",
+      "value": {
+        "real": 4.0,
+        "imaginary": 6.0
+      }
+    },
+    {
+      "input": "calories_to_joules 10",
+      "value": 41.84
+    },
+    {
+      "input": "catalan 8",
+      "value": 1430
+    },
+    {
+      "input": "ccos 3 4",
+      "value": {
+        "real": -27.034945603074224,
+        "imaginary": -3.8511533348117775
+      }
+    },
+    {
+      "input": "cdiv 3 4 1 2",
+      "value": {
+        "real": 2.2,
+        "imaginary": -0.4
+      }
+    },
+    {
+      "input": "ceil -3.75",
+      "value": -3
+    },
+    {
+      "input": "celsius_to_fahrenheit 20",
+      "value": 68.0
+    },
+    {
+      "input": "celsius_to_kelvin 10",
+      "value": 283.15
+    },
+    {
+      "input": "centimeters_to_inches 10",
+      "value": 3.937007874015748
+    },
+    {
+      "input": "cexp 3 4",
+      "value": {
+        "real": -13.128783081462158,
+        "imaginary": -15.200784463067956
+      }
+    },
+    {
+      "input": "circumference 5",
+      "value": 31.41592653589793
+    },
+    {
+      "input": "cis 1.5",
+      "value": {
+        "real": 0.0707372016677029,
+        "imaginary": 0.9974949866040544
+      }
+    },
+    {
+      "input": "clog 3 4",
+      "value": {
+        "real": 1.6094379124341003,
+        "imaginary": 0.9272952180016122
+      }
+    },
+    {
+      "input": "cmul 3 4 1 2",
+      "value": {
+        "real": -5.0,
+        "imaginary": 10.0
+      }
+    },
+    {
+      "input": "combinations 6 2",
+      "value": 15
+    },
+    {
+      "input": "conjugate 3 4",
+      "value": {
+        "real": 3.0,
+        "imaginary": -4.0
+      }
+    },
+    {
+      "input": "correlation_matrix 1,2,3 3,6,9",
+      "value": 1.0
+    },
+    {
+      "input": "cos 1",
+      "value": 0.5403023058681398
+    },
+    {
+      "input": "cosh 0.5",
+      "value": 1.1276259652063807
+    },
+    {
+      "input": "count 2 4 4 6 9",
+      "value": 5
+    },
+    {
+      "input": "cpower 3 4 1 2",
+      "value": {
+        "real": -0.41981317556195746,
+        "imaginary": -0.6604516942073323
+      }
+    },
+    {
+      "input": "csin 3 4",
+      "value": {
+        "real": 3.853738037919377,
+        "imaginary": -27.016813258003936
+      }
+    },
+    {
+      "input": "csqrt 3 4",
+      "value": {
+        "real": 2.0,
+        "imaginary": 1.0
+      }
+    },
+    {
+      "input": "csub 3 4 1 2",
+      "value": {
+        "real": 2.0,
+        "imaginary": 2.0
+      }
+    },
+    {
+      "input": "ctan 3 4",
+      "value": {
+        "real": -0.0001873462046294784,
+        "imaginary": 0.999355987381473
+      }
+    },
+    {
+      "input": "data_info 2 4 6",
+      "value": "Total: 3, Numeric: 3, Non-numeric: 0"
+    },
+    {
+      "input": "days_to_hours 10",
+      "value": 240
+    },
+    {
+      "input": "derivative 3 2 5",
+      "value": 30
+    },
+    {
+      "input": "derivative2 3 3 4",
+      "value": 72
+    },
+    {
+      "input": "describe_data 2 4 4 6 9",
+      "value": "Count: 5\nMean: 5.0\nStd Dev: 2.3664319132398464\nMin: 2.0\n25%: 4.0\n50% (Median): 4.0\n75%: 6.0\nMax: 9.0"
+    },
+    {
+      "input": "det [[2,1],[1,2]]",
+      "value": 3
+    },
+    {
+      "input": "detect_outliers 1 2 3 4 5 6 99",
+      "value": [
+        99
+      ]
+    },
+    {
+      "input": "diagonal 2 4 6",
+      "value": [
+        [
+          2,
+          0,
+          0
+        ],
+        [
+          0,
+          4,
+          0
+        ],
+        [
+          0,
+          0,
+          6
+        ]
+      ]
+    },
+    {
+      "input": "digit_sum 12345",
+      "value": 15
+    },
+    {
+      "input": "distance 1 1 4 5",
+      "value": 5.0
+    },
+    {
+      "input": "distance3d 0 0 0 3 4 12",
+      "value": 13.0
+    },
+    {
+      "input": "divergence 0,1,4 0,2,4",
+      "value": [
+        3.0,
+        4.0,
+        5.0
+      ]
+    },
+    {
+      "input": "divide 126 3",
+      "value": 42.0
+    },
+    {
+      "input": "divisors 12",
+      "value": [
+        1,
+        2,
+        3,
+        4,
+        6,
+        12
+      ]
+    },
+    {
+      "input": "drop_column 1 2 4 6",
+      "value": [
+        2,
+        6
+      ]
+    },
+    {
+      "input": "e",
+      "value": 2.718281828459045
+    },
+    {
+      "input": "eigenvalues [[2,1],[1,2]]",
+      "value": [
+        3.0,
+        1.0
+      ]
+    },
+    {
+      "input": "eigenvectors [[2,1],[1,2]]",
+      "value": [
+        [
+          0.7071067811865475,
+          -0.7071067811865475
+        ],
+        [
+          0.7071067811865475,
+          0.7071067811865475
+        ]
+      ]
+    },
+    {
+      "input": "eq 12 8",
+      "value": false
+    },
+    {
+      "input": "euler_phi 12",
+      "value": 4
+    },
+    {
+      "input": "exp 2",
+      "value": 7.38905609893065
+    },
+    {
+      "input": "factorial 5",
+      "value": 120
+    },
+    {
+      "input": "fahrenheit_to_celsius 68",
+      "value": 20.0
+    },
+    {
+      "input": "feet_to_meters 10",
+      "value": 3.0479999999999996
+    },
+    {
+      "input": "fibonacci 10",
+      "value": 55
+    },
+    {
+      "input": "filter_data 5 3 5 7 9",
+      "value": [
+        7,
+        9
+      ]
+    },
+    {
+      "input": "floor -3.75",
+      "value": -4
+    },
+    {
+      "input": "gallons_to_liters 10",
+      "value": 37.85411784
+    },
+    {
+      "input": "gb_to_bytes 10",
+      "value": 10737418240
+    },
+    {
+      "input": "gcd 84 126",
+      "value": 42
+    },
+    {
+      "input": "geometric_mean 2 4 4 6 9",
+      "value": 4.44128606984584
+    },
+    {
+      "input": "golden_ratio",
+      "value": 1.618033988749895
+    },
+    {
+      "input": "gradient 0 1 4 9",
+      "value": [
+        1,
+        2.0,
+        4.0,
+        5
+      ]
+    },
+    {
+      "input": "gt 12 8",
+      "value": true
+    },
+    {
+      "input": "gte 12 8",
+      "value": true
+    },
+    {
+      "input": "harmonic_mean 2 4 4 6 9",
+      "value": 3.9130434782608696
+    },
+    {
+      "input": "hours_to_seconds 10",
+      "value": 36000
+    },
+    {
+      "input": "identity 3",
+      "value": [
+        [
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0
+        ]
+      ]
+    },
+    {
+      "input": "if true 42 0",
+      "value": 42
+    },
+    {
+      "input": "imag_part 3 4",
+      "value": 4.0
+    },
+    {
+      "input": "inches_to_centimeters 10",
+      "value": 25.4
+    },
+    {
+      "input": "integrate 3 2 0 2",
+      "value": 8.0
+    },
+    {
+      "input": "integrate_symbolic 6 2",
+      "value": "2*x**3"
+    },
+    {
+      "input": "inverse [[2,1],[1,2]]",
+      "value": [
+        [
+          0.6666666666666666,
+          -0.3333333333333333
+        ],
+        [
+          -0.3333333333333333,
+          0.6666666666666666
+        ]
+      ]
+    },
+    {
+      "input": "is_bool true",
+      "value": true
+    },
+    {
+      "input": "is_even 12",
+      "value": true
+    },
+    {
+      "input": "is_number 42",
+      "value": true
+    },
+    {
+      "input": "is_odd 12",
+      "value": false
+    },
+    {
+      "input": "is_perfect_square 81",
+      "value": true
+    },
+    {
+      "input": "is_prime 17",
+      "value": true
+    },
+    {
+      "input": "is_string hello",
+      "value": true
+    },
+    {
+      "input": "joules_to_calories 10",
+      "value": 2.390057361376673
+    },
+    {
+      "input": "joules_to_kwh 10",
+      "value": 2.777777777777778e-06
+    },
+    {
+      "input": "kb_to_bytes 10",
+      "value": 10240
+    },
+    {
+      "input": "kelvin_to_celsius 10",
+      "value": -263.15
+    },
+    {
+      "input": "kilograms_to_pounds 10",
+      "value": 22.046226218487757
+    },
+    {
+      "input": "kilometers_to_miles 10",
+      "value": 6.2137119223733395
+    },
+    {
+      "input": "kph_to_mph 10",
+      "value": 6.2137119223733395
+    },
+    {
+      "input": "kwh_to_joules 10",
+      "value": 36000000
+    },
+    {
+      "input": "laplacian 0 1 4 9",
+      "value": [
+        2,
+        2
+      ]
+    },
+    {
+      "input": "lcm 6 8",
+      "value": 24
+    },
+    {
+      "input": "limit 3 2 4",
+      "value": 48
+    },
+    {
+      "input": "liters_to_gallons 10",
+      "value": 2.6417205235814842
+    },
+    {
+      "input": "log 100 10",
+      "value": 2.0
+    },
+    {
+      "input": "lt 12 8",
+      "value": false
+    },
+    {
+      "input": "lte 12 8",
+      "value": false
+    },
+    {
+      "input": "magnitude 3 4",
+      "value": 5.0
+    },
+    {
+      "input": "matrix_multiply [[1,2],[3,4]] [[5],[6]]",
+      "value": [
+        [
+          17
+        ],
+        [
+          39
+        ]
+      ]
+    },
+    {
+      "input": "max 2 4 4 6 9",
+      "value": 9
+    },
+    {
+      "input": "mb_to_bytes 10",
+      "value": 10485760
+    },
+    {
+      "input": "mean 2 4 4 6 9",
+      "value": 5
+    },
+    {
+      "input": "median 2 4 4 6 9",
+      "value": 4
+    },
+    {
+      "input": "merge_data 1 2 3 4",
+      "value": [
+        1,
+        2,
+        3,
+        4
+      ]
+    },
+    {
+      "input": "meters_to_feet 10",
+      "value": 32.808398950131235
+    },
+    {
+      "input": "miles_to_kilometers 10",
+      "value": 16.09344
+    },
+    {
+      "input": "min 2 4 4 6 9",
+      "value": 2
+    },
+    {
+      "input": "minutes_to_seconds 10",
+      "value": 600
+    },
+    {
+      "input": "missing_values 1 0 2",
+      "value": 0
+    },
+    {
+      "input": "mobius 30",
+      "value": -1
+    },
+    {
+      "input": "mod 17 5",
+      "value": 2
+    },
+    {
+      "input": "mode 2 4 4 6 9",
+      "value": 4
+    },
+    {
+      "input": "mph_to_kph 10",
+      "value": 16.09344
+    },
+    {
+      "input": "multiply 6 7",
+      "value": 42
+    },
+    {
+      "input": "neq 12 8",
+      "value": true
+    },
+    {
+      "input": "next_prime 8",
+      "value": 11
+    },
+    {
+      "input": "normalize_data 3 1 1 5",
+      "value": [
+        0.5,
+        0.0,
+        0.0,
+        1.0
+      ]
+    },
+    {
+      "input": "not false",
+      "value": true
+    },
+    {
+      "input": "ones 2 3",
+      "value": [
+        [
+          1.0,
+          1.0,
+          1.0
+        ],
+        [
+          1.0,
+          1.0,
+          1.0
+        ]
+      ]
+    },
+    {
+      "input": "or true false",
+      "value": true
+    },
+    {
+      "input": "partial 3 2 4",
+      "value": 24
+    },
+    {
+      "input": "partition 8",
+      "value": 22
+    },
+    {
+      "input": "pascal_to_bar 10",
+      "value": 0.0001
+    },
+    {
+      "input": "pascal_to_psi 10",
+      "value": 0.0014503773773020922
+    },
+    {
+      "input": "perfect_number 28",
+      "value": true
+    },
+    {
+      "input": "perimeter_rectangle 6 4",
+      "value": 20
+    },
+    {
+      "input": "permutations 6 2",
+      "value": 30
+    },
+    {
+      "input": "phase 3 4",
+      "value": 0.9272952180016122
+    },
+    {
+      "input": "pi",
+      "value": 3.141592653589793
+    },
+    {
+      "input": "planck",
+      "value": 6.62607015e-34
+    },
+    {
+      "input": "polar 2 1.5",
+      "value": [
+        2.5,
+        0.6435011087932844
+      ]
+    },
+    {
+      "input": "pop_std_dev 2 4 4 6 9",
+      "value": 2.3664319132398464
+    },
+    {
+      "input": "pop_variance 2 4 4 6 9",
+      "value": 5.6
+    },
+    {
+      "input": "pounds_to_kilograms 10",
+      "value": 4.535923700000001
+    },
+    {
+      "input": "power 2 10",
+      "value": 1024
+    },
+    {
+      "input": "prime_count 100",
+      "value": 25
+    },
+    {
+      "input": "prime_factors 84",
+      "value": {
+        "2": 2,
+        "3": 1,
+        "7": 1
+      }
+    },
+    {
+      "input": "product 2 4 4 6 9",
+      "value": 1728
+    },
+    {
+      "input": "psi_to_pascal 10",
+      "value": 68947.57293168361
+    },
+    {
+      "input": "pythagorean 3 4",
+      "value": 5.0
+    },
+    {
+      "input": "pythagorean_side 5 3",
+      "value": 4.0
+    },
+    {
+      "input": "range 2 4 4 6 9",
+      "value": 7
+    },
+    {
+      "input": "rank [[2,1],[1,2]]",
+      "value": 2
+    },
+    {
+      "input": "real_part 3 4",
+      "value": 3.0
+    },
+    {
+      "input": "rectangular 3 4",
+      "value": [
+        5.0,
+        0.9272952180016122
+      ]
+    },
+    {
+      "input": "reverse_number 12345",
+      "value": 54321
+    },
+    {
+      "input": "rolling_mean 3 2 4 8 10 14",
+      "value": [
+        4.666666666666667,
+        7.333333333333333,
+        10.666666666666666
+      ]
+    },
+    {
+      "input": "round 3.14159 3",
+      "value": 3.142
+    },
+    {
+      "input": "seconds_to_milliseconds 10",
+      "value": 10000
+    },
+    {
+      "input": "series 0 10 2",
+      "value": [
+        0,
+        2,
+        4,
+        6,
+        8,
+        10
+      ]
+    },
+    {
+      "input": "sin 1",
+      "value": 0.8414709848078965
+    },
+    {
+      "input": "sinh 0.5",
+      "value": 0.5210953054937474
+    },
+    {
+      "input": "solve_ode 2 1 0 4 4",
+      "value": [
+        1.0,
+        3.0,
+        5.0,
+        7.0,
+        9.0
+      ]
+    },
+    {
+      "input": "sort_data true 8 6 7 5",
+      "value": [
+        5,
+        6,
+        7,
+        8
+      ]
+    },
+    {
+      "input": "speed_of_light",
+      "value": 299792458
+    },
+    {
+      "input": "sqrt 144",
+      "value": 12.0
+    },
+    {
+      "input": "std_dev 2 4 4 6 9",
+      "value": 2.6457513110645907
+    },
+    {
+      "input": "stirling 6 2",
+      "value": 31
+    },
+    {
+      "input": "subtract 50 8",
+      "value": 42
+    },
+    {
+      "input": "sum 2 4 4 6 9",
+      "value": 25
+    },
+    {
+      "input": "surface_area_sphere 5",
+      "value": 314.1592653589793
+    },
+    {
+      "input": "tan 0.75",
+      "value": 0.9315964599440724
+    },
+    {
+      "input": "tanh 0.5",
+      "value": 0.46211715726000974
+    },
+    {
+      "input": "taylor sin 1 3",
+      "value": 0.8416666666666667
+    },
+    {
+      "input": "tb_to_bytes 10",
+      "value": 10995116277760
+    },
+    {
+      "input": "time_series_analysis 1 4 2 6 3 8",
+      "value": "Trend: y = 1.0285714285714285x + 1.4285714285714288"
+    },
+    {
+      "input": "to_degrees 1.5707963",
+      "value": 89.99999846476551
+    },
+    {
+      "input": "to_radians 90",
+      "value": 1.5707963267948966
+    },
+    {
+      "input": "totient 12",
+      "value": 4
+    },
+    {
+      "input": "trace [[2,1],[1,2]]",
+      "value": 4
+    },
+    {
+      "input": "transpose [[1,2,3],[4,5,6]]",
+      "value": [
+        [
+          1,
+          4
+        ],
+        [
+          2,
+          5
+        ],
+        [
+          3,
+          6
+        ]
+      ]
+    },
+    {
+      "input": "trunc -3.75",
+      "value": -3
+    },
+    {
+      "input": "unique_values 4 2 4 1",
+      "value": [
+        1,
+        2,
+        4
+      ]
+    },
+    {
+      "input": "variance 2 4 4 6 9",
+      "value": 7
+    },
+    {
+      "input": "volume_cylinder 6 4",
+      "value": 452.3893421169302
+    },
+    {
+      "input": "volume_sphere 5",
+      "value": 523.5987755982989
+    },
+    {
+      "input": "weeks_to_days 10",
+      "value": 70
+    },
+    {
+      "input": "years_to_days 10",
+      "value": 3652.5
+    },
+    {
+      "input": "zeros 2 3",
+      "value": [
+        [
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0
+        ]
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "name": "precedence",
+      "steps": [
+        {
+          "input": "7 + 9 * 2",
+          "value": 25
+        },
+        {
+          "input": "ans / 5",
+          "value": 5
+        },
+        {
+          "input": "$ ^ 2",
+          "value": 25
+        }
+      ]
+    },
+    {
+      "name": "factorials",
+      "steps": [
+        {
+          "input": "(2+1)! + 4!",
+          "value": 30
+        },
+        {
+          "input": "factorial 0",
+          "value": 1
+        },
+        {
+          "input": "factorial 3.5",
+          "error": true
+        },
+        {
+          "input": "ans + 9",
+          "value": 10
+        }
+      ]
+    },
+    {
+      "name": "chains",
+      "steps": [
+        {
+          "input": "add 7 2 | multiply 4 | subtract 6",
+          "value": 30
+        },
+        {
+          "input": "ans + 1",
+          "value": 31
+        }
+      ]
+    },
+    {
+      "name": "assignments",
+      "steps": [
+        {
+          "input": "radius = 12",
+          "value": 12
+        },
+        {
+          "input": "pi * radius ^ 2",
+          "value": 452.3893421169302
+        },
+        {
+          "input": "set x 7 + 9"
+        },
+        {
+          "input": "multiply $x 2",
+          "value": 32
+        }
+      ]
+    },
+    {
+      "name": "functions",
+      "steps": [
+        {
+          "input": "def double x = multiply $x 2"
+        },
+        {
+          "input": "double 21",
+          "value": 42
+        }
+      ]
+    },
+    {
+      "name": "explicit logarithm bases",
+      "steps": [
+        {
+          "input": "log 1000 10",
+          "value": 3
+        },
+        {
+          "input": "log 16 2",
+          "value": 4
+        }
+      ]
+    },
+    {
+      "name": "geometry",
+      "steps": [
+        {
+          "input": "pythagorean 3 4",
+          "value": 5
+        },
+        {
+          "input": "area_circle 2",
+          "value": 12.566370614359172
+        },
+        {
+          "input": "area_triangle_heron 3 4 5",
+          "value": 6
+        }
+      ]
+    },
+    {
+      "name": "statistics",
+      "steps": [
+        {
+          "input": "mean 2 4 6 8",
+          "value": 5
+        },
+        {
+          "input": "median 7 3 1 9",
+          "value": 5
+        },
+        {
+          "input": "variance 1 2 3",
+          "value": 1
+        },
+        {
+          "input": "pop_variance 1 2 3",
+          "value": 0.6666666666666666
+        }
+      ]
+    },
+    {
+      "name": "trigonometry",
+      "steps": [
+        {
+          "input": "sin(pi / 2)",
+          "value": 1
+        },
+        {
+          "input": "cos(0)",
+          "value": 1
+        },
+        {
+          "input": "to_radians 180",
+          "value": 3.141592653589793
+        },
+        {
+          "input": "to_degrees 0",
+          "value": 0
+        }
+      ]
+    },
+    {
+      "name": "time",
+      "steps": [
+        {
+          "input": "hours_to_seconds 2.5",
+          "value": 9000
+        },
+        {
+          "input": "minutes_to_seconds 2",
+          "value": 120
+        },
+        {
+          "input": "days_to_hours 4",
+          "value": 96
+        },
+        {
+          "input": "weeks_to_days 2",
+          "value": 14
+        },
+        {
+          "input": "years_to_days 4",
+          "value": 1461
+        },
+        {
+          "input": "seconds_to_milliseconds 1.5",
+          "value": 1500
+        }
+      ]
+    },
+    {
+      "name": "binary storage",
+      "steps": [
+        {
+          "input": "kb_to_bytes 2",
+          "value": 2048
+        },
+        {
+          "input": "bytes_to_kb 2048",
+          "value": 2
+        },
+        {
+          "input": "mb_to_bytes 2",
+          "value": 2097152
+        },
+        {
+          "input": "bytes_to_mb 2097152",
+          "value": 2
+        },
+        {
+          "input": "gb_to_bytes 2",
+          "value": 2147483648
+        },
+        {
+          "input": "bytes_to_gb 2147483648",
+          "value": 2
+        },
+        {
+          "input": "tb_to_bytes 2",
+          "value": 2199023255552
+        },
+        {
+          "input": "bytes_to_tb 2199023255552",
+          "value": 2
+        }
+      ]
+    },
+    {
+      "name": "pressure",
+      "steps": [
+        {
+          "input": "bar_to_pascal 2",
+          "value": 200000
+        },
+        {
+          "input": "pascal_to_bar 50000",
+          "value": 0.5
+        }
+      ]
+    },
+    {
+      "name": "number theory",
+      "steps": [
+        {
+          "input": "divisors 12",
+          "value": [
+            1,
+            2,
+            3,
+            4,
+            6,
+            12
+          ]
+        },
+        {
+          "input": "perfect_number 28",
+          "value": true
+        },
+        {
+          "input": "perfect_number 1",
+          "value": false
+        },
+        {
+          "input": "totient 36",
+          "value": 12
+        },
+        {
+          "input": "mobius 12",
+          "value": 0
+        },
+        {
+          "input": "mobius 30",
+          "value": -1
+        }
+      ]
+    },
+    {
+      "name": "counting",
+      "steps": [
+        {
+          "input": "catalan 5",
+          "value": 42
+        },
+        {
+          "input": "bell_number 5",
+          "value": 52
+        },
+        {
+          "input": "stirling 5 2",
+          "value": 15
+        },
+        {
+          "input": "partition 8",
+          "value": 22
+        },
+        {
+          "input": "combinations 6 3",
+          "value": 20
+        },
+        {
+          "input": "permutations 6 3",
+          "value": 120
+        }
+      ]
+    },
+    {
+      "name": "zero cases",
+      "steps": [
+        {
+          "input": "catalan 0",
+          "value": 1
+        },
+        {
+          "input": "stirling 0 0",
+          "value": 1
+        },
+        {
+          "input": "partition 0",
+          "value": 1
+        },
+        {
+          "input": "bell_number 0",
+          "value": 1
+        },
+        {
+          "input": "fibonacci 0",
+          "value": 0
+        }
+      ]
+    },
+    {
+      "name": "complex arithmetic",
+      "steps": [
+        {
+          "input": "rectangular 3 4",
+          "value": [
+            5,
+            0.9272952180016122
+          ]
+        },
+        {
+          "input": "ctan 0 0",
+          "value": [
+            0,
+            0
+          ],
+          "complex": true
+        },
+        {
+          "input": "cpower 1 1 2 0",
+          "value": [
+            0,
+            2
+          ],
+          "complex": true
+        },
+        {
+          "input": "cis 0",
+          "value": [
+            1,
+            0
+          ],
+          "complex": true
+        }
+      ]
+    },
+    {
+      "name": "first differences",
+      "steps": [
+        {
+          "input": "gradient 0 1 4 9",
+          "value": [
+            1,
+            2,
+            4,
+            5
+          ]
+        },
+        {
+          "input": "laplacian 0 1 4 9",
+          "value": [
+            2,
+            2
+          ]
+        }
+      ]
+    },
+    {
+      "name": "power rules",
+      "steps": [
+        {
+          "input": "derivative 3 2 5",
+          "value": 30
+        },
+        {
+          "input": "derivative2 1 3 4",
+          "value": 24
+        },
+        {
+          "input": "integrate 3 2 0 2",
+          "value": 8
+        },
+        {
+          "input": "limit 2 3 2",
+          "value": 16
+        }
+      ]
+    },
+    {
+      "name": "series",
+      "steps": [
+        {
+          "input": "series 3 1 -0.5",
+          "value": [
+            3,
+            2.5,
+            2,
+            1.5,
+            1
+          ]
+        },
+        {
+          "input": "series 0 4 2",
+          "value": [
+            0,
+            2,
+            4
+          ]
+        },
+        {
+          "input": "solve_ode 2 1 0 2 4",
+          "value": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Taylor series",
+      "steps": [
+        {
+          "input": "taylor sin 1 3",
+          "value": 0.8416666666666667
+        },
+        {
+          "input": "taylor exp 1 4",
+          "value": 2.6666666666666665
+        },
+        {
+          "input": "taylor cos 0 4",
+          "value": 1
+        }
+      ]
+    },
+    {
+      "name": "small datasets",
+      "steps": [
+        {
+          "input": "rolling_mean 3 1 2 3 4 5",
+          "value": [
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "input": "merge_data 1 2 3 4",
+          "value": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "input": "drop_column 1 1 2 3",
+          "value": [
+            1,
+            3
+          ]
+        }
+      ]
+    },
+    {
+      "name": "matrix",
+      "steps": [
+        {
+          "input": "identity 2",
+          "value": [
+            [
+              1,
+              0
+            ],
+            [
+              0,
+              1
+            ]
+          ]
+        },
+        {
+          "input": "trace $",
+          "value": 2
+        },
+        {
+          "input": "diagonal 2 3",
+          "value": [
+            [
+              2,
+              0
+            ],
+            [
+              0,
+              3
+            ]
+          ]
+        },
+        {
+          "input": "det $",
+          "value": 6
+        }
+      ]
+    },
+    {
+      "name": "invalid input",
+      "steps": [
+        {
+          "input": "divide 1 0",
+          "error": true
+        },
+        {
+          "input": "log 2 1",
+          "error": true
+        },
+        {
+          "input": "factorial -3",
+          "error": true
+        },
+        {
+          "input": "series 0 1 0",
+          "error": true
+        }
+      ]
+    }
+  ]
+}

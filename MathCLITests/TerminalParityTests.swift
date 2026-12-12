@@ -1,0 +1,149 @@
+import XCTest
+@testable import MathCLI
+
+final class TerminalParityTests: XCTestCase {
+    @MainActor
+    private func read() throws -> [String: Any] {
+        let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "Terminal", withExtension: "json"))
+        return try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+    }
+
+    @MainActor
+    private func newEngine() -> OperationExecutor {
+        let id = UUID()
+        VariableStore.shared.setSession(id)
+        FunctionRegistry.shared.setSession(id)
+        return OperationExecutor()
+    }
+
+    private func equal(_ a: Any, _ b: Any, command: String, absolute: Double = 0) {
+        if let a = a as? [Any], let b = b as? [Any] {
+            XCTAssertEqual(a.count, b.count, command)
+            for (x, y) in zip(a, b) { equal(x, y, command: command, absolute: absolute) }
+        } else if let a = a as? [String: Any], let b = b as? [String: Any] {
+            XCTAssertEqual(Set(a.keys), Set(b.keys), command)
+            for (key, x) in a {
+                if let y = b[key] { equal(x, y, command: command, absolute: absolute) }
+            }
+        } else if let a = a as? NSNumber, let b = b as? NSNumber {
+            XCTAssertEqual(CFGetTypeID(a) == CFBooleanGetTypeID(), CFGetTypeID(b) == CFBooleanGetTypeID(), command)
+            XCTAssertEqual(a.doubleValue, b.doubleValue, accuracy: max(absolute, abs(b.doubleValue) * 1e-10), command)
+        } else if let a = a as? String, let b = b as? String {
+            XCTAssertEqual(a, b, command)
+        } else {
+            XCTFail("\(command) returned \(a), expected \(b)")
+        }
+    }
+
+    @MainActor
+    private func check(_ row: [String: Any], with engine: OperationExecutor, absolute: Double = 0) throws {
+        let input = try XCTUnwrap(row["input"] as? String)
+        if row["error"] as? Bool == true {
+            XCTAssertThrowsError(try engine.execute(command: input), input)
+            return
+        }
+        let value: OperationResult
+        do { value = try engine.execute(command: input) }
+        catch { return XCTFail("\(input) · \(error.localizedDescription)") }
+        guard let expected = row["value"] else { return }
+        let json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(value))
+        let tagged = try XCTUnwrap(json as? [String: [String: Any]])
+        let payload = try XCTUnwrap(tagged.values.first)
+        let actual: Any = payload["_0"] ?? payload
+        if row["complex"] != nil, let pair = expected as? [Double] {
+            equal(actual, ["real": pair[0], "imaginary": pair[1]], command: input, absolute: absolute)
+        } else if input.hasPrefix("eigenvalues ") {
+            equal(try XCTUnwrap(actual as? [Double]).sorted(), try XCTUnwrap(expected as? [Double]).sorted(), command: input)
+        } else if input.hasPrefix("eigenvectors ") {
+            // A column's sign and the solver's ordering are both arbitrary.
+            let a = try XCTUnwrap(actual as? [[Double]])
+            guard a.count == 2, a.allSatisfy({ $0.count == 2 }) else { return XCTFail(input) }
+            for i in 0..<2 {
+                XCTAssertEqual(hypot(a[0][i], a[1][i]), 1, accuracy: 1e-10)
+                XCTAssertEqual(abs(a[0][i]), abs(a[1][i]), accuracy: 1e-10)
+            }
+            XCTAssertEqual(a[0][0] * a[0][1] + a[1][0] * a[1][1], 0, accuracy: 1e-10)
+        } else {
+            equal(actual, expected, command: input, absolute: absolute)
+        }
+    }
+
+    @MainActor
+    func testTerminalSamplesThroughInputParser() throws {
+        let samples = try XCTUnwrap(read()["samples"] as? [[String: Any]])
+        XCTAssertEqual(samples.count, 199)
+        let engine = newEngine()
+        for row in samples { try check(row, with: engine) }
+    }
+
+    @MainActor
+    func testTerminalWorkflows() throws {
+        let workflows = try XCTUnwrap(read()["cases"] as? [[String: Any]])
+        XCTAssertEqual(workflows.count, 23)
+        var count = 0
+        for scenario in workflows {
+            let engine = newEngine()
+            for row in try XCTUnwrap(scenario["steps"] as? [[String: Any]]) {
+                try check(row, with: engine, absolute: 1e-10)
+                count += 1
+            }
+        }
+        XCTAssertEqual(count, 88)
+    }
+
+    @MainActor
+    func testFormulasAndFailuresPreserveTheAnswer() throws {
+        let engine = newEngine()
+        for (source, expected) in [("2π", 2 * Double.pi), ("√(9) + 2**3", 11), ("(2+1)(7-3)", 12),
+                                   ("log 100", log(100)), ("log(100,10)", 2), ("-7 % 3", 2),
+                                   ("mean -2 0 2", 0), ("sqrt(9)!", 6), ("1_000 × 2 ÷ 4", 500)] {
+            XCTAssertEqual(try XCTUnwrap(engine.execute(command: source).scalar), expected, accuracy: 1e-12, source)
+        }
+        for invalid in ["add 1 nan", "sqrt 1e400", "add 1 2 | divide 0", "mean 5 |", "identity 1000000",
+                        "add 1 2 | multiply", "factorial 4.7", "plot_hist 0 2", "eval \"abc", "log 2 1",
+                        "lcm 9223372036854775807 2", "prime_count 10000000000", "solve_ode 1 2 3 4 0"] {
+            XCTAssertThrowsError(try engine.execute(command: invalid), invalid)
+            XCTAssertEqual(engine.lastResult.description, "500")
+        }
+        XCTAssertEqual(try engine.execute(command: "series 1 5 1 | rolling_mean 3 $").description, "[2, 3, 4]")
+        XCTAssertEqual(try engine.execute(command: "series 1 5 1 | mean").description, "3")
+        XCTAssertEqual(try engine.execute(command: "prime_count 2").description, "1")
+        XCTAssertEqual(try engine.execute(command: "rank [[0,1,0],[0,0,1]]").description, "2")
+        XCTAssertEqual(try engine.execute(command: "fill_nulls 8 1 0 null 2").description, "[1, 0, 8, 2]")
+        XCTAssertEqual(try engine.execute(command: "drop_nulls 1 null 0").description, "[1, 0]")
+    }
+
+    @MainActor
+    func testScopedFunctionsPreviewsAndReopening() throws {
+        let engine = newEngine()
+        _ = try engine.execute(command: "x = 17")
+        _ = try engine.execute(command: "def triple x = multiply $x 3")
+        XCTAssertEqual(try engine.execute(command: "triple(3) + 2").description, "11")
+        XCTAssertNil(engine.preview("clear_vars"))
+        XCTAssertNil(engine.preview("x = 100"))
+        XCTAssertNil(engine.preview("eval 'clear_vars'"))
+        XCTAssertEqual(engine.preview("ans + 1")?.description, "12")
+        XCTAssertEqual(engine.lastResult.description, "11")
+        XCTAssertEqual(try engine.execute(command: "x").description, "17")
+        _ = try engine.execute(command: "def again x = again $x")
+        XCTAssertThrowsError(try engine.execute(command: "again 1"))
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let id = UUID()
+        let store = VariableStore(defaults: defaults)
+        store.setSession(id)
+        store.set(name: "tiny", value: .number(6.62607015e-34))
+        store.set(name: "pair", value: .complex(real: 2, imaginary: -3))
+        store.set(name: "ans", value: .matrix([[2, 0], [0, 2]]))
+        let reopened = VariableStore(defaults: defaults)
+        reopened.setSession(id)
+        XCTAssertEqual(reopened.get(name: "tiny")?.scalar, 6.62607015e-34)
+        XCTAssertEqual(reopened.get(name: "pair")?.description, "2 − 3i")
+        XCTAssertEqual(try OperationExecutor(variableStore: reopened).execute(command: "det $").description, "4")
+        reopened.clearAll()
+        reopened.setSession(UUID())
+        reopened.setSession(id)
+        XCTAssertTrue(reopened.getAllVariables().isEmpty)
+    }
+}

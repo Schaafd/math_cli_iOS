@@ -62,10 +62,11 @@ enum OperationResult: Codable {
             }
             return "[\n  \(formattedRows.joined(separator: ",\n  "))\n]"
         case .complex(let real, let imaginary):
-            let sign = imaginary >= 0 ? "+" : ""
-            return "\(formatNumber(real)) \(sign) \(formatNumber(imaginary))i"
+            let sign = imaginary < 0 ? "−" : "+"
+            return "\(formatNumber(real)) \(sign) \(formatNumber(abs(imaginary)))i"
         case .dictionary(let dict):
-            let pairs = dict.map { "\"\($0.key)\": \(formatNumber($0.value))" }
+            let pairs = dict.keys.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+                .map { "\"\($0)\": \(formatNumber(dict[$0] ?? 0))" }
             return "{\(pairs.joined(separator: ", "))}"
         case .dataFrame(let df):
             return df.description
@@ -75,23 +76,93 @@ enum OperationResult: Codable {
     }
 
     private func formatNumber(_ value: Double) -> String {
-        if value.truncatingRemainder(dividingBy: 1) == 0 && abs(value) < Double(Int.max) {
-            return String(format: "%.0f", value)
-        }
+        Self.format(value)
+    }
 
-        var formatted = String(format: "%.6f", value)
-        while formatted.hasSuffix("0") {
-            formatted.removeLast()
+    /// Presentation is deliberately independent from storage and expression inputs.
+    static func format(_ value: Double) -> String {
+        if value == 0 { return "0" }
+        if let whole = Int(exactly: value) { return String(whole) }
+        return String(format: "%.15g", value)
+    }
+
+    var argument: String {
+        switch self {
+        case .number(let n): return Int(exactly: n).map(String.init) ?? String(n)
+        case .string(let text): return text
+        case .array(let array): return "[" + array.map { String($0) }.joined(separator: ",") + "]"
+        case .matrix(let rows):
+            return "[" + rows.map { OperationResult.array($0).argument }.joined(separator: ",") + "]"
+        default: return description
         }
-        if formatted.hasSuffix(".") {
-            formatted.removeLast()
+    }
+
+    func checked() throws -> Self {
+        let finite: Bool
+        switch self {
+        case .number(let n): finite = n.isFinite
+        case .complex(let r, let i): finite = r.isFinite && i.isFinite
+        case .array(let values): finite = values.allSatisfy(\.isFinite)
+        case .matrix(let rows): finite = rows.allSatisfy { $0.allSatisfy(\.isFinite) }
+        case .dictionary(let dict): finite = dict.values.allSatisfy(\.isFinite)
+        default: finite = true
         }
-        if formatted.hasPrefix(".") {
-            formatted = "0" + formatted
-        } else if formatted.hasPrefix("-.") {
-            formatted = formatted.replacingOccurrences(of: "-.", with: "-0.")
+        guard finite else {
+            throw OperationError.invalidValue("The result must be finite. Check the input range.")
         }
-        return formatted
+        return self
+    }
+
+    var scalar: Double? {
+        switch self {
+        case .number(let n): return n
+        case .integer(let n): return Double(n)
+        case .boolean(let b): return b ? 1 : 0
+        default: return nil
+        }
+    }
+}
+
+/// The parser, the operation registry and custom keypad use identical numeric rules.
+enum Calculation {
+    static func number(_ raw: Any, _ label: String = "value") throws -> Double {
+        let value = raw as? Double ?? (raw as? Int).map(Double.init) ?? Double(String(describing: raw))
+        guard let value, value.isFinite else {
+            throw OperationError.invalidArgumentType(argument: label, expected: "finite number", got: String(describing: raw))
+        }
+        return value
+    }
+
+    static func integer(_ raw: Any, _ label: String = "value") throws -> Int {
+        if let n = raw as? Int { return n }
+        if let text = raw as? String, let n = Int(text) { return n }
+        // Don't silently round decimal strings beyond the precision of Double.
+        let n = try number(raw, label)
+        guard abs(n) < 9_007_199_254_740_992, let integer = Int(exactly: n) else {
+            throw OperationError.invalidArgumentType(argument: label, expected: "integer", got: String(describing: raw))
+        }
+        return integer
+    }
+
+    static func modulo(_ a: Double, _ b: Double) throws -> Double {
+        guard b != 0 else { throw OperationError.divisionByZero }
+        let r = a.truncatingRemainder(dividingBy: b)
+        return r != 0 && r.sign != b.sign ? r + b : r
+    }
+
+    static func factorial(_ value: Double) throws -> OperationResult {
+        guard value >= 0, value.rounded() == value else {
+            throw OperationError.invalidValue("Factorial requires a non-negative integer")
+        }
+        guard value <= 170 else { throw OperationError.invalidValue("Factorial input too large (max 170)") }
+        let n = Int(value)
+        if n < 2 { return .integer(1) }
+        if n <= 20 { return .integer((2...n).reduce(1, *)) }
+        return .number((2...n).reduce(1.0) { $0 * Double($1) })
+    }
+
+    static func null(_ raw: Any) -> Bool {
+        ["null", "none", "na"].contains(String(describing: raw).lowercased())
     }
 }
 
@@ -176,136 +247,38 @@ extension MathOperation {
     
     // MARK: - Helper Functions
     
-    /// Parse a value as Double, handling various input types
     static func parseDouble(_ value: Any, argumentName: String) throws -> Double {
-        if let doubleValue = value as? Double {
-            return doubleValue
-        } else if let intValue = value as? Int {
-            return Double(intValue)
-        } else if let stringValue = value as? String {
-            guard let doubleValue = Double(stringValue) else {
-                throw OperationError.invalidArgumentType(
-                    argument: argumentName,
-                    expected: "number",
-                    got: stringValue
-                )
-            }
-            return doubleValue
-        } else {
-            throw OperationError.invalidArgumentType(
-                argument: argumentName,
-                expected: "number",
-                got: String(describing: value)
-            )
-        }
+        try Calculation.number(value, argumentName)
     }
-    
-    /// Parse a value as Int, handling various input types
+
     static func parseInt(_ value: Any, argumentName: String) throws -> Int {
-        if let intValue = value as? Int {
-            return intValue
-        } else if let doubleValue = value as? Double {
-            return Int(doubleValue)
-        } else if let stringValue = value as? String {
-            guard let intValue = Int(stringValue) else {
-                throw OperationError.invalidArgumentType(
-                    argument: argumentName,
-                    expected: "integer",
-                    got: stringValue
-                )
-            }
-            return intValue
-        } else {
-            throw OperationError.invalidArgumentType(
-                argument: argumentName,
-                expected: "integer",
-                got: String(describing: value)
-            )
-        }
+        try Calculation.integer(value, argumentName)
     }
-    
-    /// Parse a value as array of Doubles, handling various input types
+
     static func parseDoubleArray(_ value: Any, argumentName: String) throws -> [Double] {
-        if let array = value as? [Double] {
-            guard !array.isEmpty else {
-                throw OperationError.invalidValue("\(argumentName) cannot be empty")
-            }
-            return array
-        } else if let stringValue = value as? String {
-            let trimmed = stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !trimmed.isEmpty else {
-                throw OperationError.invalidValue("\(argumentName) cannot be empty")
-            }
-            let components = stringValue.components(separatedBy: ",")
-            let parsed = try components.map { component in
-                guard let doubleValue = Double(component.trimmingCharacters(in: .whitespaces)) else {
-                    throw OperationError.invalidArgumentType(
-                        argument: argumentName,
-                        expected: "array of numbers",
-                        got: stringValue
-                    )
-                }
-                return doubleValue
-            }
-            guard !parsed.isEmpty else {
-                throw OperationError.invalidValue("\(argumentName) cannot be empty")
-            }
-            return parsed
-        } else {
-            throw OperationError.invalidArgumentType(
-                argument: argumentName,
-                expected: "array",
-                got: String(describing: value)
-            )
+        if let numbers = value as? [Double], !numbers.isEmpty, numbers.allSatisfy(\.isFinite) {
+            return numbers
+        }
+        guard let text = value as? String else {
+            throw OperationError.invalidValue("\(argumentName) requires a numeric array")
+        }
+        var raw = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if raw.hasPrefix("[") && raw.hasSuffix("]") { raw = String(raw.dropFirst().dropLast()) }
+        return try raw.components(separatedBy: ",").map {
+            try Calculation.number($0.trimmingCharacters(in: .whitespaces), argumentName)
         }
     }
 }
 
-/// Simplified DataFrame structure for data operations
+/// The table result preserves its rows and labels through a session round trip.
 struct DataFrame: Codable, CustomStringConvertible {
     var columns: [String]
-    var data: [[Any]]
+    var data: [[String?]]
 
     var description: String {
-        guard !columns.isEmpty && !data.isEmpty else {
-            return "Empty DataFrame"
-        }
-
-        var result = "DataFrame (\(data.count) rows × \(columns.count) columns)\n"
-        result += columns.joined(separator: " | ") + "\n"
-        result += String(repeating: "-", count: columns.count * 15) + "\n"
-
-        for row in data.prefix(10) {
-            let rowStr = row.map { "\($0)" }.joined(separator: " | ")
-            result += rowStr + "\n"
-        }
-
-        if data.count > 10 {
-            result += "... \(data.count - 10) more rows"
-        }
-
-        return result
-    }
-
-    enum CodingKeys: String, CodingKey {
-        case columns, data
-    }
-
-    init(columns: [String], data: [[Any]]) {
-        self.columns = columns
-        self.data = data
-    }
-
-    init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        columns = try container.decode([String].self, forKey: .columns)
-        // Simplified decoding - in real implementation would need proper Any decoding
-        data = []
-    }
-
-    func encode(to encoder: Encoder) throws {
-        var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encode(columns, forKey: .columns)
-        // Simplified encoding - in real implementation would need proper Any encoding
+        let preview = data.prefix(10).map { $0.map { $0 ?? "—" }.joined(separator: "  ·  ") }
+        var lines = [columns.joined(separator: "  ·  ")] + preview
+        if data.count > 10 { lines.append("\(data.count - 10) more rows") }
+        return lines.joined(separator: "\n")
     }
 }

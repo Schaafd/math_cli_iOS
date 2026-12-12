@@ -26,11 +26,14 @@ struct CombinationsOperation: MathOperation {
             throw OperationError.invalidValue("r cannot be greater than n")
         }
 
-        func factorial(_ num: Int) -> Int {
-            return num <= 1 ? 1 : num * factorial(num - 1)
+        var result = 1
+        for i in 0..<min(r, n - r) {
+            let divisor = try greatestCommonDivisor(n - i, i + 1)
+            let reduced = result / ((i + 1) / divisor)
+            let (product, overflow) = reduced.multipliedReportingOverflow(by: (n - i) / divisor)
+            guard !overflow else { throw OperationError.invalidValue("Combination exceeds integer precision") }
+            result = product
         }
-
-        let result = factorial(n) / (factorial(r) * factorial(n - r))
         return .integer(result)
     }
 }
@@ -54,11 +57,12 @@ struct PermutationsOperation: MathOperation {
             throw OperationError.invalidValue("r cannot be greater than n")
         }
 
-        func factorial(_ num: Int) -> Int {
-            return num <= 1 ? 1 : num * factorial(num - 1)
+        var result = 1
+        for i in 0..<r {
+            let (product, overflow) = result.multipliedReportingOverflow(by: n - i)
+            guard !overflow else { throw OperationError.invalidValue("Permutation exceeds integer precision") }
+            result = product
         }
-
-        let result = factorial(n) / factorial(n - r)
         return .integer(result)
     }
 }
@@ -93,72 +97,6 @@ struct FibonacciOperation: MathOperation {
         }
 
         return .integer(fib(n))
-    }
-}
-
-// MARK: - Prime Check
-
-struct IsPrimeOperation: MathOperation {
-    static var name = "is_prime"
-    static var arguments = ["n"]
-    static var help = "Check if number is prime: is_prime n"
-    static var category = OperationCategory.combinatorics
-
-    static func execute(args: [Any]) throws -> OperationResult {
-        let n = try parseInt(args[0], argumentName: "n")
-
-        if n < 2 { return .boolean(false) }
-        if n == 2 { return .boolean(true) }
-        if n % 2 == 0 { return .boolean(false) }
-
-        let limit = Int(sqrt(Double(n)))
-        for i in stride(from: 3, through: limit, by: 2) {
-            if n % i == 0 { return .boolean(false) }
-        }
-
-        return .boolean(true)
-    }
-}
-
-// MARK: - Prime Factorization
-
-struct PrimeFactorsOperation: MathOperation {
-    static var name = "prime_factors"
-    static var arguments = ["n"]
-    static var help = "Find prime factors of number: prime_factors n"
-    static var category = OperationCategory.combinatorics
-
-    static func execute(args: [Any]) throws -> OperationResult {
-        var n = try parseInt(args[0], argumentName: "n")
-
-        guard n > 0 else {
-            throw OperationError.invalidValue("n must be positive")
-        }
-
-        var factors: [Double] = []
-
-        // Divide by 2
-        while n % 2 == 0 {
-            factors.append(2)
-            n /= 2
-        }
-
-        // Divide by odd numbers
-        var i = 3
-        while i * i <= n {
-            while n % i == 0 {
-                factors.append(Double(i))
-                n /= i
-            }
-            i += 2
-        }
-
-        // If n is still > 1, it's a prime factor
-        if n > 1 {
-            factors.append(Double(n))
-        }
-
-        return .array(factors)
     }
 }
 
@@ -219,11 +157,11 @@ struct DigitSumOperation: MathOperation {
     static var category = OperationCategory.combinatorics
 
     static func execute(args: [Any]) throws -> OperationResult {
-        var n = abs(try parseInt(args[0], argumentName: "n"))
+        var n = try parseInt(args[0], argumentName: "n").magnitude
 
         var sum = 0
         while n > 0 {
-            sum += n % 10
+            sum += Int(n % 10)
             n /= 10
         }
 
@@ -242,14 +180,9 @@ struct ReverseNumberOperation: MathOperation {
     static func execute(args: [Any]) throws -> OperationResult {
         let n = try parseInt(args[0], argumentName: "n")
         let isNegative = n < 0
-        var num = abs(n)
-
-        var reversed = 0
-        while num > 0 {
-            reversed = reversed * 10 + (num % 10)
-            num /= 10
+        guard let reversed = Int(String(String(n.magnitude).reversed())) else {
+            throw OperationError.invalidValue("Reversed digits exceed integer precision")
         }
-
         return .integer(isNegative ? -reversed : reversed)
     }
 }

@@ -47,7 +47,7 @@ struct Derivative2Operation: MathOperation {
         let x = args.count > 2 ? try parseDouble(args[2], argumentName: "x") : 0.0
 
         // d²/dx²(ax^n) = n(n-1)*a*x^(n-2)
-        if exponent <= 1 {
+        if exponent == 0 || exponent == 1 {
             return .number(0)
         }
 
@@ -182,9 +182,10 @@ struct IntegrateOperation: MathOperation {
         let b = try parseDouble(args[3], argumentName: "upper_bound")
 
         // ∫ax^n dx = a*x^(n+1)/(n+1) + C
-        guard exponent != -1 else {
-            throw OperationError.invalidValue("Use log for x^-1 integration")
+        if exponent <= -1 && min(a, b) <= 0 && max(a, b) >= 0 {
+            throw OperationError.invalidValue("The integral diverges at zero")
         }
+        if exponent == -1 { return .number(coefficient * (log(abs(b)) - log(abs(a)))) }
 
         let newExp = exponent + 1
         let antiderivative = { (x: Double) -> Double in
@@ -208,14 +209,12 @@ struct IntegrateSymbolicOperation: MathOperation {
         let coefficient = try parseDouble(args[0], argumentName: "coefficient")
         let exponent = try parseDouble(args[1], argumentName: "exponent")
 
-        guard exponent != -1 else {
-            return .string("\(coefficient)*log(x) + C")
-        }
-
-        let newCoeff = coefficient / (exponent + 1)
-        let newExp = exponent + 1
-
-        return .string("\(newCoeff)*x^\(newExp) + C")
+        if coefficient == 0 { return .string("0") }
+        let power = exponent + 1
+        let factor = power == 0 ? coefficient : coefficient / power
+        let prefix = factor == 1 ? "" : (factor == -1 ? "-" : OperationResult.format(factor) + "*")
+        let term = power == 0 ? "log(x)" : (power == 1 ? "x" : "x**" + OperationResult.format(power))
+        return .string(prefix + term)
     }
 }
 
@@ -256,48 +255,22 @@ struct TaylorOperation: MathOperation {
             throw OperationError.invalidValue("Terms must be between 1 and 20")
         }
 
-        var result: Double = 0
-
-        switch funcName.lowercased() {
-        case "exp", "e":
-            // e^x = Σ x^n/n!
-            for n in 0..<terms {
-                var factorial: Double = 1
-                for i in 1...n {
-                    factorial *= Double(i)
-                }
-                result += pow(center, Double(n)) / factorial
-            }
-
-        case "sin":
-            // sin(x) = Σ (-1)^n * x^(2n+1) / (2n+1)!
-            for n in 0..<terms {
-                let power = 2 * n + 1
-                var factorial: Double = 1
-                for i in 1...power {
-                    factorial *= Double(i)
-                }
-                let sign = n % 2 == 0 ? 1.0 : -1.0
-                result += sign * pow(center, Double(power)) / factorial
-            }
-
-        case "cos":
-            // cos(x) = Σ (-1)^n * x^(2n) / (2n)!
-            for n in 0..<terms {
-                let power = 2 * n
-                var factorial: Double = 1
-                for i in 1...power {
-                    factorial *= Double(i)
-                }
-                let sign = n % 2 == 0 ? 1.0 : -1.0
-                result += sign * pow(center, Double(power)) / factorial
-            }
-
-        default:
+        let function = funcName.lowercased()
+        guard ["sin", "cos", "exp", "e"].contains(function) else {
             throw OperationError.invalidValue("Unsupported function: \(funcName)")
         }
-
-        return .number(result)
+        var term = function == "sin" ? center : 1.0
+        var sum = term
+        for k in 1..<terms {
+            if function == "exp" || function == "e" {
+                term *= center / Double(k)
+            } else {
+                let n = 2 * k + (function == "sin" ? 1 : 0)
+                term *= -center * center / Double(n * (n - 1))
+            }
+            sum += term
+        }
+        return .number(sum)
     }
 }
 
@@ -324,7 +297,7 @@ struct SeriesOperation: MathOperation {
         if step > 0 {
             while current <= end {
                 series.append(current)
-                current += step
+                current = start + Double(series.count) * step
                 if series.count > 10000 {
                     throw OperationError.invalidValue("Series too large (max 10000 elements)")
                 }
@@ -332,7 +305,7 @@ struct SeriesOperation: MathOperation {
         } else {
             while current >= end {
                 series.append(current)
-                current += step
+                current = start + Double(series.count) * step
                 if series.count > 10000 {
                     throw OperationError.invalidValue("Series too large (max 10000 elements)")
                 }

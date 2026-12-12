@@ -98,7 +98,8 @@ final class MathCLITests: XCTestCase {
             XCTAssertTrue(error.localizedDescription.contains("finite"))
         }
 
-        XCTAssertThrowsError(try executor.execute(command: "21!")) { error in
+        XCTAssertEqual(try executor.execute(command: "21!").scalar, 5.109094217170944e19)
+        XCTAssertThrowsError(try executor.execute(command: "171!")) { error in
             XCTAssertTrue(error.localizedDescription.contains("too large"))
         }
     }

@@ -103,7 +103,7 @@ struct CategoryDetailView: View {
 
     private let registry = OperationRegistry.shared
 
-    var operations: [(String, any MathOperation.Type)] {
+    var operations: [(String, CalculatorOperation)] {
         registry.getOperations(in: category)
     }
 
@@ -129,7 +129,7 @@ struct OperationDetailRow: View {
     @AppStorage("calculatorTextColor") private var calculatorTextColor = MathCLITextColor.theme.rawValue
 
     let name: String
-    let operationType: any MathOperation.Type
+    let operationType: CalculatorOperation
 
     @State private var showDetails = false
 
