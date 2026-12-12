@@ -109,7 +109,8 @@ jobs:
             -destination "platform=iOS Simulator,id=$SIMULATOR_ID" \
             -test-timeouts-enabled YES -default-test-execution-time-allowance 180 \
             -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/Unit.xcresult" 2>&1 \
-            | grep -E 'Test (Suite|Case)|: warning:|: error:|failed|Executed |\*\*' | tee "$RUNNER_TEMP/Unit.log"
+            | tee "$RUNNER_TEMP/Unit.log" \
+            | awk '/Test (Suite|Case)|Local store:|: warning:|: error:|failed|Executed |\*\*/ { print; fflush() }'
       - name: Collect hosted layout samples
         if: always()
         run: |
@@ -139,13 +140,15 @@ jobs:
             -destination "platform=iOS Simulator,id=$SIMULATOR_ID" \
             -test-timeouts-enabled YES -default-test-execution-time-allowance 360 \
             -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/Math.xcresult" 2>&1 \
-            | grep -E 'Test (Suite|Case)|: warning:|: error:|failed|Executed |\*\*'
+            | tee "$RUNNER_TEMP/UI.log" \
+            | awk '/Test (Suite|Case)|Accessibility audit:|: warning:|: error:|failed|Executed |\*\*/ { print; fflush() }'
       - name: Collect screenshots
         if: always()
         run: |
           xcrun simctl io "$SIMULATOR_ID" enumerate || true
           if [[ -d "$RUNNER_TEMP/Math.xcresult" ]]; then
             xcrun xcresulttool export attachments --path "$RUNNER_TEMP/Math.xcresult" --output-path "$RUNNER_TEMP/Captures"
+            cp "$RUNNER_TEMP/UI.log" "$RUNNER_TEMP/Captures/"
             xcrun xcresulttool get test-results summary --path "$RUNNER_TEMP/Math.xcresult" | tee "$RUNNER_TEMP/Captures/UISummary.json"
           fi
       - uses: actions/upload-artifact@v6

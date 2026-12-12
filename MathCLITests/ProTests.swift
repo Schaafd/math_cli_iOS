@@ -86,8 +86,6 @@ final class ProTests: XCTestCase {
         defer { session.clearTransactions(); session.resetToDefaultState() }
 
         let store = ProStore()
-        let listener = Task { await store.listen() }
-        defer { listener.cancel() }
         await store.refresh()
         XCTAssertFalse(store.access.pro)
         for _ in 0..<12 {
@@ -106,23 +104,21 @@ final class ProTests: XCTestCase {
         XCTAssertFalse(store.access.pro)
         XCTAssertNotNil(store.message)
 
-        // Drive StoreKit through the same sheet API used by the app. Looking
-        // up the latest transaction immediately after a synthetic purchase
-        // can race propagation from the test store to Transaction.latest.
-        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
-        var id: UInt64?
-        await store.purchase { offer in
-            let result = try await offer.purchase(confirmIn: scene)
-            if case let .success(.verified(transaction)) = result {
-                XCTAssertEqual(transaction.environment, .xcode)
-                id = transaction.id
-            }
-            return result
-        }
-        let transactionID = try XCTUnwrap(id, store.message ?? "Missing verified local transaction")
+        // buyProduct is the headless StoreKitTest API. Do not try to
+        // present a purchase sheet on XCTest's background host window.
+        // Require an independently verified entitlement for this specific
+        // test transaction, even if the store takes a while to publish it.
+        print("Local store: buying the fixture")
+        let transaction = try await session.buyProduct(identifier: product.id, options: [])
+        XCTAssertEqual(transaction.environment, .xcode)
+        XCTAssertEqual(transaction.productID, product.id)
+        print("Local store: waiting for the verified transaction")
+        let verification = try await verifiedPurchase(transaction.id)
+        await store.purchase { _ in .success(verification) }
         XCTAssertTrue(store.access.pro)
         let reopened = ProStore()
         try await waitForEntitlement(true, in: reopened)
+        print("Local store: restoring the purchase")
         let restored = ProStore()
         await restored.restore()
         XCTAssertTrue(restored.access.pro, restored.message ?? "Entitlement was not restored")
@@ -143,8 +139,32 @@ final class ProTests: XCTestCase {
                 .frame(width: size.width, height: size.height)
             try await attachLayout(packs, size: size, name: "30-pro")
         }
-        try session.refundTransaction(identifier: UInt(transactionID))
+        print("Local store: issuing a refund")
+        try session.refundTransaction(identifier: UInt(transaction.id))
         try await waitForEntitlement(false, in: reopened)
+        XCTAssertFalse(reopened.access.pro)
+    }
+
+    private func verifiedPurchase(_ id: UInt64) async throws -> VerificationResult<StoreKit.Transaction> {
+        for attempt in 0..<150 {
+            for await result in StoreKit.Transaction.currentEntitlements {
+                guard case let .verified(transaction) = result, transaction.id == id else { continue }
+                XCTAssertTrue(ProStore.grantsAccess(transaction))
+                return result
+            }
+            if attempt == 25 {
+                // Some runtimes cache the empty entitlement query from
+                // before buyProduct. Request the same sync as Restore.
+                print("Local store: requesting a receipt sync")
+                try await AppStore.sync()
+            }
+            try await Task.sleep(for: .milliseconds(200))
+        }
+        throw StoreFixtureError.missingVerifiedTransaction
+    }
+
+    private enum StoreFixtureError: Error {
+        case missingVerifiedTransaction
     }
 
     private func waitForEntitlement(_ entitled: Bool, in store: ProStore) async throws {

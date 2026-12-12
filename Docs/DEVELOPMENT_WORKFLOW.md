@@ -28,7 +28,7 @@ python3.13 -m venv "$work/env"
 "$work/env/bin/python" Tools/check_exchange.py "$terminal"
 ~~~
 
-The check runs the Python command engine, compiles the shipping Swift sources with optimizations, verifies a session in both directions and compares generated cases. It also measures 50 saved answers in an empty notebook and with a 256 × 256 matrix, then verifies the reloaded state. Timings are informational and depend on the host.
+The check runs the Python command engine, compiles the same Swift sources as the app with optimizations, verifies a session in both directions and compares generated cases. The `MATHCLI_PROBE` compilation condition isolates defaults in a temporary suite. Only the test probe defines it. `numeric_parity.py`, `table_parity.py` and `workflow_parity.py` exercise the catalog in a temporary directory. A new command needs both a reference example and coverage in the [behavioral comparisons](PARITY.md). It also measures 50 saved answers in an empty notebook and with a 256 × 256 matrix, then verifies the reloaded state. Timings are informational and depend on the host.
 
 To refresh the reference intentionally, run `Tools/refresh_parity.py` with the same interpreter and the path to the new trusted CLI revision. Review all changes to [Commands.json](../MathCLI/Resources/Commands.json), [Terminal.json](../MathCLITests/Fixtures/Terminal.json) and [the command guide](COMMANDS.md). Implement the corresponding behavior and rerun both suites. Expected answers belong in the tests. The app bundle only needs names, categories, help, usage and examples.
 
@@ -50,8 +50,8 @@ xcodebuild test -project MathCLI.xcodeproj -scheme MathCLI \
 Repeat with `iPhone Duo` and `iPad Pro 11-inch (M5)`. Use the exact installed OS or destination identifier from `simctl`. To isolate a suite, add `-only-testing:MathCLITests` or `-only-testing:MathCLIUITests`.
 
 - **Release** compiles a generic device build without signing. The app must contain the privacy manifest and exclude the local StoreKit fixture.
-- **Parity** regenerates the catalog and checks for drift, then runs the two-way exchange and numeric comparisons.
-- **Simulator** runs unit and UI tests separately per device. Attachments named `layouts-…` contain hosted views and unit results. Attachments named `screenshots-…` contain full simulator captures and UI results. Retention is seven days. Use only synthetic data in these tests.
+- **Parity** regenerates the catalog and checks for drift, then runs the two-way exchange and checks all 307 commands across the comparison suites.
+- **Simulator** runs unit and UI tests separately per device. Attachments named `layouts-…` contain hosted views and unit results. Attachments named `screenshots-…` contain full simulator captures and UI results. XCTest audits the keypad and result for hit regions, element descriptions, clipping and contrast, including the launch screen at large text. Inspect the logs and then test VoiceOver focus order and Switch Control on hardware. Retention is seven days. Use only synthetic data in these tests.
 
 The app target uses explicit Xcode source membership. Test folders use synchronized groups. When adding engine sources, check the Xcode target, Swift package and command probe. Keep `ACCELERATE_NEW_LAPACK` consistent across all three.
 
@@ -65,4 +65,4 @@ Use [Device Hub](https://developer.apple.com/documentation/xcode/interacting-wit
 
 ## Verify purchases and migration
 
-Read [Free and Pro](PRO.md) for StoreKit setup. The unit host leaves its first StoreKit connection to the local test session. UI tests launch with temporary notebooks and isolated preferences. The migration test writes the previous model schema to a temporary SQLite store and reopens it with the new models. Keep a copy of any real library before testing an upgrade on a device.
+Read [Free and Pro](PRO.md) for StoreKit setup. The unit host leaves its first StoreKit connection to the local test session. The headless StoreKit test asks `SKTestSession` to create a transaction, then requires an independently verified matching entitlement before exercising the purchase handler, restoration and refund. UI tests launch with temporary notebooks and isolated preferences. The migration test writes the previous model schema to a temporary SQLite store and reopens it with the new models. Keep a copy of any real library before testing an upgrade on a device.
