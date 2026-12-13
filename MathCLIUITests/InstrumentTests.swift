@@ -26,15 +26,22 @@ final class InstrumentTests: XCTestCase {
         hit(app, "CloseGraph")
         hit(app, "Settings")
         XCTAssertTrue(app.buttons["Themes"].waitForExistence(timeout: 8))
-        let link = app.buttons["SystemActions"].firstMatch
+        // Subscript lookup also reads labels, values and placeholders for
+        // every control in Settings. Match only the ID and reuse the row
+        // we scrolled into view instead of searching the whole form again.
+        let link = app.buttons.matching(NSPredicate(format: "identifier == %@", "SystemActions")).firstMatch
         let form = app.collectionViews.firstMatch
-        for _ in 0..<3 {
+        for attempt in 0...3 {
             if link.exists && link.isHittable { break }
+            guard attempt < 3 else {
+                capture("missing-SystemActions")
+                return XCTFail("Siri, Shortcuts and Spotlight was not reachable in Settings.")
+            }
             if form.exists { form.swipeUp() }
             else if app.tables.firstMatch.exists { app.tables.firstMatch.swipeUp() }
             else { app.swipeUp() }
         }
-        hit(app, "SystemActions")
+        link.tap()
         XCTAssertTrue(app.navigationBars["System actions"].waitForExistence(timeout: 8))
         let answer = app.staticTexts["SiriExampleAnswer"].firstMatch
         XCTAssertTrue(answer.waitForExistence(timeout: 8))
