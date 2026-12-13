@@ -38,9 +38,9 @@ Pro and the trial allow up to six curves. For a five-petal flower, choose **Pola
 
 ## Use Siri and Spotlight
 
-Launch Math CLI once, then try “Calculate with Math CLI” followed by “15 times 8”. Try “Open graphs in Math CLI”, “Open scientific calculator in Math CLI”, “Find a command in Math CLI” or “Format an equation with Math CLI”. Open **Settings → Siri, Shortcuts and Spotlight** to find the actions. Make a shortcut that accepts text, formats it and passes the output to another app. Shortcuts can run from a Home Screen icon, a share sheet or a supported Action button.
+Launch Math CLI once, then try “Calculate with Math CLI” followed by “15 times 8”. The English dictation shortcuts also recognize phrases like “25 percent of 160”, “sine of 30 degrees”, “mean of 2, 4 and 9” and “convert 32 degrees Fahrenheit to Celsius”. Try “Open graphs in Math CLI”, “Open scientific calculator in Math CLI”, “Find a command in Math CLI” or “Format an equation with Math CLI”. Open **Settings → Siri, Shortcuts and Spotlight** to find the actions. Make a shortcut that accepts text, formats it and passes the output to another app. Shortcuts can run from a Home Screen icon, a share sheet or a supported Action button.
 
-Search Spotlight for **Graphing calculator**, **Scientific calculator** or a command such as **Mean**. A command search opens the reference for review without running it. Only the built-in catalog and these tools go into the local index. Quick calculations do not use your current answer, variables or files. Use the app for notebook work. If the system permits search indexing, **Refresh command index** rebuilds the entries.
+Search Spotlight for **Graphing calculator**, **Scientific calculator** or a command such as **Mean**. A command search opens the reference for review without running it. Only the built-in catalog and these tools go into the local index. Quick calculations do not use your current answer, variables or files. Use the app for notebook work. If the system permits search indexing, **Refresh command index** rebuilds the entries and checks how many Spotlight can find.
 
 ## Try and restore Pro
 

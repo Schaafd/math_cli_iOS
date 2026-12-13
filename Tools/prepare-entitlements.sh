@@ -7,7 +7,7 @@ app="${1:?Pass the archived MathCLI.app}"
 plist=MathCLI/Resources/MathCLI.entitlements
 test -x "$app/MathCLI"
 test "$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")" = com.codingzen.MathCLI
-test -s "$app/Metadata.appintents/extract.actionsdata"
+python3 Tools/check_actions.py "$app"
 python3 - "$plist" <<'PY'
 import plistlib, sys
 from pathlib import Path

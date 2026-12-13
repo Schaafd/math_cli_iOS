@@ -457,7 +457,7 @@ private struct SystemActionsView: View {
         List {
             Section {
                 SiriTipView(intent: CalculateWithMath(), isVisible: $showTip)
-                Text("Say “Calculate with Math CLI,” then try “15 times 8”.")
+                Text("Say “Calculate with Math CLI,” then try “15 times 8” or “25 percent of 160”.")
                 Text("Or say “Open graphs in Math CLI” to continue your last graph.")
                 ShortcutsLink()
             } header: { Text("Siri and Shortcuts") } footer: {
@@ -478,7 +478,13 @@ private struct SystemActionsView: View {
                         defer { refreshing = false }
                         do {
                             try await CatalogSpotlight.update(force: true)
-                            status = "Refresh requested. Check Search in system settings if results don’t appear."
+                            if let count = try await CatalogSpotlight.indexedCount() {
+                                status = count == MathDiscovery.cards.count
+                                    ? "Spotlight found all \(count) commands and tools."
+                                    : "Spotlight is updating the catalog. Check Search in system settings if results don’t appear."
+                            } else {
+                                status = "Spotlight indexing is unavailable on this device."
+                            }
                         } catch { status = "Couldn’t refresh Spotlight. Try again later." }
                     }
                 }.disabled(refreshing)

@@ -9,6 +9,25 @@ nonisolated struct GraphDraft: Equatable, Codable, Sendable {
     var b = 0.0
     var grid = true
     var labels = true
+    var equalAxes: Bool?
+
+    mutating func applyBounds(_ next: GraphWindow, aspect: Double) {
+        guard next.valid else { return }
+        window = next
+        equalAxes = abs(next.width / next.height - aspect) < 1e-8 ? true : nil
+    }
+
+    /// Keep a unit on x as long as a unit on y after a fold or rotation.
+    /// Preserve the short span so repeated rotations don't zoom out.
+    mutating func resizeCanvas(aspect: Double) {
+        guard equalAxes == true, aspect.isFinite, aspect > 0,
+              abs(window.width / window.height - aspect) >= 1e-8 else { return }
+        let radius = min(window.width, window.height) / 2
+        let dx = radius * max(aspect, 1), dy = radius * max(1 / aspect, 1)
+        let x = (window.xMin + window.xMax) / 2, y = (window.yMin + window.yMax) / 2
+        let next = GraphWindow(xMin: x - dx, xMax: x + dx, yMin: y - dy, yMax: y + dy)
+        if next.valid { window = next }
+    }
 
     static func decode(_ data: Data) -> Self? {
         guard data.count <= 100_000, let draft = try? JSONDecoder().decode(Self.self, from: data),

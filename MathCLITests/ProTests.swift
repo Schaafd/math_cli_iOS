@@ -8,6 +8,10 @@ import XCTest
 
 @MainActor
 final class ProTests: XCTestCase {
+    // The app's StorageRoot owns its store throughout rendering. Keep this
+    // in-memory store alive until the hosted graph and its tasks are done.
+    private var retainedContainer: ModelContainer?
+
     func testTrialAccessUsesOriginalPurchaseAndStopsAtExactly168Hours() {
         let start = Date(timeIntervalSince1970: 1_800_000_000)
         let end = start.addingTimeInterval(604_800)
@@ -85,6 +89,7 @@ final class ProTests: XCTestCase {
     private func captureTrialGraph(_ store: ProStore) async throws {
         let configuration = ModelConfiguration(isStoredInMemoryOnly: true)
         let container = try ModelContainer(for: Session.self, HistoryEntry.self, configurations: configuration)
+        retainedContainer = container
         let model = CalculatorViewModel(sessions: SessionManager(modelContext: container.mainContext))
         let notebook = try XCTUnwrap(model.sessions.currentSession)
         var draft = GraphDraft(curves: [])
@@ -93,17 +98,21 @@ final class ProTests: XCTestCase {
         XCTAssertTrue(draft.upsert(orbit, pro: store.access.pro))
         XCTAssertTrue(draft.upsert(rose, pro: store.access.pro))
         let size = CGSize(width: 390, height: 844)
-        draft.window = GraphWindow(xMin: -3.6, xMax: 3.6, yMin: -3.65, yMax: 3.65)
+        draft.applyBounds(GraphWindow(xMin: -3.6, xMax: 3.6, yMin: -3.6, yMax: 3.6), aspect: 1)
         notebook.graphDraft = try JSONEncoder().encode(draft)
         let finish = MathCLITheme.default.palette(.light)
         let graph = GraphWorkspace(session: notebook)
+            .modelContainer(container)
             .environment(model).environment(model.sessions).environment(store)
             .environment(\.palette, finish)
             .environment(\.colorScheme, .light)
             .environment(\.horizontalSizeClass, .compact)
             .frame(width: size.width, height: size.height)
         try await attachLayout(graph, size: size, name: "60-rose-and-orbit", scale: 3)
-        XCTAssertEqual(GraphDraft.decode(try XCTUnwrap(notebook.graphDraft)), draft)
+        let saved = try XCTUnwrap(GraphDraft.decode(try XCTUnwrap(notebook.graphDraft)))
+        XCTAssertEqual(saved.curves, draft.curves)
+        XCTAssertEqual(saved.selected, draft.selected)
+        XCTAssertEqual(saved.equalAxes, true)
     }
 
     private func captureTrialScreen(_ store: ProStore, name: String) async throws {

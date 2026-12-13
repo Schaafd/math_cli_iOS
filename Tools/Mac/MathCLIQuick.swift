@@ -8,9 +8,43 @@ struct MathCLIQuick: App {
     @NSApplicationDelegateAdaptor(QuickServices.self) private var services
 
     init() {
+        // Only the installed app can query its private Core Spotlight index.
+        if CommandLine.arguments.contains("--check-spotlight") {
+            Task { @MainActor in
+                do {
+                    try await CatalogSpotlight.update()
+                    let expected = MathDiscovery.cards.count
+                    for attempt in 1...12 {
+                        guard let count = try await CatalogSpotlight.indexedCount() else {
+                            print("Indexing is unavailable on this Mac.")
+                            exit(2)
+                        }
+                        if count == expected || attempt == 12 {
+                            print("Core Spotlight returned \(count) of \(expected) matching commands and tools.")
+                            exit(count == expected ? 0 : 1)
+                        }
+                        try await Task.sleep(for: .seconds(1))
+                    }
+                } catch { print("Core Spotlight query failed: \(error.localizedDescription)") }
+                exit(1)
+            }
+            RunLoop.main.run(until: Date().addingTimeInterval(30))
+            exit(1)
+        }
         // The packaged smoke check also catches a missing Commands.json.
         if CommandLine.arguments.contains("--check-integration") {
             let cards = MathDiscovery.cards
+            let domain = "MathCLI.Check." + UUID().uuidString
+            guard let defaults = UserDefaults(suiteName: domain) else { exit(1) }
+            let desk = DeskState(engine: OperationExecutor(variableStore: VariableStore(defaults: defaults),
+                                                           functionRegistry: FunctionRegistry(defaults: defaults)))
+            desk.degrees = true
+            for key in ["sin", "3", "0", "=", "MS", "×", "8", "="] { desk.press(key) }
+            defaults.removePersistentDomain(forName: domain)
+            guard desk.answer == "4", abs((desk.memory ?? 0) - 0.5) < 1e-12 else {
+                print("Scientific keypad failed the degree, memory or equals check.")
+                exit(1)
+            }
             guard OperationRegistry.shared.references.count == 307, cards.count == 309,
                   MathAppShortcuts.appShortcuts.count == 5,
                   (try? QuickMath.answer("15 times 8")) == "120",
@@ -98,9 +132,11 @@ private final class DeskState {
     var layer = ScientificLayer.primary
     var equations = ["sin(x)", "cos(x)"]
     var window = GraphWindow.initial
-    let engine = OperationExecutor()
+    let engine: OperationExecutor
+    init(engine: OperationExecutor? = nil) { self.engine = engine ?? OperationExecutor() }
 
     func press(_ key: String) {
+        if key == "=" { calculate(); return }
         problem = nil
         do {
             if key == "MR" {
@@ -132,10 +168,62 @@ private final class DeskState {
     }
 }
 
+private struct DeskKeyStyle: ButtonStyle {
+    let key: String
+    let function: Bool
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceMotion) private var still
+    @State private var hovered = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        let strong = contrast == .increased
+        let palette = InstrumentPalette(night: scheme == .dark || strong, contrast: strong)
+        let action = ["÷", "×", "−", "+"].contains(key)
+        let utility = ["AC", "()", "delete"].contains(key)
+        let ink = key == "=" ? Color(rgb: 0x332013) : (function || action ? palette.tint : palette.digit)
+        let fill = key == "=" ? palette.highlight : (action ? palette.symbolKey :
+            (function || utility ? palette.utilityKey : palette.key))
+        let shape = RoundedRectangle(cornerRadius: 13, style: .continuous)
+        configuration.label
+            .font(.system(size: function ? 16 : (action || key == "=" ? 22 : 18),
+                          weight: key == "=" ? .bold : .medium, design: .rounded))
+            .lineLimit(1).minimumScaleFactor(0.8)
+            .frame(minWidth: 0, maxWidth: .infinity, minHeight: 32, maxHeight: .infinity)
+            .foregroundStyle(ink)
+            .background {
+                shape.fill(fill)
+                    .overlay(shape.fill(ink.opacity(configuration.isPressed ? 0.22 : (hovered ? 0.09 : 0))))
+                    .overlay(shape.strokeBorder(ink.opacity(strong ? 1 : (hovered ? 0.46 : 0.12)), lineWidth: strong ? 2 : 1))
+            }
+            .contentShape(shape)
+            .onHover { hovered = $0 }
+            .scaleEffect(configuration.isPressed && !still ? 0.97 : 1)
+            .animation(still ? nil : .easeOut(duration: 0.09), value: configuration.isPressed)
+    }
+}
+
+private struct DeskAction: ViewModifier {
+    @Environment(\.accessibilityReduceTransparency) private var solid
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if #available(macOS 26, *), !solid, contrast == .standard {
+            content.buttonStyle(.glass)
+        } else {
+            content.buttonStyle(.bordered)
+        }
+    }
+}
+
 private struct QuickDesk: View {
     @State private var desk = DeskState()
     @FocusState private var focused: DeskPage?
     private let router = CalculationRouter.shared
+    private let arithmetic = [
+        ["AC", "()", "delete", "÷"], ["7", "8", "9", "×"], ["4", "5", "6", "−"],
+        ["1", "2", "3", "+"], ["±", "0", ".", "="]
+    ]
 
     var body: some View {
         @Bindable var desk = desk
@@ -167,85 +255,99 @@ private struct QuickDesk: View {
 
     private var calculator: some View {
         @Bindable var desk = desk
-        return VStack(spacing: 14) {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    MathMark().frame(width: 30, height: 25)
-                    Text(desk.previous.isEmpty ? "Quick calculation" : KeypadEdit.readout(desk.previous))
-                        .lineLimit(1).truncationMode(.middle)
-                    Spacer()
-                    if let memory = desk.memory {
-                        Text("M  " + GraphInk.number(memory)).font(.caption.monospacedDigit())
-                    }
-                    if let answer = desk.answer {
-                        ShareLink(item: EquationFormat.pretty.equation(desk.previous, answer: answer))
-                            .labelStyle(.iconOnly)
-                    }
-                }.foregroundStyle(Color(rgb: 0x86ECD5))
-                TextField("Type an expression or command", text: $desk.input)
-                    .focused($focused, equals: .scientific)
-                    .textFieldStyle(.plain)
-                    .font(.system(.title, design: .rounded, weight: .medium))
-                    .onSubmit { desk.calculate() }
-                    .onChange(of: desk.input) { _, _ in desk.problem = nil }
-                HStack {
-                    if let problem = desk.problem {
-                        Text(problem).font(.callout).foregroundStyle(.orange).lineLimit(2)
-                    } else if !desk.input.isEmpty {
-                        Text(desk.engine.preview(desk.input).map { "≈ " + $0.displayed(places: 10) } ?? " ")
-                            .lineLimit(1).foregroundStyle(.secondary)
-                    } else {
-                        Text(desk.answer ?? "0").textSelection(.enabled).lineLimit(1)
-                            .font(.system(.title2, design: .monospaced, weight: .semibold))
-                    }
-                    Spacer()
-                    Button { desk.press("delete") } label: { Image(systemName: "delete.left") }.help("Delete")
-                    Button("AC") { desk.press("AC") }.help("Clear")
-                    Button("Calculate") { desk.calculate() }.buttonStyle(.borderedProminent)
-                        .tint(Color(rgb: 0x046B62)).disabled(desk.input.isEmpty)
-                }.frame(minHeight: 32)
-            }
-            .padding(20)
-            .foregroundStyle(.white)
-            .environment(\.colorScheme, .dark)
-            .background(InstrumentPalette(night: true).screen, in: RoundedRectangle(cornerRadius: 22))
-            HStack {
+        return VStack(spacing: 12) {
+            readout
+            HStack(spacing: 12) {
                 Picker("Keys", selection: $desk.layer) {
                     ForEach(ScientificLayer.allCases) { Text($0.name).tag($0) }
-                }.labelsHidden().frame(maxWidth: 246)
-                Spacer()
+                }.labelsHidden().frame(maxWidth: 224)
+                Spacer(minLength: 8)
+                Button("Ans") { desk.press("ans"); focused = .scientific }
+                    .modifier(DeskAction()).help("Insert previous answer")
                 Picker("Angles", selection: $desk.degrees) {
                     Text("RAD").tag(false)
                     Text("DEG").tag(true)
                 }.labelsHidden().pickerStyle(.segmented).frame(width: 122)
             }
-            Grid(horizontalSpacing: 8, verticalSpacing: 8) {
-                ForEach(0..<3) { row in
-                    GridRow {
-                        ForEach(0..<5) { col in
-                            let key = row < 2 ? desk.layer.keys[row * 5 + col] : ["()", "÷", "×", "−", "+"][col]
-                            Button {
-                                desk.press(key)
-                                focused = .scientific
-                            } label: {
-                                Text(key).font(.system(.title3, design: .rounded, weight: .medium))
-                                    .frame(maxWidth: .infinity, minHeight: 29, maxHeight: .infinity)
-                                    .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.bordered)
-                            .help(ScientificLayer.label(key))
-                            .accessibilityLabel(ScientificLayer.label(key))
-                        }
+            let functions = desk.layer.keys
+            VStack(spacing: 7) {
+                ForEach(arithmetic.indices, id: \.self) { row in
+                    HStack(spacing: 8) {
+                        key(functions[2 * row], function: true)
+                        key(functions[2 * row + 1], function: true)
+                        Divider().padding(.horizontal, 1).accessibilityHidden(true)
+                        ForEach(arithmetic[row], id: \.self) { item in key(item) }
                     }
                 }
             }
         }
     }
 
+    private func key(_ title: String, function: Bool = false) -> some View {
+        let hint = ["=": "Calculate", "AC": "Clear", "delete": "Delete", "()": "Parentheses",
+                    "÷": "Divide", "×": "Multiply", "−": "Subtract", "+": "Add",
+                    "±": "Change sign", ".": "Decimal point"][title] ?? ScientificLayer.label(title)
+        return Button { desk.press(title); focused = .scientific } label: {
+            if title == "delete" { Image(systemName: "delete.left") }
+            else { Text(title) }
+        }
+        .buttonStyle(DeskKeyStyle(key: title, function: function))
+        .help(hint).accessibilityLabel(hint)
+    }
+
+    private var readout: some View {
+        @Bindable var desk = desk
+        let preview = desk.input.isEmpty ? nil : desk.engine.preview(KeypadEdit.completed(desk.input))
+        let answered = desk.input.isEmpty && desk.answer != nil
+        return VStack(spacing: 7) {
+            HStack(spacing: 10) {
+                MathMark().frame(width: 28, height: 24)
+                Text(desk.previous.isEmpty ? "Quick calculation" :
+                     EquationFormat.pretty.equation(KeypadEdit.readout(desk.previous)))
+                    .lineLimit(1).truncationMode(.middle).textSelection(.enabled)
+                Spacer()
+                if let memory = desk.memory {
+                    Text("M  " + GraphInk.number(memory)).font(.caption.monospacedDigit())
+                }
+                if let answer = desk.answer {
+                    ShareLink(item: EquationFormat.pretty.equation(desk.previous, answer: answer))
+                        .labelStyle(.iconOnly).modifier(DeskAction())
+                }
+            }
+            .frame(height: 28)
+            .foregroundStyle(Color(rgb: 0x86ECD5))
+            TextField(answered ? "Next calculation" : "Type an expression or command", text: $desk.input)
+                .focused($focused, equals: .scientific)
+                .textFieldStyle(.plain)
+                .font(.system(size: 18, weight: .medium, design: .rounded))
+                .onSubmit { desk.calculate() }
+                .onChange(of: desk.input) { _, _ in desk.problem = nil }
+            HStack {
+                Spacer(minLength: 0)
+                if let problem = desk.problem {
+                    Text(problem).font(.callout).foregroundStyle(Color(rgb: 0xFFD4B9)).lineLimit(2)
+                } else {
+                    Text(answered ? desk.answer ?? "0" :
+                        (preview.map { "≈ " + $0.displayed(places: 10) } ?? (desk.input.isEmpty ? "0" : "")))
+                        .font(.system(size: 36, weight: .semibold, design: .rounded))
+                        .monospacedDigit().lineLimit(1).minimumScaleFactor(0.5).truncationMode(.middle)
+                        .textSelection(.enabled).accessibilityLabel(answered ? "Result" : "Preview")
+                        .accessibilityValue(answered ? desk.answer ?? "0" : preview?.description ?? "")
+                }
+            }
+            .frame(height: 44)
+        }
+        .padding(.horizontal, 20).padding(.vertical, 14)
+        .foregroundStyle(.white)
+        .tint(Color(rgb: 0x86ECD5))
+        .environment(\.colorScheme, .dark)
+        .background(InstrumentPalette(night: true).screen, in: RoundedRectangle(cornerRadius: 22))
+    }
+
     private var library: some View {
         @Bindable var desk = desk
         let catalog = OperationRegistry.shared
-        let results = catalog.searchOperations(query: desk.query).map(\.1)
+        let results = catalog.libraryMatches(desk.query)
         return VStack {
             TextField("Search \(catalog.count) commands", text: $desk.query)
                 .textFieldStyle(.roundedBorder).focused($focused, equals: .library)

@@ -148,9 +148,10 @@ nonisolated extension GraphCurve {
 
     private func extremum(from a: Double, to b: Double, value: (Double) -> Double?) -> Double? {
         var lo = a, hi = b
-        for _ in 0..<60 {
+        for _ in 0..<100 {
             let d = (hi - lo) / 3
             let u = lo + d, v = hi - d
+            if u == lo || v == hi { break }
             guard let left = value(u), let right = value(v) else { return nil }
             if left < right { hi = v } else { lo = u }
         }
@@ -167,14 +168,23 @@ nonisolated extension GraphCurve {
         }
         let n = 768
         let step = window.width / Double(n)
-        let grid = (0...n).map { window.xMin + Double($0) * step }
+        let grid = (0...n).map { $0 == n ? window.xMax : window.xMin.addingProduct(Double($0), step) }
         let values = grid.map(difference)
         var results: [GraphPoint] = []
         func record(_ x: Double, scale: Double) {
-            // Judge a minimum relative to the nearby values. An absolute
-            // tolerance would turn a tiny positive function into a root.
-            guard let residual = difference(x), abs(residual) <= scale * 1e-8,
-                  let hit = point(x), !results.contains(where: { abs(x - $0.x) < step * 1e-5 }) else { return }
+            guard let residual = difference(x), let hit = point(x),
+                  !results.contains(where: { abs(x - $0.x) < step * 1e-5 }) else { return }
+            if residual != 0 {
+                // A trig zero can land exactly on a sample, with a residual
+                // from encoding π. Compare to the surrounding interval and
+                // require that a few ulps of x account for that residual.
+                // A small positive minimum or a step jump fails this test.
+                guard abs(residual) <= scale * 1e-8 else { return }
+                let h = min(step / 4, 8 * max(1, abs(x)) * Double.ulpOfOne)
+                let nearby = [x - h, x + h].compactMap(difference)
+                guard nearby.contains(where: { abs($0 - residual) >= abs(residual) && abs($0) < scale * 0.001 })
+                else { return }
+            }
             results.append(hit)
         }
         for i in 0...n {
@@ -186,6 +196,9 @@ nonisolated extension GraphCurve {
                 if (i == 0 || values[i - 1] != 0) && (i == n || values[i + 1] != 0) { record(x, scale: 1) }
                 continue
             }
+            if i == 0 || i == n, let neighbor = values[i == 0 ? 1 : n-1] {
+                record(x, scale: abs(neighbor))
+            }
             guard i < n, let next = values[i+1] else { continue }
             if next.sign != v.sign && next != 0 {
                 var left = x, right = grid[i + 1]
@@ -196,11 +209,11 @@ nonisolated extension GraphCurve {
                     if v.sign == m.sign { left = mid } else { right = mid }
                 }
                 // A vertical asymptote may change sign but never approaches 0.
-                record((left + right) / 2, scale: min(abs(v), abs(next)))
+                record((left + right) / 2, scale: max(abs(v), abs(next)))
             } else if i > 0, let last = values[i-1], last.sign == v.sign && v.sign == next.sign,
                       abs(v) < abs(last), abs(v) <= abs(next),
                       let root = extremum(from: grid[i-1], to: grid[i+1], value: { difference($0).map(abs) }) {
-                record(root, scale: abs(v))
+                record(root, scale: min(abs(last), abs(next)))
             }
         }
         return results
@@ -240,6 +253,15 @@ nonisolated extension GraphCurve {
         (0.2077849550078985, 0,                  0.2044329400752989)
     ]
 
+    // The open pair can miss a corner very close to an endpoint. Also
+    // compare a seven-point Gauss-Lobatto rule that includes both ends.
+    // The two positive interior nodes are the roots of P'6.
+    // https://mathworld.wolfram.com/LobattoQuadrature.html
+    private static let lobatto: [(x: Double, weight: Double)] = [
+        (0.8302238962785669, 0.27682604736156595),
+        (0.4688487934707142, 0.4317453812098626)
+    ]
+
     /// Fail closed when samples are undefined or convergence is uncertain.
     /// Never report an estimate after exceeding the depth or work budget.
     func integral(_ start: Double, _ end: Double) -> Double? {
@@ -261,19 +283,30 @@ nonisolated extension GraphCurve {
                 coarse += (a + b) * node.gauss
                 fine += (a + b) * node.kronrod
             }
+            guard let first = point(l)?.y, let last = point(r)?.y else { return nil }
+            var closed = (first + last) / 21 + center * (256.0 / 525.0)
+            for node in Self.lobatto {
+                let offset = half * node.x
+                guard let a = point(mid - offset)?.y, let b = point(mid + offset)?.y else { return nil }
+                closed += (a + b) * node.weight
+            }
             let value = fine * half
-            let error = abs((fine - coarse) * half)
+            let error = max(abs(fine - coarse), abs(fine - closed)) * half
             guard value.isFinite, error.isFinite else { return nil }
             if error <= tolerance + 1e-11 * abs(value) { return value }
-            guard depth < 22, let left = integrate(l, mid, tolerance / 2, depth + 1),
-                  let right = integrate(mid, r, tolerance / 2, depth + 1) else { return nil }
+            // Square roots and corners converge more slowly near a single
+            // point. Bound the total extra absolute error by 4096 × 5e-14
+            // rather than halving the allowance below numerical precision.
+            let next = max(5e-14, tolerance / 2)
+            guard depth < 42, let left = integrate(l, mid, next, depth + 1),
+                  let right = integrate(mid, r, next, depth + 1) else { return nil }
             return left + right
         }
         var sum = 0.0
         for i in 0..<8 {
             let l = start + (end - start) * Double(i) / 8
             let r = i == 7 ? end : start + (end - start) * Double(i + 1) / 8
-            guard point(l) != nil, let value = integrate(l, r, 1e-12, 0) else { return nil }
+            guard let value = integrate(l, r, 1e-12, 0) else { return nil }
             sum += value
         }
         return sum.isFinite ? sum : nil

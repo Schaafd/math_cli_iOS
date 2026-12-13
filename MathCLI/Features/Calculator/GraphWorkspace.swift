@@ -1,4 +1,5 @@
 import SwiftUI
+import SwiftData
 import UIKit
 
 private enum GraphRoute: Identifiable {
@@ -60,13 +61,21 @@ struct GraphWorkspace: View {
     private var selected: GraphLine? { active.first { $0.id == draft.selected } ?? active.first }
     private var trace: GraphPoint? { traceValue.flatMap { selected?.curve.point($0) } }
     private var aspect: Double { max(0.05, canvasSize.width / max(1, canvasSize.height)) }
+    // A Drive reconciliation can switch or remove the current notebook
+    // while the sheet is still animating away. Check identity before fields.
+    private var attached: Bool {
+        model.sessions.currentSession === session && session.modelContext != nil &&
+            !session.isDeleted && session.syncDeleted != true
+    }
     private var request: GraphRequest {
         GraphRequest(curves: draft.curves.filter { $0.visible && draft.allows($0, pro: pro) },
                      a: draft.a, b: draft.b, window: draft.window, width: Int(canvasSize.width),
-                     values: session.namedValuesData, definitions: session.definitionsData)
+                     values: attached ? session.namedValuesData : nil,
+                     definitions: attached ? session.definitionsData : nil)
     }
 
     var body: some View {
+        let input = request
         GeometryReader { proxy in
             let panes = layout(proxy)
             ZStack(alignment: .topLeading) {
@@ -80,7 +89,7 @@ struct GraphWorkspace: View {
             .frame(width: proxy.size.width, height: proxy.size.height)
         }
         .background(palette.screen.ignoresSafeArea())
-        .task(id: request) { await draw(request) }
+        .task(id: input) { await draw(input) }
         .task(id: draft) {
             try? await Task.sleep(for: .milliseconds(350))
             if !Task.isCancelled { save() }
@@ -91,7 +100,7 @@ struct GraphWorkspace: View {
             if !Task.isCancelled { message = nil }
         }
         .onChange(of: phase) { _, value in if value != .active { save() } }
-        .onChange(of: model.sessions.currentSession?.id) { _, id in if id != session.id { dismiss() } }
+        .onChange(of: attached) { _, active in if !active { dismiss() } }
         .onChange(of: selected?.id) { _, _ in clearInspection() }
         .onChange(of: pro) { _, value in if !value { route = nil; clearInspection() } }
         .onDisappear(perform: save)
@@ -141,14 +150,16 @@ struct GraphWorkspace: View {
             catch { problems[spec.id] = error.localizedDescription }
         }
         let paths = await sampler.draw(prepared, window: input.window, count: max(360, min(1536, input.width * 2)))
-        guard !Task.isCancelled, input == request else { return }
+        // SwiftUI cancels the previous task whenever the frozen request
+        // changes. Never re-read a SwiftData row after the sampling await.
+        guard !Task.isCancelled else { return }
         for path in paths where path.points.isEmpty { problems[path.id] = "No real values here. Try another range." }
         errors = problems
         lines = paths
     }
 
     private func save() {
-        guard !originalDamaged, model.sessions.currentSession?.id == session.id, session.syncDeleted != true else { return }
+        guard !originalDamaged, attached else { return }
         guard let data = try? JSONEncoder().encode(draft) else { message = "Couldn’t save these equations."; return }
         if session.graphDraft != data {
             session.graphDraft = data
@@ -166,7 +177,7 @@ struct GraphWorkspace: View {
                 clearInspection()
                 if update.mode != .cartesian, let curve = try? GraphCurve(update, a: draft.a, b: draft.b),
                    let fitted = draft.window.fit(curve.samples(in: draft.window, count: 900), bothAxes: true, aspect: aspect) {
-                    draft.window = fitted
+                    draft.applyBounds(fitted, aspect: aspect)
                 }
                 return true
             }
@@ -184,11 +195,13 @@ struct GraphWorkspace: View {
                         var adjusted = draft.window
                         adjusted.xMin = min(region.start, region.end, draft.window.xMin)
                         adjusted.xMax = max(region.start, region.end, draft.window.xMax)
-                        if adjusted.valid { draft.window = adjusted }
+                        draft.applyBounds(adjusted, aspect: aspect)
                     }
                 }
             } else { unavailable }
-        case .window: GraphBounds(window: $draft.window, grid: $draft.grid, labels: $draft.labels, aspect: aspect)
+        case .window:
+            GraphBounds(window: Binding(get: { draft.window }, set: { draft.applyBounds($0, aspect: aspect) }),
+                        grid: $draft.grid, labels: $draft.labels, aspect: aspect)
         case .share:
             GraphExport(lines: active, draft: draft, trace: trace, area: area, selected: selected?.id, aspect: aspect)
         case .pro:
@@ -207,7 +220,11 @@ struct GraphWorkspace: View {
             ZStack(alignment: .top) {
                 GraphSurface(window: $draft.window, traceValue: $traceValue, area: $area, lines: active,
                              selected: selected, grid: draft.grid, labels: draft.labels)
-                    .onGeometryChange(for: CGSize.self) { $0.size } action: { size in canvasSize = size }
+                    .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
+                        guard size.width > 0, size.height > 0 else { return }
+                        canvasSize = size
+                        draft.resizeCanvas(aspect: size.width / size.height)
+                    }
                 if let message {
                     Text(message).font(.subheadline.weight(.medium)).multilineTextAlignment(.center)
                         .padding(10).controlGlass(radius: 16).padding(8)
@@ -235,7 +252,7 @@ struct GraphWorkspace: View {
                 MathMark().frame(width: 28, height: 25)
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Graph").font(.system(.headline, design: .rounded, weight: .bold))
-                    Text(session.name).font(.caption).foregroundStyle(palette.glow)
+                    Text(attached ? session.name : "").font(.caption).foregroundStyle(palette.glow)
                 }.lineLimit(1).truncationMode(.tail)
                 Spacer(minLength: 0)
                 HStack(spacing: 0) {
@@ -301,7 +318,8 @@ struct GraphWorkspace: View {
                     control("minus", "Zoom out", "GraphZoomOut") { zoom(0.5) }
                     control("plus", "Zoom in", "GraphZoomIn") { zoom(2) }
                     control("arrow.counterclockwise", "Reset graph window", "GraphReset") {
-                        draft.window = .initial
+                        if active.contains(where: { $0.curve.spec.mode != .cartesian }) { fit() }
+                        else { draft.applyBounds(.initial, aspect: aspect) }
                         clearInspection()
                     }
                 }.controlGlass()
@@ -372,14 +390,18 @@ struct GraphWorkspace: View {
         let mid = (w.yMax + w.yMin) / 2
         let half = w.width / max(aspect, 0.05) / 2
         let new = GraphWindow(xMin: w.xMin, xMax: w.xMax, yMin: mid - half, yMax: mid + half)
-        if new.valid { draft.window = new }
+        draft.applyBounds(new, aspect: aspect)
     }
 
     private func fit() {
-        guard let w = draft.window.fit(active.flatMap(\.points), bothAxes: active.contains { $0.curve.spec.mode != .cartesian }, aspect: aspect) else {
+        // Cartesian samples already cover the visible x range. Including
+        // them in the horizontal fit would expand it with every tap.
+        let bounded = active.filter { $0.curve.spec.mode != .cartesian }
+        let points = (bounded.isEmpty ? active : bounded).flatMap(\.points)
+        guard let w = draft.window.fit(points, bothAxes: !bounded.isEmpty, aspect: aspect) else {
             message = "No curve to fit. Try a wider range."; return
         }
-        draft.window = w
+        draft.applyBounds(w, aspect: aspect)
     }
 
     private func pin() {

@@ -116,6 +116,40 @@ final class GraphTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(try curve("cos(136*pi*x)").integral(0, 1)), 0, accuracy: 1e-8)
     }
 
+    func testTrigonometricWindowFindsZerosOnSamplingLinesAndBoundaries() throws {
+        let pi = Double.pi
+        let window = GraphWindow(xMin: -2 * pi, xMax: 2 * pi, yMin: -2, yMax: 2)
+        for (source, expected) in [("sin(x)", [-2*pi, -pi, 0, pi, 2*pi]),
+                                   ("tan(x)", [-2*pi, -pi, 0, pi, 2*pi]),
+                                   ("sin(x)^2", [-2*pi, -pi, 0, pi, 2*pi]),
+                                   ("cos(x)", [-1.5*pi, -0.5*pi, 0.5*pi, 1.5*pi]),
+                                   ("(x-pi/2)^2", [pi/2])] {
+            let roots = try curve(source).roots(in: window)
+            XCTAssertEqual(roots.count, expected.count, source)
+            for (point, x) in zip(roots, expected) { XCTAssertEqual(point.x, x, accuracy: 1e-10, source) }
+        }
+        let shifted = try curve("sin(x)-0.5")
+        XCTAssertEqual(shifted.roots(in: window).count, 4)
+        let half = try curve("0.5")
+        XCTAssertEqual(try curve("sin(x)").roots(in: window, other: half).count, 4)
+        for source in ["(x-0.12345)^2+1e-16", "floor(x)-1e-13", "1/(x-pi)", "1e-90*(x^2+1)"] {
+            XCTAssertTrue(try curve(source).roots(in: window).isEmpty, source)
+        }
+    }
+
+    func testSignedAreaAtACornerAndVerticalTangent() throws {
+        XCTAssertEqual(try XCTUnwrap(try curve("sqrt(x)").integral(0, 1)), 2.0/3, accuracy: 1e-9)
+        XCTAssertEqual(try XCTUnwrap(try curve("sqrt(1-x^2)").integral(-1, 1)), Double.pi/2, accuracy: 1e-9)
+        XCTAssertEqual(try XCTUnwrap(try curve("cbrt(x)").integral(1, 0)), -0.75, accuracy: 1e-9)
+        XCTAssertEqual(try XCTUnwrap(try curve("abs(x-1/3)").integral(0, 1)), 5.0/18, accuracy: 1e-9)
+        // The corner lies between a panel endpoint and the first open quadrature node.
+        let corner = try curve("abs(x-2.498614)")
+        XCTAssertEqual(try XCTUnwrap(corner.integral(-5, 5)), 25 + 2.498614 * 2.498614, accuracy: 1e-9)
+        XCTAssertEqual(try XCTUnwrap(try curve("floor(x)").integral(0, 2)), 1, accuracy: 1e-9)
+        XCTAssertNil(try curve("1/(x-1/3)").integral(0, 1))
+        XCTAssertNil(try curve("tan(x)").integral(0, Double.pi))
+    }
+
     func testBoundsRejectInvalidNumbersAndPinchKeepsItsAnchor() throws {
         let original = GraphWindow(xMin: -4, xMax: 4, yMin: -2, yMax: 6)
         let zoomed = original.zoom(by: 2, anchorX: 0.25, anchorY: 0.75)
@@ -131,6 +165,24 @@ final class GraphTests: XCTestCase {
             XCTAssertTrue(ticks.contains(0))
             XCTAssertTrue((3...10).contains(ticks.count))
         }
+    }
+
+    func testEqualAxesStayRoundAcrossFoldAndRotationWithoutZoomDrift() throws {
+        var draft = GraphDraft()
+        let box = GraphWindow(xMin: -2, xMax: 6, yMin: -5, yMax: 3)
+        draft.applyBounds(box, aspect: 1)
+        draft = try XCTUnwrap(GraphDraft.decode(try JSONEncoder().encode(draft)))
+        for aspect in [0.55, 0.82, 2.2, 1.08, 0.6, 1] {
+            draft.resizeCanvas(aspect: aspect)
+            let w = draft.window
+            XCTAssertEqual(w.width / w.height, aspect, accuracy: 1e-12)
+            XCTAssertEqual((w.xMin + w.xMax)/2, 2, accuracy: 1e-10)
+            XCTAssertEqual((w.yMin + w.yMax)/2, -1, accuracy: 1e-10)
+            XCTAssertEqual(min(w.width, w.height), 8, accuracy: 1e-10)
+        }
+        draft.applyBounds(.initial, aspect: 1)
+        draft.resizeCanvas(aspect: 2.5)
+        XCTAssertEqual(draft.window, .initial)
     }
 
     func testSavedGraphSurvivesExpiryWithFreeCurvesStillEditable() throws {

@@ -11,7 +11,7 @@ xcodebuild -quiet build -project Tools/Mac/MathCLIQuick.xcodeproj -scheme MathCL
 app="$out/DerivedData/Build/Products/Release/Math CLI.app"
 res="$app/Contents/Resources"
 test -f "$res/Commands.json"
-test -s "$res/Metadata.appintents/extract.actionsdata"
+python3 Tools/check_actions.py "$res"
 # The Mac and phone use the same artwork at all icon sizes.
 icon="$out/AppIcon.iconset"
 mkdir -p "$icon"

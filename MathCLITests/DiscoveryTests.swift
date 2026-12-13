@@ -20,6 +20,25 @@ final class DiscoveryTests: XCTestCase {
         XCTAssertThrowsError(try QuickMath.reference("not_a_command_zzz"))
     }
 
+    func testDictatedArithmeticAnglesUnitsAndListsUseCalculatorOperations() throws {
+        let examples = [
+            ("What's three plus five?", "8"), ("What’s 15 x 8?", "120"),
+            ("25 percent of 160", "40"), ("12.5% of 80", "10"),
+            ("Square root of 144", "12"), ("cube root of negative eight", "-2"),
+            ("sine of 30 degrees", "0.5"), ("cos 60°", "0.5"),
+            ("mean of 2, 4 and 9", "5"), ("average of two and four", "3"),
+            ("convert 32 degrees Fahrenheit to Celsius", "0"), ("0 °C to °F", "32"),
+            ("10 minus negative two", "12"), ("17 % 5", "2"),
+        ]
+        for (spoken, expected) in examples {
+            XCTAssertEqual(try? QuickMath.answer(spoken), expected)
+        }
+        for text in ["calculate run payroll", "mean of 1, 2 and ans", "sine of 30 feet",
+                     "25 percent of", "what is 3 plus 5 | persist secret?", "convert 1 kg to minutes"] {
+            XCTAssertThrowsError(try QuickMath.answer(text))
+        }
+    }
+
     func testSpotlightHasPublicMetadataAndStrictRoundTripsOnly() throws {
         let cards = MathDiscovery.cards
         XCTAssertEqual(cards.count, OperationRegistry.shared.count + 2)
@@ -28,7 +47,9 @@ final class DiscoveryTests: XCTestCase {
             XCTAssertEqual(MathDiscovery.destination(for: card.id), card.destination)
             XCTAssertFalse(card.title.isEmpty)
             XCTAssertFalse(card.summary.isEmpty)
+            XCTAssertTrue(card.keywords.contains("Math CLI"))
         }
+        XCTAssertTrue(try QuickMath.reference("√").contains("sqrt"))
         for invalid in ["", "com.example.fake", MathDiscovery.prefix + "command.unknown",
                         MathDiscovery.prefix + "command.add | clear_vars", MathDiscovery.prefix + "graph/../../"] {
             XCTAssertNil(MathDiscovery.destination(for: invalid))

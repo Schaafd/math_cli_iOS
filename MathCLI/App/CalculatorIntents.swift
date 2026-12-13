@@ -104,7 +104,7 @@ struct MathAppShortcuts: AppShortcutsProvider {
 enum CatalogSpotlight {
     static func update(force: Bool = false) async throws {
         let defaults = WorkspaceDefaults.current
-        let stamp = "\(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "0")-\(OperationRegistry.shared.count)-1"
+        let stamp = "\(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "0")-\(OperationRegistry.shared.count)-2"
         guard !WorkspaceDefaults.testingUI, !WorkspaceDefaults.hostingTests,
               CSSearchableIndex.isIndexingAvailable(),
               force || defaults.string(forKey: "catalogIndexVersion") != stamp else { return }
@@ -123,6 +123,25 @@ enum CatalogSpotlight {
         try await index.deleteSearchableItems(withDomainIdentifiers: [domain])
         try await index.indexSearchableItems(items)
         defaults.set(stamp, forKey: "catalogIndexVersion")
+    }
+
+    /// Query the app's Core Spotlight index, not the submitted array. A
+    /// successful write can still be waiting for the system to index it.
+    static func indexedCount() async throws -> Int? {
+        guard CSSearchableIndex.isIndexingAvailable() else { return nil }
+        let expected = Dictionary(uniqueKeysWithValues: MathDiscovery.cards.map { ($0.id, $0.title) })
+        let context = CSSearchQueryContext()
+        context.fetchAttributes = ["title"]
+        let query = CSSearchQuery(queryString: #"keywords == "Math CLI"cd"#, queryContext: context)
+        var found = Set<String>()
+        for try await hit in query.results {
+            try Task.checkCancellation()
+            let item = hit.item
+            if let title = expected[item.uniqueIdentifier], title == item.attributeSet.title {
+                found.insert(item.uniqueIdentifier)
+            }
+        }
+        return found.count
     }
 
     static func open(_ activity: NSUserActivity) {
