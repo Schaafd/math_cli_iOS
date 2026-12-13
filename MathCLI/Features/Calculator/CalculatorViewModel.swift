@@ -55,6 +55,22 @@ enum KeypadEdit {
     private static let endings = ")π!"
     private static let functions = ["sqrt", "ln", "log", "sin", "cos", "tan", "abs", "exp", "asin", "acos", "atan"]
 
+    /// “7 -3” has a subtraction, but “multiply 7 -3” has a negative
+    /// argument. Only inspect the current expression on this ambiguous path.
+    private static func isUnarySign(after prefix: Substring) -> Bool {
+        guard let previous = prefix.last else { return true }
+        if !previous.isWhitespace { return operators.contains(previous) || "(,[=|".contains(previous) }
+        let boundary = prefix.lastIndex { $0 == "=" || $0 == "|" }
+        let start = boundary.map { prefix.index(after: $0) } ?? prefix.startIndex
+        let left = prefix[start...].trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !left.isEmpty else { return true }
+        if CommandText.valid(left) {
+            let command = OperationRegistry.shared.getOperation(name: left)
+            if command?.arguments.isEmpty == false || FunctionRegistry.shared.exists(name: left) { return true }
+        }
+        return (try? Formula.parse(completed(left))) == nil
+    }
+
     /// Keep a signed value, function call, parenthesized expression or
     /// scientific-notation literal together when applying a postfix key.
     private static func operandStart(in text: String) -> String.Index {
@@ -65,14 +81,11 @@ enum KeypadEdit {
             let c = text[i]
             if c == ")" { depth += 1 }
             else if c == "(" && depth > 0 { depth -= 1 }
-            else if depth == 0 && (operators.contains(c) || c == "(" || c == "," || c.isWhitespace) {
+            else if depth == 0 && (operators.contains(c) || "(,[=|".contains(c) || c.isWhitespace) {
                 let prefix = text[..<i]
                 if "+-−".contains(c), let e = prefix.last, "eE".contains(e),
                    prefix.dropLast().last?.isNumber == true { start = i; continue }
-                if "-−".contains(c),
-                   prefix.last.map({ operators.contains($0) || $0 == "(" || $0 == "," || $0.isWhitespace }) ?? true {
-                    return i
-                }
+                if "-−".contains(c), isUnarySign(after: prefix) { return i }
                 break
             }
             start = i

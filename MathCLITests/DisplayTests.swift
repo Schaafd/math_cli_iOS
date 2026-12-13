@@ -303,6 +303,29 @@ final class DisplayTests: XCTestCase {
         XCTAssertEqual(KeypadEdit.insert("%", into: "", continueAnswer: true), "(ans÷100)")
     }
 
+    func testPostfixKeysPreserveAssignmentNamesAndSpacedSubtraction() throws {
+        let model = CalculatorViewModel(sessions: try makeManager())
+        for (input, key, expected) in [
+            ("rate=50", "%", 0.5), ("principal=12", "±", -12), ("days=-3", "x²", 9),
+            ("factor=4", "!", 24), ("growth=−2", "±", 2), ("amount=-3.5e-2", "±", 0.035),
+            ("7 -3", "±", 10), ("7 -3", "x²", -2), ("7 -3", "%", 6.97),
+            ("7 - 3", "x²", -2), ("7 - 3", "±", 10), ("8 -3.5e-1", "±", 8.35),
+            ("7 + -3", "x²", 16), ("gain=7 -3", "±", 10), ("7 -3 -2", "±", 6),
+            ("multiply 7 -3", "±", 21), ("sqrt -9", "±", 3), ("sqrt(7 -3", "±", sqrt(10.0))
+        ] {
+            model.edit(input)
+            model.press(key)
+            model.submit(keypad: true)
+            XCTAssertNil(model.error, input)
+            let actual = try XCTUnwrap(model.last?.value?.scalar, input)
+            XCTAssertEqual(actual, expected, accuracy: 1e-12, input)
+            if let equals = input.firstIndex(of: "=") {
+                let name = String(input[..<equals])
+                XCTAssertEqual(VariableStore.shared.get(name: name)?.scalar, actual, input)
+            }
+        }
+    }
+
     func testNextKeyAppliesToTheSquareInsteadOfItsExponent() throws {
         let model = CalculatorViewModel(sessions: try makeManager())
         for (keys, expected) in [
