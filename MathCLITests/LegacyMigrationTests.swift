@@ -76,6 +76,95 @@ final class LegacyMigrationTests: XCTestCase {
         XCTAssertEqual(manager.history.entries.count, 2)
     }
 
+    func testValuesDefinitionsAndAnswerReopenWithTheSQLiteNotebook() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent("memory.store")
+        let matrix = Array(repeating: (1...256).map { sin(Double($0)) }, count: 256)
+        let defaults = WorkspaceDefaults.current
+        let id = try autoreleasepool {
+            let store = try ModelContainer(for: Session.self, HistoryEntry.self, configurations: ModelConfiguration(url: url))
+            let manager = SessionManager(modelContext: store.mainContext)
+            let first = try XCTUnwrap(manager.currentSession)
+            let model = CalculatorViewModel(sessions: manager)
+            VariableStore.shared.set(name: "matrixValue", value: .matrix(matrix))
+            model.edit("radius = 12")
+            model.submit()
+            model.edit("def twice x = multiply $x 2")
+            model.submit()
+            let unchanged = try XCTUnwrap(first.namedValuesData)
+            model.edit("twice $radius")
+            model.submit()
+            XCTAssertNil(model.error)
+            XCTAssertEqual(first.namedValuesData, unchanged)
+            XCTAssertNotNil(first.answerData)
+            XCTAssertNotNil(first.definitionsData)
+            XCTAssertNil(manager.history.saveError)
+            for prefix in ["MathCLI.Values.", "MathCLI.Answer.", "MathCLI.Functions."] {
+                XCTAssertNil(defaults.object(forKey: prefix + first.id.uuidString))
+            }
+            manager.createSession(name: "Other notebook")
+            XCTAssertNil(VariableStore.shared.get(name: "matrixValue"))
+            XCTAssertNil(FunctionRegistry.shared.getFunction(name: "twice"))
+            // A backup must include memory even when the notebook is dormant.
+            let snapshot = MathCLISessionSnapshot(session: first)
+            XCTAssertEqual(snapshot.values?["ans"]?.scalar, 24)
+            XCTAssertEqual(snapshot.definitions?["twice"]?.parameters, ["x"])
+            return first.id
+        }
+        let reopened = try ModelContainer(for: Session.self, HistoryEntry.self, configurations: ModelConfiguration(url: url))
+        let manager = SessionManager(modelContext: reopened.mainContext)
+        let first = try XCTUnwrap(manager.sessions.first { $0.id == id })
+        manager.switchToSession(first)
+        guard case .matrix(let copy) = VariableStore.shared.get(name: "matrixValue") else {
+            return XCTFail("Missing stored matrix")
+        }
+        XCTAssertEqual(copy, matrix)
+        let engine = OperationExecutor()
+        XCTAssertEqual(try engine.execute(command: "ans + 1").scalar, 25)
+        XCTAssertEqual(try engine.execute(command: "twice $radius").scalar, 24)
+        XCTAssertEqual(manager.history.entries.first?.result, "24")
+    }
+
+    func testNotebookMemoryMigrationRecoveryAndExplicitClear() throws {
+        let notebook = Session(name: "Upgrade")
+        let id = notebook.id
+        let suite = "MathCLI.Upgrade." + id.uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set([id.uuidString: ["radius": "4.5", "ans": "2"]], forKey: "MathCLI.SessionVariables")
+        defaults.set([id.uuidString: [["name": "twice", "parameters": ["x"], "body": "multiply $x 2"]]],
+                     forKey: "MathCLI.SessionFunctions")
+        let values = VariableStore(defaults: defaults)
+        let functions = FunctionRegistry(defaults: defaults)
+        values.setSession(id, memory: notebook)
+        functions.setSession(id, memory: notebook)
+        XCTAssertEqual(values.get(name: "radius")?.scalar, 4.5)
+        XCTAssertEqual(values.get(name: "ans")?.scalar, 2)
+        XCTAssertTrue(functions.exists(name: "twice"))
+        values.clearSessionVariables()
+        functions.clearSessionFunctions()
+        XCTAssertTrue(VariableStore(defaults: defaults).values(for: id, memory: notebook).isEmpty)
+        XCTAssertTrue(FunctionRegistry(defaults: defaults).functions(for: id, memory: notebook).isEmpty)
+
+        notebook.namedValuesData = Data("unfinished values".utf8)
+        notebook.definitionsData = Data("unfinished definitions".utf8)
+        let recovered = VariableStore(defaults: defaults)
+        let reopened = FunctionRegistry(defaults: defaults)
+        recovered.setSession(id, memory: notebook)
+        reopened.setSession(id, memory: notebook)
+        XCTAssertNotNil(recovered.takeWarning())
+        XCTAssertNotNil(reopened.takeWarning())
+        recovered.set(name: "price", value: .integer(15))
+        reopened.define(name: "triple", parameters: ["x"], body: "3*x")
+        let backup = try PropertyListDecoder().decode([String: Data].self, from: XCTUnwrap(notebook.recoveryData))
+        XCTAssertEqual(backup["MathCLI.Values." + id.uuidString], Data("unfinished values".utf8))
+        XCTAssertEqual(backup["MathCLI.Functions." + id.uuidString], Data("unfinished definitions".utf8))
+        XCTAssertEqual(VariableStore(defaults: defaults).values(for: id, memory: notebook)["price"]?.scalar, 15)
+        XCTAssertEqual(FunctionRegistry(defaults: defaults).functions(for: id, memory: notebook)["triple"]?.body, "3*x")
+    }
+
     func testAnswersUpdateIndependentlyAndDamagedValuesRemainRecoverable() throws {
         let id = UUID()
         let suite = "MathCLI.Storage." + id.uuidString

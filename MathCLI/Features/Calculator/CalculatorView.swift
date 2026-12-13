@@ -104,6 +104,7 @@ struct CalculatorView: View {
         let inset: CGFloat = size.width < 335 ? 12 : 20
         let hideHeader = tiny && typing
         let showAccessories = typing && !separateControls && size.height >= 210
+        let showsPipeline = typing && suggestions && size.height >= 310 && model.previewSteps.count > 1
         let latest = model.last
         let readout = model.input.isEmpty && !typing ? latest : nil
         let numeric = readout.flatMap { entry -> String? in
@@ -112,7 +113,7 @@ struct CalculatorView: View {
         }
         return VStack(spacing: 0) {
             if !hideHeader { header(inset: inset, narrow: size.width < 225).padding(.top, compact ? 0 : 4) }
-            if typing && suggestions && size.height >= 310 && model.previewSteps.count > 1 {
+            if showsPipeline {
                 PipelinePreview(steps: model.previewSteps, places: places)
                     .padding(.horizontal, inset)
                     .padding(.vertical, 10)
@@ -133,7 +134,7 @@ struct CalculatorView: View {
             } else {
                 Spacer(minLength: 0)
             }
-            if model.error != nil || (!tiny && (numeric != nil || model.preview != nil || model.copied)) {
+            if model.error != nil || (!tiny && !showsPipeline && (numeric != nil || model.preview != nil || model.copied)) {
                 contextLine(number: numeric, latest: readout, compact: compact)
                     .padding(.horizontal, inset)
             }
@@ -239,7 +240,7 @@ struct CalculatorView: View {
                 } else if let latest, number != nil {
                     Button { model.use(latest.command) } label: {
                         Text(latest.command).font(.system(.body, design: .monospaced))
-                            .truncationMode(.middle).frame(minHeight: compact ? 28 : 40)
+                            .truncationMode(.middle).frame(minWidth: 44, minHeight: 44, alignment: .trailing)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Edit " + latest.command)
@@ -323,7 +324,7 @@ struct CalculatorView: View {
                                 .animation(reduceMotion ? nil : .smooth(duration: 0.2), value: number)
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.37)
-                                .frame(minHeight: 44)
+                                .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
                                 .foregroundStyle(palette.readout(color))
                         }
                         .buttonStyle(.plain)
@@ -460,6 +461,14 @@ private struct TapeView: View {
                     }
                 }
             }
+        } else if !palette.contrast && !typing {
+            InstrumentGrid()
+                .fill(palette.glow.opacity(0.18))
+                .mask(LinearGradient(colors: [.clear, .white, .white.opacity(0.7), .clear],
+                                     startPoint: .top, endPoint: .bottom))
+                .padding(.horizontal, inset)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
         } else {
             Color.clear
         }

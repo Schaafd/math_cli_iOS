@@ -39,25 +39,6 @@ extension OperationResult {
         default: return displayed(places: places)
         }
     }
-
-    func displayed(places: Int) -> String {
-        switch self {
-        case .string(let text): return text
-        case .number(let n):
-            guard n.isFinite, n != 0, Int(exactly: n) == nil else { return description }
-            let count = min(max(0, places), 15)
-            if abs(n) < pow(10.0, -Double(max(1, count))) || abs(n) >= 1e15 {
-                return String(format: "%.*g", max(1, count), n)
-            }
-            var text = String(format: "%.*f", count, n)
-            if text.contains(".") {
-                while text.hasSuffix("0") { text.removeLast() }
-                if text.hasSuffix(".") { text.removeLast() }
-            }
-            return text == "-0" ? "0" : text
-        default: return description
-        }
-    }
 }
 
 /// Keypad input stays valid as calculator language. A hardware keyboard,
@@ -287,6 +268,22 @@ final class CalculatorViewModel {
         return !operation.arguments.isEmpty
     }
 
+    /// Offer a separate continuation instead of replacing an expression the
+    /// user has already typed. The previous result stays at full precision.
+    func continuation(for op: CalculatorOperation) -> String? {
+        guard !op.arguments.isEmpty, [.basicArithmetic, .advancedMath, .trigonometry, .geometry,
+                                       .conversions, .statistics, .numberTheory, .combinatorics].contains(op.category) else {
+            return nil
+        }
+        let source = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        let suffix = op.arguments.count > 1 || op.isVariadic ? " " : ""
+        if source.isEmpty {
+            return engine.lastResult.scalar == nil ? nil : op.name + " ans" + suffix
+        }
+        guard preview?.scalar != nil || Double(source)?.isFinite == true else { return nil }
+        return source + " | " + op.name + suffix
+    }
+
     func openCommands(_ query: String = "") {
         commandFilter = query
         sheet = .commands
@@ -330,9 +327,13 @@ final class CalculatorViewModel {
             if case .string(let string) = value { result = string }
             else { result = value.description }
             history.addEntry(command: command, result: result, value: value)
-            if let issue = VariableStore.shared.takeWarning() { history.saveError = issue }
+            sessions.showMemoryWarnings()
             success &+= 1
         } catch {
+            // An explicit persist or function in an earlier script step can
+            // succeed even if a later step reports an error.
+            history.saveHistory()
+            sessions.showMemoryWarnings()
             self.error = error.localizedDescription
             previewSteps = []
             failure &+= 1

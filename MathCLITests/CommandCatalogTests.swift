@@ -14,6 +14,12 @@ final class CommandCatalogTests: XCTestCase {
         let line = try graph("plot sin -6 6")
         let center = try XCTUnwrap(line.nearestIndex(x: 0.01, row: nil))
         XCTAssertEqual(line.points[center].y, 0, accuracy: 1e-12)
+        let next = line.points[center + 1]
+        XCTAssertEqual(next.x, 0.05)
+        XCTAssertEqual(line.caption(next), "x  0.05     y  0.0499791693")
+        XCTAssertEqual(line.caption(next, places: 3), "x  0.05     y  0.05")
+        XCTAssertTrue(line.caption(next, places: nil).contains(String(next.y)))
+        XCTAssertTrue(line.samplesCSV.contains("0.05,\(next.y),0"))
         XCTAssertEqual(line.samplesCSV.split(whereSeparator: \.isNewline).count, 242)
         let heat = try graph("plot_heatmap [[1,2],[3,4]]")
         let i = try XCTUnwrap(heat.nearestIndex(x: 0.1, row: -0.9))

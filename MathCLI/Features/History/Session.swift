@@ -9,6 +9,13 @@ final class Session {
     var isActive: Bool
     var draft: String?
     var clearedThrough: Date?
+
+    // Optional fields allow the original persistent schema to migrate
+    // without changing a notebook's identity, history or legacy defaults.
+    @Attribute(.externalStorage) var namedValuesData: Data?
+    @Attribute(.externalStorage) var answerData: Data?
+    @Attribute(.externalStorage) var definitionsData: Data?
+    @Attribute(.externalStorage) var recoveryData: Data?
     @Relationship(deleteRule: .cascade, inverse: \HistoryEntry.session)
     var entries: [HistoryEntry] = []
 
@@ -19,6 +26,8 @@ final class Session {
         self.isActive = isActive
     }
 }
+
+extension Session: NotebookMemory {}
 
 @MainActor
 @Observable
@@ -85,13 +94,19 @@ final class SessionManager {
     func switchToSession(_ session: Session) {
         if !session.isActive { session.isActive = true }
         currentSession = session
-        VariableStore.shared.setSession(session.id)
-        FunctionRegistry.shared.setSession(session.id)
+        VariableStore.shared.setSession(session.id, memory: session)
+        FunctionRegistry.shared.setSession(session.id, memory: session)
         history.setCurrentSession(session)
         if history.saveHistory() {
             defaults.set(session.id.uuidString, forKey: selectedKey)
-            if let issue = VariableStore.shared.takeWarning() { history.saveError = issue }
+            showMemoryWarnings()
         }
+    }
+
+    func showMemoryWarnings() {
+        let warnings = [VariableStore.shared.takeWarning(), FunctionRegistry.shared.takeWarning()].compactMap { $0 }
+        guard !warnings.isEmpty else { return }
+        history.saveError = ([history.saveError].compactMap { $0 } + warnings).joined(separator: "\n")
     }
 
     func closeSession(_ session: Session) {

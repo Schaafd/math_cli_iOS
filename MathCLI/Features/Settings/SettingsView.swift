@@ -37,7 +37,8 @@ struct SettingsView: View {
                 }
                 .accessibilityIdentifier("ComparePlans")
             }
-            Section("Appearance") {
+            Section {
+                readoutSample
                 NavigationLink {
                     ThemePicker()
                 } label: {
@@ -49,9 +50,18 @@ struct SettingsView: View {
                         Text(item.displayName).font(.system(.body, design: item.design)).tag(item.rawValue)
                     }
                 }
-                Picker("Readout color", selection: $color) {
-                    ForEach(MathCLITextColor.allCases) { item in Text(item.displayName).tag(item.rawValue) }
+                if palette.contrast {
+                    LabeledContent("Readout color", value: "White · High Contrast")
+                } else {
+                    Picker("Readout color", selection: $color) {
+                        ForEach(MathCLITextColor.allCases) { item in Text(item.displayName).tag(item.rawValue) }
+                    }
+                    .accessibilityIdentifier("ReadoutColor")
                 }
+                Stepper("Decimal places  \(places)", value: $places, in: 0...15)
+                    .accessibilityIdentifier("DecimalPlaces")
+            } header: { Text("Appearance") } footer: {
+                Text("Rounding changes only the display. Ans keeps the full value.")
             }
             Section {
                 Picker("Layout", selection: $mode) {
@@ -66,11 +76,10 @@ struct SettingsView: View {
                 Text("Automatic adapts to your window. Duo puts the keypad beside your work when space allows. On a partially open iPhone Duo the fold sets the split.")
             }
             Section {
-                Stepper("Decimal places  \(places)", value: $places, in: 0...15)
                 Toggle("Suggest commands", isOn: $suggestions)
                 Toggle("Haptic feedback", isOn: $haptics)
             } header: { Text("Calculator") } footer: {
-                Text("Rounding affects the readout only. Use ans to keep the full value. Trigonometric functions use radians.")
+                Text("Trigonometric functions use radians.")
             }
             Section {
                 NavigationLink { NotebookList() } label: { Label("Notebooks and files", systemImage: "folder") }
@@ -102,9 +111,34 @@ struct SettingsView: View {
                 case .functions: FunctionRegistry.shared.clearSessionFunctions()
                 case .tape: model.history.clearHistory()
                 }
+                if action != .tape { model.history.saveHistory() }
+                model.sessions.showMemoryWarnings()
                 model.resetForSession()
             }
         } message: { _ in Text("This can’t be undone. Other notebooks and shared variables are unaffected.") }
+    }
+
+    private var readoutSample: some View {
+        let face = (MathCLITextFont(rawValue: font) ?? .rounded).design
+        let sample = OperationResult.number(.pi).displayed(places: places)
+        return HStack(spacing: 12) {
+            Text("π ≈")
+                .font(.system(.title3, design: .monospaced, weight: .medium))
+                .foregroundStyle(palette.glow)
+            Spacer(minLength: 0)
+            Text(sample)
+                .font(.system(.title, design: face, weight: .medium))
+                .foregroundStyle(palette.readout(color))
+                .monospacedDigit()
+                .lineLimit(1).minimumScaleFactor(0.5)
+        }
+        .padding(.vertical, 9)
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+        .listRowBackground(palette.screen)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Sample readout of pi")
+        .accessibilityValue(sample)
+        .accessibilityIdentifier("ReadoutSample")
     }
 }
 
@@ -138,6 +172,7 @@ private struct QuickReference: View {
 }
 
 private struct ThemePicker: View {
+    @Environment(CalculatorViewModel.self) private var model
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(ProStore.self) private var store
     @Environment(\.colorScheme) private var scheme
@@ -192,6 +227,12 @@ private struct ThemePicker: View {
             .padding(18)
         }
         .navigationTitle("Themes")
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Done") { model.sheet = nil }
+                    .accessibilityIdentifier("CloseSheet")
+            }
+        }
         .navigationDestination(isPresented: $upgrade) { UpgradeView() }
     }
 }

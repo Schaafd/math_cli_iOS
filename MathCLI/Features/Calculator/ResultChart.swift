@@ -1,6 +1,24 @@
 import SwiftUI
 import Charts
 
+/// A consistent reference grid for the starter curve and the empty tape.
+struct InstrumentGrid: Shape {
+    func path(in rect: CGRect) -> Path {
+        var dots = Path()
+        guard !rect.isEmpty, !rect.isInfinite, rect.width.isFinite, rect.height.isFinite else { return dots }
+        let center = rect.minY + rect.height * 0.54
+        let columns = Int(min(rect.width / 32, 256)), rows = Int(min(rect.height / 32, 256))
+        for i in -columns...columns {
+            for j in -rows...rows {
+                let dot = CGRect(x: rect.midX + CGFloat(i) * 16, y: center + CGFloat(j) * 16,
+                                 width: 1.4, height: 1.4)
+                dots.addEllipse(in: dot)
+            }
+        }
+        return dots
+    }
+}
+
 /// The opening curve is a working example. Its axis, trace and sample use
 /// the same interval as the command shown once the example is selected.
 struct SineStarter: View {
@@ -16,13 +34,7 @@ struct SineStarter: View {
                 let t = (Double.pi / 2 + 6) / 12
                 Canvas { canvas, size in
                     let mid = h * 0.54
-                    var grid = Path()
-                    for i in stride(from: -Int(w / 32), through: Int(w / 32), by: 1) {
-                        for j in stride(from: -Int(h / 32), through: Int(h / 32), by: 1) {
-                            let dot = CGRect(x: w / 2 + CGFloat(i) * 16, y: mid + CGFloat(j) * 16, width: 1.4, height: 1.4)
-                            grid.addEllipse(in: dot)
-                        }
-                    }
+                    let grid = InstrumentGrid().path(in: CGRect(origin: .zero, size: size))
                     canvas.fill(grid, with: .color(palette.glow.opacity(0.24)))
                     var axes = Path()
                     axes.move(to: CGPoint(x: 0, y: mid)); axes.addLine(to: CGPoint(x: w, y: mid))
@@ -72,6 +84,7 @@ struct ResultChart: View {
     let graph: PlotSnapshot
     var miniature = false
     var inspection: Binding<Int>? = nil
+    @AppStorage("decimalPlaces") private var places = 10
     @Environment(\.palette) private var palette
     @State private var cursor: Double?
     @State private var row: Double?
@@ -107,7 +120,7 @@ struct ResultChart: View {
                         .onChange(of: row) { _, _ in selectPoint() }
                     if inspection == nil {
                         if let point = chosen {
-                            Text(graph.caption(point)).monospacedDigit().foregroundStyle(palette.tint)
+                            Text(graph.caption(point, places: places)).monospacedDigit().foregroundStyle(palette.tint)
                         } else {
                             Text(graph.kind == .box ? "Minimum, quartiles, median and maximum" : "Touch the plot to inspect a value")
                                 .foregroundStyle(.secondary)

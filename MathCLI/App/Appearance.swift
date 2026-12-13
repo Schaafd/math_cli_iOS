@@ -29,6 +29,7 @@ enum MathCLITextFont: String, CaseIterable, Identifiable {
 
 enum MathCLITextColor: String, CaseIterable, Identifiable {
     case theme = "theme"
+    // Retain the original keys. The calculator always has a dark display.
     case black = "black"
     case white = "white"
     case charcoal = "charcoal"
@@ -43,10 +44,10 @@ enum MathCLITextColor: String, CaseIterable, Identifiable {
     var displayName: String {
         switch self {
         case .theme: return "Theme Matched"
-        case .black: return "Black"
+        case .black: return "Silver"
         case .white: return "White"
-        case .charcoal: return "Charcoal"
-        case .navy: return "Navy"
+        case .charcoal: return "Pearl"
+        case .navy: return "Sky"
         case .cyan: return "Cyan"
         case .green: return "Green"
         case .amber: return "Amber"
@@ -56,15 +57,15 @@ enum MathCLITextColor: String, CaseIterable, Identifiable {
 
     var color: Color? {
         switch self {
-        case .theme: return nil
-        case .black: return .black
-        case .white: return .white
-        case .charcoal: return Color(red: 0.10, green: 0.11, blue: 0.13)
-        case .navy: return Color(red: 0.0, green: 0.16, blue: 0.35)
-        case .cyan: return Color(red: 0.0, green: 0.68, blue: 0.86)
-        case .green: return Color(red: 0.07, green: 0.55, blue: 0.20)
-        case .amber: return Color(red: 0.82, green: 0.46, blue: 0.0)
-        case .pink: return Color(red: 0.82, green: 0.15, blue: 0.50)
+        case .theme: nil
+        case .black: Color(rgb: 0xBBD0D7)
+        case .white: .white
+        case .charcoal: Color(rgb: 0xF1EAD9)
+        case .navy: Color(rgb: 0xB8D7FF)
+        case .cyan: Color(rgb: 0x86EDFF)
+        case .green: Color(rgb: 0x9DFFBD)
+        case .amber: Color(rgb: 0xFFD683)
+        case .pink: Color(rgb: 0xFFBEE2)
         }
     }
 }
@@ -166,17 +167,11 @@ struct InstrumentPalette {
         LinearGradient(colors: [top, base], startPoint: .topLeading, endPoint: .bottomTrailing)
     }
     func readout(_ choice: String) -> Color {
-        // Preserve a user's preferred hue, adjusted for the always-dark display.
         if contrast { return .white }
-        switch MathCLITextColor(rawValue: choice) ?? .theme {
-        case .black, .charcoal: return Color(rgb: 0xD8E0E6)
-        case .navy: return Color(rgb: 0xB8D7FF)
-        case .cyan: return Color(rgb: 0x86EDFF)
-        case .green: return Color(rgb: 0x9DFFBD)
-        case .amber: return Color(rgb: 0xFFD683)
-        case .pink: return Color(rgb: 0xFFBEE2)
-        default: return .white
-        }
+        if let custom = MathCLITextColor(rawValue: choice)?.color { return custom }
+        // Carry a little of the selected theme into the white digits.
+        func channel(_ shift: Int) -> Double { 0.84 + 0.16 * Double((line >> shift) & 255) / 255 }
+        return Color(.sRGB, red: channel(16), green: channel(8), blue: channel(0))
     }
 }
 

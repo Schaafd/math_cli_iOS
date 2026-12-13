@@ -8,9 +8,12 @@ struct CommandCompletion {
     let acceptsName: Bool
 
     init(_ text: String) {
-        if let split = text.lastIndex(of: "|") {
-            prefix = text[...split].trimmingCharacters(in: .whitespaces) + " "
-            fragment = String(text[text.index(after: split)...].drop(while: \.isWhitespace))
+        // Quoted formulas and scripts can themselves contain pipes.
+        // Complete only a real command boundary, even for nested examples.
+        if text.contains("|"), let parts = try? CommandText.split(text, separator: "|"),
+           parts.count > 1, let last = parts.last {
+            prefix = parts.dropLast().joined(separator: " | ") + " | "
+            fragment = last + (!last.isEmpty && text.last?.isWhitespace == true ? " " : "")
         } else {
             prefix = ""
             fragment = String(text.drop(while: \.isWhitespace))
@@ -161,10 +164,13 @@ struct PipelinePreview: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                Label("Live preview", systemImage: "point.3.connected.trianglepath.dotted")
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(palette.glow)
-                    .padding(.bottom, 14)
+                HStack(spacing: 8) {
+                    Image(systemName: "point.3.connected.trianglepath.dotted").accessibilityHidden(true)
+                    Text("Live preview").accessibilityIdentifier("Preview")
+                }
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(palette.glow)
+                .padding(.bottom, 14)
                 ForEach(steps.indices, id: \.self) { index in
                     let step = steps[index]
                     let last = index == steps.indices.last

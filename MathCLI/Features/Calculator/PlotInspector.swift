@@ -8,6 +8,7 @@ struct PlotInspector: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.palette) private var palette
     @Environment(\.dynamicTypeSize) private var typeSize
+    @AppStorage("decimalPlaces") private var places = 10
     @State private var index: Int
     @State private var copied = false
     @State private var export: MathCLITextDocument?
@@ -108,21 +109,24 @@ struct PlotInspector: View {
                     .monospacedDigit().foregroundStyle(palette.glow)
                 Spacer(minLength: 0)
                 Button {
-                    UIPasteboard.general.string = reading
+                    guard graph.points.indices.contains(index) else { return }
+                    UIPasteboard.general.string = graph.caption(graph.points[index], places: nil)
                     copied = true
                     UIAccessibility.post(notification: .announcement, argument: "Sample copied")
                 } label: {
                     Image(systemName: copied ? "checkmark" : "doc.on.doc")
                         .frame(width: 44, height: 44)
                 }
-                .accessibilityLabel("Copy sample")
+                .accessibilityLabel("Copy sample at full precision")
                 .accessibilityIdentifier("CopySample")
             }
-            Text(reading)
+            sampleValues
                 .font(.system(.title2, design: .rounded, weight: .medium))
                 .monospacedDigit()
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(reading)
                 .accessibilityIdentifier("SampleReading")
             if graph.points.count > 1 {
                 HStack(spacing: 10) {
@@ -156,9 +160,37 @@ struct PlotInspector: View {
         .overlay(RoundedRectangle(cornerRadius: 26).strokeBorder(.white.opacity(0.12)))
     }
 
+    @ViewBuilder
+    private var sampleValues: some View {
+        if graph.points.indices.contains(index), [.line, .scatter, .bar].contains(graph.kind) {
+            let point = graph.points[index]
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 24) {
+                    coordinate("x", point.x)
+                    coordinate("y", point.y)
+                }.fixedSize(horizontal: true, vertical: false)
+                VStack(alignment: .leading, spacing: 5) {
+                    coordinate("x", point.x)
+                    coordinate("y", point.y)
+                }
+            }
+        } else {
+            Text(reading)
+        }
+    }
+
+    private func coordinate(_ label: String, _ value: Double) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 7) {
+            Text(label).font(.system(.body, design: .monospaced, weight: .medium))
+                .foregroundStyle(palette.glow)
+            Text(OperationResult.number(value).displayed(places: places))
+                .lineLimit(1).minimumScaleFactor(0.65)
+        }
+    }
+
     private var reading: String {
         guard graph.points.indices.contains(index) else { return "No sample" }
-        return graph.caption(graph.points[index])
+        return graph.caption(graph.points[index], places: places)
     }
 
     private func step(_ amount: Int) -> some View {

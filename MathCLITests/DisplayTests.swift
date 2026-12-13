@@ -8,6 +8,31 @@ final class DisplayTests: XCTestCase {
     // Like StorageRoot, own the SwiftData container for the entire session.
     private var retainedContainer: ModelContainer?
 
+    func testAllReadoutColorsStayLegibleAgainstEveryScreen() {
+        // Check the actual resolved sRGB inks, including legacy preferences.
+        func luminance(_ color: Color) -> Double {
+            let c = color.resolve(in: EnvironmentValues())
+            func channel(_ raw: Float) -> Double {
+                let n = Double(raw)
+                return n <= 0.04045 ? n / 12.92 : pow((n + 0.055) / 1.055, 2.4)
+            }
+            return 0.2126 * channel(c.red) + 0.7152 * channel(c.green) + 0.0722 * channel(c.blue)
+        }
+        for theme in MathCLITheme.allCases {
+            for scheme in [ColorScheme.light, .dark] {
+                let palette = theme.palette(scheme)
+                for choice in MathCLITextColor.allCases {
+                    let foreground = luminance(palette.readout(choice.rawValue))
+                    for background in [palette.top, palette.base] {
+                        let ratio = (foreground + 0.05) / (luminance(background) + 0.05)
+                        XCTAssertGreaterThanOrEqual(ratio, 4.5, "\(theme) · \(choice)")
+                    }
+                    if palette.contrast { XCTAssertEqual(foreground, 1, accuracy: 0.0001) }
+                }
+            }
+        }
+    }
+
     func testSizeClassesAndReservedRegions() {
         let size = CGSize(width: 844, height: 652)
         let center = CGRect(x: 410, y: 0, width: 24, height: size.height)
@@ -105,6 +130,30 @@ final class DisplayTests: XCTestCase {
         XCTAssertEqual(model.input, "add 8 ans")
         model.submit()
         XCTAssertEqual(model.last?.result, "35")
+    }
+
+    func testLibraryCanBuildOnAnAnswerOrContinueAnExpression() throws {
+        let model = CalculatorViewModel(sessions: try makeManager())
+        let root = try XCTUnwrap(OperationRegistry.shared.getOperation(name: "sqrt"))
+        let multiply = try XCTUnwrap(OperationRegistry.shared.getOperation(name: "multiply"))
+        let script = try XCTUnwrap(OperationRegistry.shared.getOperation(name: "run"))
+        XCTAssertNil(model.continuation(for: root))
+        model.edit("7+9")
+        model.refreshPreview()
+        XCTAssertEqual(model.continuation(for: root), "7+9 | sqrt")
+        model.use(try XCTUnwrap(model.continuation(for: root)))
+        model.submit()
+        XCTAssertEqual(model.last?.result, "4")
+        XCTAssertEqual(model.continuation(for: root), "sqrt ans")
+        XCTAssertEqual(model.continuation(for: multiply), "multiply ans ")
+        XCTAssertNil(model.continuation(for: script))
+        model.edit("7+")
+        XCTAssertNil(model.continuation(for: root))
+        let quoted = CommandCompletion("eval '2+2 | sqrt'")
+        XCTAssertTrue(quoted.prefix.isEmpty)
+        XCTAssertFalse(quoted.acceptsName)
+        XCTAssertEqual(CommandCompletion("eval '2+2 | sqrt' | mul").inserting(multiply),
+                       "eval '2+2 | sqrt' | multiply ")
     }
 
     func testKeypadEditsWholeOperandsAndCompletesOnlyExpressions() throws {

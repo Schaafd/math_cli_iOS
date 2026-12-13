@@ -68,7 +68,16 @@ struct PlotSnapshot: Codable {
             var segment = 0
             var points = [Point]()
             for i in 0...240 {
-                let x = start + (end - start) * (Double(i) / 240)
+                // For intervals crossing zero, weight the endpoints before
+                // division to avoid losing precision near the origin.
+                let x: Double
+                if i == 0 { x = start }
+                else if i == 240 { x = end }
+                else if start < 0, end > 0, max(-start, end) <= Double.greatestFiniteMagnitude / 240 {
+                    x = (start * Double(240 - i) + end * Double(i)) / 240
+                } else {
+                    x = start.addingProduct(end - start, Double(i) / 240)
+                }
                 if let y = try? engine.numeric(formula, bindings: ["x": x]) {
                     if let prior = points.last, prior.segment == segment, prior.y.sign != y.sign {
                         // A sign flip alone can be a genuine zero. A midpoint
@@ -296,19 +305,27 @@ extension PlotSnapshot {
         return OperationResult.format(n + 1)
     }
 
-    func caption(_ point: PlotSnapshot.Point) -> String {
+    func caption(_ point: PlotSnapshot.Point, places: Int? = 10) -> String {
+        func number(_ n: Double) -> String {
+            let result = OperationResult.number(n)
+            return places.map { result.displayed(places: $0) } ?? result.argument
+        }
         if kind == .box {
             let labels = ["Minimum", "Q1", "Median", "Q3", "Maximum"]
             let label = labels.indices.contains(point.id) ? labels[point.id] : "Value"
-            return label + "  " + OperationResult.format(point.y)
+            return label + "  " + number(point.y)
         }
         if let value = point.value {
-            return "\(axisLabel(point.y)) × \(axisLabel(point.x))   \(OperationResult.format(value))"
+            return "\(axisLabel(point.y)) × \(axisLabel(point.x))   \(number(value))"
         }
         if kind == .histogram, let width = binWidth {
             let upper = point.id == points.last?.id ? "]" : ")"
-            return "[\(OperationResult.format(point.x - width / 2)), \(OperationResult.format(point.x + width / 2))\(upper)   ·   \(OperationResult.format(point.y))"
+            let left = point.x - width / 2, right = point.x + width / 2
+            let a = number(left), b = number(right)
+            // Low display precision must not turn a bin into [1, 1).
+            let range = a == b ? "\(left), \(right)" : "\(a), \(b)"
+            return "[\(range)\(upper)   ·   \(number(point.y))"
         }
-        return "x  \(OperationResult.format(point.x))     y  \(OperationResult.format(point.y))"
+        return "x  \(number(point.x))     y  \(number(point.y))"
     }
 }

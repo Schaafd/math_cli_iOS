@@ -66,8 +66,8 @@ struct MathCLISessionSnapshot: Codable {
 
     @MainActor
     init(session: Session) {
-        self.values = VariableStore.shared.values(for: session.id)
-        self.definitions = FunctionRegistry.shared.functions(for: session.id)
+        self.values = VariableStore.shared.values(for: session.id, memory: session)
+        self.definitions = FunctionRegistry.shared.functions(for: session.id, memory: session)
         self.draft = session.draft
         self.clearedThroughSeconds = session.clearedThrough?.timeIntervalSince1970
         self.id = session.id
@@ -170,8 +170,8 @@ enum NotebookTransfer {
     static let byteLimit = TerminalDocument.limit
 
     static func terminal(_ session: Session, includeShared: Bool = false) -> TerminalDocument {
-        var values = VariableStore.shared.values(for: session.id)
-        var functions = FunctionRegistry.shared.functions(for: session.id)
+        var values = VariableStore.shared.values(for: session.id, memory: session)
+        var functions = FunctionRegistry.shared.functions(for: session.id, memory: session)
         if includeShared {
             values.merge(VariableStore.shared.sharedValues) { local, _ in local }
             functions.merge(FunctionRegistry.shared.sharedDefinitions) { local, _ in local }
@@ -268,6 +268,7 @@ enum NotebookTransfer {
                 }
                 try CommandText.validate(function)
             }
+            try copy.session.prepareMemory(values: copy.values, definitions: copy.definitions)
         }
 
         let context = manager.modelContext
@@ -284,10 +285,6 @@ enum NotebookTransfer {
         }
         do { try context.save() }
         catch { context.rollback(); throw error }
-        for copy in copies {
-            VariableStore.shared.replace(copy.values, for: copy.session.id)
-            FunctionRegistry.shared.replace(copy.definitions, for: copy.session.id)
-        }
         manager.didImport(copies.map(\.session))
     }
 }

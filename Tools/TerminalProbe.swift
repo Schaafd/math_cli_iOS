@@ -4,6 +4,15 @@ import Foundation
 
 @main
 struct TerminalProbe {
+    /// Exercise the same records as SwiftData without linking the iOS UI.
+    private final class Notebook: NotebookMemory {
+        let id = UUID()
+        var namedValuesData: Data?
+        var answerData: Data?
+        var definitionsData: Data?
+        var recoveryData: Data?
+    }
+
     private struct Answer: Encodable {
         var value: OperationResult?
         var error: String?
@@ -59,19 +68,18 @@ struct TerminalProbe {
         if CommandLine.arguments[1] == "--timing" { return try measureNotebook() }
         if CommandLine.arguments[1] == "--batch" { return try runBatch() }
         let address = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
-        let id = UUID()
-        VariableStore.shared.setSession(id)
-        FunctionRegistry.shared.setSession(id)
+        let notebook = Notebook()
         defer {
-            VariableStore.shared.removeSession(id)
-            FunctionRegistry.shared.removeSession(id)
+            VariableStore.shared.removeSession(notebook.id)
+            FunctionRegistry.shared.removeSession(notebook.id)
         }
         let engine = OperationExecutor()
         var loaded: TerminalDocument?
         engine.importNotebook = { document in
             loaded = document
-            VariableStore.shared.replace(document.values, for: id)
-            FunctionRegistry.shared.replace(document.definitions, for: id)
+            try notebook.prepareMemory(values: document.values, definitions: document.definitions)
+            VariableStore.shared.setSession(notebook.id, memory: notebook)
+            FunctionRegistry.shared.setSession(notebook.id, memory: notebook)
         }
         engine.sessionForExport = {
             var current = TerminalDocument.current()
@@ -96,6 +104,12 @@ struct TerminalProbe {
             let result = try engine.execute(command: command)
             guard result.scalar == expected else { throw OperationError.executionError(command) }
             loaded?.history?.append(TerminalDocument.Line(command: command, value: result, timestamp: Date()))
+        }
+        let reloaded = VariableStore().values(for: notebook.id, memory: notebook)
+        let functions = FunctionRegistry().functions(for: notebook.id, memory: notebook)
+        guard reloaded["ans"]?.scalar == 24, reloaded["radius"]?.scalar == 12,
+              reloaded["m"] != nil, functions["double"] != nil else {
+            throw OperationError.executionError("The notebook lost a value when reopened")
         }
         _ = try engine.execute(command: "export_session \"\(address.appendingPathComponent("phone.json").path)\"")
     }

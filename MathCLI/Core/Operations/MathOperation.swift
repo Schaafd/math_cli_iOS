@@ -94,6 +94,25 @@ enum OperationResult: Codable {
         return String(format: "%.15g", value)
     }
 
+    func displayed(places: Int) -> String {
+        switch self {
+        case .string(let text): return text
+        case .number(let n):
+            guard n.isFinite, n != 0, Int(exactly: n) == nil else { return description }
+            let count = min(max(0, places), 15)
+            if abs(n) < pow(10.0, -Double(max(1, count))) || abs(n) >= 1e15 {
+                return String(format: "%.*g", max(1, count), n)
+            }
+            var text = String(format: "%.*f", count, n)
+            if text.contains(".") {
+                while text.hasSuffix("0") { text.removeLast() }
+                if text.hasSuffix(".") { text.removeLast() }
+            }
+            return text == "-0" ? "0" : text
+        default: return description
+        }
+    }
+
     var argument: String {
         switch self {
         case .number(let n): return Int(exactly: n).map(String.init) ?? String(n)

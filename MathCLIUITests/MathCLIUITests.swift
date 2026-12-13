@@ -56,6 +56,9 @@ final class MathCLIUITests: XCTestCase {
         XCTAssertTrue(app.buttons["LatestResult"].waitForExistence(timeout: 6))
         hit(app, "OpenLibrary")
         XCTAssertTrue(app.staticTexts["Pinned"].firstMatch.waitForExistence(timeout: 5))
+        hit(app, "Command.sqrt")
+        hit(app, "ContinueCommand")
+        XCTAssertEqual(app.textFields["CalculatorInput"].value as? String, "sqrt ans")
     }
 
     @MainActor

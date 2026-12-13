@@ -42,7 +42,7 @@ On a hardware keyboard, Command-L toggles the prompt, Command-K opens Library, C
 
 ## Find a command or reuse a formula
 
-Open **Library**. The **Commands** page searches the catalog and filters by category. A command page shows usage, an example and a pin button. **Use example** returns to the keypad for review. **Insert command** opens the keyboard for arguments. Hold Library to reach pins, memory and recipes quickly.
+Open **Library**. The **Commands** page searches the catalog and filters by category. A command page shows usage, an example and a pin button. **Use example** returns to the keypad for review. **Insert command** opens the keyboard for arguments. For a numeric expression or answer, choose **Continue calculation** or **Use previous answer** to feed the value into another command. The command page shows what will go into the editor before you choose it. Hold Library to reach pins, memory and recipes quickly.
 
 **Memory** contains the notebook’s variables, functions and open tables. Tap a value to insert it. Variables stay in the current notebook unless you share one explicitly with `persist radius`. A local variable with the same name takes precedence over a shared value. Removing the local override with `unset radius` reveals the shared value.
 
@@ -96,6 +96,8 @@ A script is different from a notebook. Put a trusted UTF-8 file named `budget.ma
 A script can read your notebook. Ordinary assignments inside it disappear when it finishes or stops on an error. An explicit `persist`, a function definition or a file write can survive it. Review a file before running it.
 
 ## Fit the screen
+
+The sample of π under **Settings → Appearance** updates with your theme, number font, color and rounding. High Contrast keeps the readout white. Changing decimal places leaves the stored value unchanged.
 
 **Settings → Layout** has three choices. Automatic adapts to available space. Duo prefers a left display and a right keypad when there is room. Stacked puts the keypad below the work where height permits. On a partially open iPhone Duo a reported fold takes priority over the layout preference. A vertical fold separates the two panes. A horizontal fold places controls below the result. Keep using the same draft as the window changes.
 

@@ -160,15 +160,33 @@ private struct CommandGuide: View {
     let pinned: Bool
 
     var body: some View {
+        let stage = CommandCompletion(model.input)
+        let replacing = !stage.fragment.isEmpty && !stage.acceptsName
         Form {
             Section(command.category.rawValue) {
                 Text(reference?.help ?? command.help)
                 Text(reference?.usage ?? command.name)
                     .font(.system(.body, design: .monospaced)).textSelection(.enabled)
                     .foregroundStyle(palette.tint)
+                if let next = model.continuation(for: command) {
+                    Button {
+                        model.use(next, type: next.hasSuffix(" "))
+                    } label: {
+                        VStack(alignment: .leading, spacing: 5) {
+                            Label(model.input.isEmpty ? "Use previous answer" : "Continue calculation",
+                                  systemImage: "arrow.turn.down.right")
+                            Text(next).font(.system(.footnote, design: .monospaced))
+                                .foregroundStyle(.secondary).lineLimit(2).truncationMode(.middle)
+                        }.padding(.vertical, 3)
+                    }
+                    .accessibilityIdentifier("ContinueCommand")
+                }
                 Button {
-                    model.use(CommandCompletion(model.input).inserting(command), type: true)
-                } label: { Label("Insert command", systemImage: "text.cursor") }
+                    model.use(stage.inserting(command), type: true)
+                } label: {
+                    Label(replacing ? (stage.prefix.isEmpty ? "Replace calculation" : "Replace last step") : "Insert command",
+                          systemImage: "text.cursor")
+                }
                 .accessibilityIdentifier("InsertCommand")
             }
             if let example = reference?.example, !example.isEmpty {
@@ -179,7 +197,9 @@ private struct CommandGuide: View {
                     } label: { Label("Use example", systemImage: "arrow.down.left.square") }
                     .accessibilityIdentifier("UseExample")
                 } header: { Text("Example") } footer: {
-                    Text("Opens in the calculator. Edit the values or press equals to run.")
+                    Text(model.input.isEmpty
+                         ? "Opens in the calculator. Edit the values or press equals to run."
+                         : "Replaces the entire draft. Press equals to run the example.")
                 }
             }
             Section {

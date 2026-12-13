@@ -1,12 +1,46 @@
 import Foundation
 
-/// Each notebook writes only its own typed values. The previous version stored
-/// every session in a single defaults dictionary of six-place display strings.
+/// The iOS session owns its records, so history and memory are committed by
+/// the same SwiftData transaction. The command-line harness needs no SwiftData.
+protocol NotebookMemory: AnyObject {
+    var id: UUID { get }
+    var namedValuesData: Data? { get set }
+    var answerData: Data? { get set }
+    var definitionsData: Data? { get set }
+    var recoveryData: Data? { get set }
+}
+
+extension NotebookMemory {
+    /// Preserve the original bytes before replacing an unreadable record. Do
+    /// not proceed if doing so would displace an earlier recovery copy.
+    func preserve(_ data: Data, as field: String) throws {
+        var saved = try recoveryData.map { try PropertyListDecoder().decode([String: Data].self, from: $0) } ?? [:]
+        guard saved[field] == nil || saved[field] == data else {
+            throw OperationError.executionError("An earlier recovery copy already exists")
+        }
+        saved[field] = data
+        recoveryData = try PropertyListEncoder().encode(saved)
+    }
+
+    /// Populate a new notebook before it is inserted. Failure must leave
+    /// neither a partial notebook nor a set of preferences without an owner.
+    func prepareMemory(values: [String: OperationResult], definitions: [String: UserFunction]) throws {
+        var named = values
+        let answer = named.removeValue(forKey: "ans")
+        let encoder = JSONEncoder()
+        namedValuesData = try encoder.encode(named)
+        answerData = try encoder.encode(answer.map { ["ans": $0] } ?? [:])
+        definitionsData = try encoder.encode(definitions)
+    }
+}
+
+/// Legacy defaults remain readable until a notebook writes a native record.
 final class VariableStore {
     static let shared = VariableStore()
     private let defaults: UserDefaults
     private let persistentKey = "MathCLI.TypedGlobals"
     private var session: UUID?
+    private weak var memory: (any NotebookMemory)?
     private var variables: [String: OperationResult] = [:]
     private var globals: [String: OperationResult] = [:]
     private var scopes: [[String: OperationResult]] = []
@@ -30,8 +64,8 @@ final class VariableStore {
         return warning
     }
 
-    private func read(_ key: String) -> [String: OperationResult]? {
-        guard let raw = defaults.object(forKey: key) else { return nil }
+    private func read(_ key: String, data: Data? = nil) -> [String: OperationResult]? {
+        guard let raw = data ?? defaults.object(forKey: key) else { return nil }
         if let data = raw as? Data,
            let values = try? JSONDecoder().decode([String: OperationResult].self, from: data) {
             return values
@@ -46,10 +80,10 @@ final class VariableStore {
         return values.filter { $0.key != "$" }
     }
 
-    func values(for id: UUID) -> [String: OperationResult] {
-        if id == session { return variables }
+    func values(for id: UUID, memory: (any NotebookMemory)? = nil) -> [String: OperationResult] {
+        if id == session && (memory == nil || memory === self.memory) { return variables }
         var saved: [String: OperationResult]
-        if let typed = read(key(id)) {
+        if let typed = read(key(id), data: memory?.namedValuesData) {
             saved = typed
         } else {
             let old = defaults.dictionary(forKey: "MathCLI.SessionVariables")
@@ -57,23 +91,36 @@ final class VariableStore {
         }
         // Older archives stored ans inside the dictionary. An empty separate
         // answer explicitly clears it, including a previously imported value.
-        if let value = read(answerKey(id)) { saved["ans"] = value["ans"] }
+        if let value = read(answerKey(id), data: memory?.answerData) { saved["ans"] = value["ans"] }
         return saved
     }
 
-    func setSession(_ id: UUID) {
-        guard id != session else { return }
+    func setSession(_ id: UUID, memory: (any NotebookMemory)? = nil) {
+        guard id != session || memory !== self.memory else { return }
         flush()
-        variables = values(for: id)
+        session = nil
+        variables = values(for: id, memory: memory)
         scopes.removeAll()
+        self.memory = memory
         session = id
     }
 
     func getCurrentSession() -> UUID? { session }
 
-    private func save(_ values: [String: OperationResult], key: String) {
+    private func save(_ values: [String: OperationResult], key: String, slot: Change? = nil) {
         do {
             let encoded = try JSONEncoder().encode(values)
+            if let memory, let slot {
+                if damagedKeys.contains(key) {
+                    let data = slot == .answer ? memory.answerData : memory.namedValuesData
+                    if let data { try memory.preserve(data, as: key) }
+                    // An unreadable legacy defaults record remains untouched.
+                    damagedKeys.remove(key)
+                }
+                if slot == .answer { memory.answerData = encoded }
+                else { memory.namedValuesData = encoded }
+                return
+            }
             if damagedKeys.contains(key), let raw = defaults.object(forKey: key) {
                 let original = key + ".previous"
                 guard defaults.object(forKey: original) == nil else {
@@ -100,6 +147,7 @@ final class VariableStore {
             scopes.removeAll()
             changed.removeAll()
             session = nil
+            memory = nil
         }
         for name in [key(id), answerKey(id)] {
             defaults.removeObject(forKey: name)
@@ -135,16 +183,17 @@ final class VariableStore {
     private func write(_ values: [String: OperationResult], for id: UUID, changes: Set<Change>) {
         // Answer-only calculations should cost the same with a large matrix
         // in memory as with an empty workspace. Keep a separate small record.
+        let native = memory?.id == id
         if changes.contains(.values) {
             var named = values
             named.removeValue(forKey: "ans")
-            save(named, key: key(id))
+            save(named, key: key(id), slot: native ? .values : nil)
             // Preserve the answer on first write after migrating a combined
             // record even if the change only deleted a named variable.
-            if !changes.contains(.answer), defaults.object(forKey: answerKey(id)) != nil { return }
+            if !changes.contains(.answer), (native ? memory?.answerData != nil : defaults.object(forKey: answerKey(id)) != nil) { return }
         }
         let result = values["ans"].map { ["ans": $0] } ?? [:]
-        save(result, key: answerKey(id))
+        save(result, key: answerKey(id), slot: native ? .answer : nil)
     }
 
     func set(name: String, value: OperationResult, persist: Bool = false) {

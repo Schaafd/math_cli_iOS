@@ -19,6 +19,15 @@ struct UserFunction: Codable, Equatable {
 final class FunctionRegistry {
     static let shared = FunctionRegistry()
     private var session: UUID?
+    private weak var memory: (any NotebookMemory)?
+    private var damaged = Set<UUID>()
+    private var warning: String?
+
+    func takeWarning() -> String? {
+        defer { warning = nil }
+        return warning
+    }
+
     private var local: [String: UserFunction] = [:]
     private var globals: [String: UserFunction] = [:]
     private let defaults: UserDefaults
@@ -42,14 +51,22 @@ final class FunctionRegistry {
         return entries
     }
 
-    func functions(for id: UUID) -> [String: UserFunction] {
-        if id == session { return local }
+    func functions(for id: UUID, memory: (any NotebookMemory)? = nil) -> [String: UserFunction] {
+        if id == session && (memory == nil || memory === self.memory) { return local }
+        if let data = memory?.definitionsData {
+            if let functions = try? JSONDecoder().decode([String: UserFunction].self, from: data) { return functions }
+            damaged.insert(id)
+            warning = "Some saved functions couldn’t be opened. The original data has been preserved."
+            return [:]
+        }
         return Self.read(defaults.array(forKey: key(id)) ?? defaults.dictionary(forKey: legacyKey)?[id.uuidString] as? [Any])
     }
 
-    func setSession(_ id: UUID) {
-        guard session != id else { return }
-        local = functions(for: id)
+    func setSession(_ id: UUID, memory: (any NotebookMemory)? = nil) {
+        guard session != id || memory !== self.memory else { return }
+        session = nil
+        local = functions(for: id, memory: memory)
+        self.memory = memory
         session = id
     }
 
@@ -58,12 +75,8 @@ final class FunctionRegistry {
         if var legacy = defaults.dictionary(forKey: legacyKey), legacy.removeValue(forKey: id.uuidString) != nil {
             defaults.set(legacy, forKey: legacyKey)
         }
-        if session == id { session = nil; local.removeAll() }
-    }
-
-    func replace(_ definitions: [String: UserFunction], for id: UUID) {
-        if session == id { local = definitions }
-        defaults.set(Self.encode(definitions), forKey: key(id))
+        damaged.remove(id)
+        if session == id { session = nil; memory = nil; local.removeAll() }
     }
 
     func getCurrentSession() -> UUID? { session }
@@ -96,8 +109,21 @@ final class FunctionRegistry {
     }
 
     private func save() {
-        if let session { defaults.set(Self.encode(local), forKey: key(session)) }
-        else { defaults.set(Self.encode(globals), forKey: globalKey) }
+        if let memory {
+            do {
+                if damaged.contains(memory.id), let data = memory.definitionsData {
+                    try memory.preserve(data, as: key(memory.id))
+                    damaged.remove(memory.id)
+                }
+                memory.definitionsData = try JSONEncoder().encode(local)
+            } catch {
+                warning = "Functions couldn’t be saved. Export this notebook before closing."
+            }
+        } else if let session {
+            defaults.set(Self.encode(local), forKey: key(session))
+        } else {
+            defaults.set(Self.encode(globals), forKey: globalKey)
+        }
     }
 
     private static func encode(_ functions: [String: UserFunction]) -> [[String: Any]] {
