@@ -1,0 +1,162 @@
+import XCTest
+import SwiftData
+import ImageIO
+import CoreGraphics
+@testable import MathCLI
+
+@MainActor
+final class DriveAndPaperTests: XCTestCase {
+    private var retained: [ModelContainer] = []
+
+    private func workspace() throws -> SessionManager {
+        let config = ModelConfiguration(isStoredInMemoryOnly: true)
+        let container = try ModelContainer(for: Session.self, HistoryEntry.self, configurations: config)
+        retained.append(container)
+        let suite = "TestDrive." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        addTeardownBlock { UserDefaults.standard.removePersistentDomain(forName: suite) }
+        return SessionManager(modelContext: container.mainContext, defaults: defaults)
+    }
+
+    private func temporaryDirectory() throws -> URL {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        addTeardownBlock { try FileManager.default.removeItem(at: url) }
+        return url
+    }
+
+    func testARealDeviceReplicaCanContinueInTheTerminal() async throws {
+        let folder = try temporaryDirectory()
+        let work = try workspace()
+        let model = CalculatorViewModel(sessions: work)
+        let book = try XCTUnwrap(work.currentSession)
+        work.renameSession(book, newName: "Orchard")
+        XCTAssertFalse(work.drive.connected)
+        for command in ["width = 12", "def twice x = multiply $x 2", "twice $width"] {
+            model.edit(command)
+            model.submit()
+            XCTAssertNil(model.error)
+        }
+        work.history.bookmark(entry: try XCTUnwrap(model.last), name: "Span")
+        work.draft = "private unsent draft"
+        VariableStore.shared.set(name: "onlyOnPhone", value: .number(42), persist: true)
+        defer { VariableStore.shared.unset(name: "onlyOnPhone") }
+        try await work.drive.synchronize(in: folder)
+        let packets = try DriveFiles(folder: folder).read()
+        let packet = try XCTUnwrap(packets[book.id.syncID]?[work.drive.writer])
+        XCTAssertEqual(packet.rowIDs.count, 3)
+        XCTAssertNil(packet.cells["v:onlyOnPhone"])
+        let data = try packet.encoded()
+        XCTAssertFalse(String(decoding: data, as: UTF8.self).contains(work.draft))
+        let attachment = XCTAttachment(data: data, uniformTypeIdentifier: "public.json")
+        attachment.name = "DriveToTerminal"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        try await work.drive.synchronize(in: folder)
+        XCTAssertEqual(try DriveFiles(folder: folder).read(), packets)
+        work.drive.disconnect()
+        XCTAssertNil(work.drive.lastCheck)
+        XCTAssertEqual(work.history.entries.count, 3)
+    }
+
+    func testOfflineEditsMergeByIdentityAndDeletesDoNotResurrect() async throws {
+        let folder = try temporaryDirectory()
+        let first = try workspace()
+        let original = try XCTUnwrap(first.currentSession)
+        first.renameSession(original, newName: "Kitchen")
+        first.draft = "leave me here"
+        first.history.addEntry(command: "3 * 4", result: "12", value: .number(12))
+        let initial = try XCTUnwrap(first.history.entries.first)
+        VariableStore.shared.set(name: "width", value: .number(12))
+        VariableStore.shared.set(name: "ans", value: .number(12))
+        try await first.drive.synchronize(in: folder)
+        let second = try workspace()
+        try await second.drive.synchronize(in: folder)
+        let other = try XCTUnwrap(second.sessions.first { $0.id == original.id })
+        second.switchToSession(other)
+        XCTAssertEqual(VariableStore.shared.get(name: "width")?.scalar, 12)
+        XCTAssertTrue(second.draft.isEmpty)
+        second.renameSession(other, newName: "Counter")
+        second.history.bookmark(entry: try XCTUnwrap(second.history.entries.first), name: "Original")
+        second.history.addEntry(command: "6 * 2", result: "12", value: .number(12))
+        VariableStore.shared.set(name: "right", value: .number(20))
+        first.switchToSession(original)
+        first.history.addEntry(command: "6 * 2", result: "12", value: .number(12))
+        VariableStore.shared.set(name: "left", value: .number(10))
+        try await first.drive.synchronize(in: folder)
+        try await second.drive.synchronize(in: folder)
+        try await first.drive.synchronize(in: folder)
+        let ids = original.orderedEntries.map(\.id)
+        XCTAssertEqual(Set(ids).count, 3)
+        XCTAssertEqual(ids, other.orderedEntries.map(\.id))
+        XCTAssertEqual(initial.bookmarkName, "Original")
+        XCTAssertEqual(original.name, "Counter")
+        XCTAssertEqual(first.draft, "leave me here")
+        XCTAssertEqual(VariableStore.shared.get(name: "left")?.scalar, 10)
+        XCTAssertEqual(VariableStore.shared.get(name: "right")?.scalar, 20)
+        first.history.clearHistory()
+        try await first.drive.synchronize(in: folder)
+        try await second.drive.synchronize(in: folder)
+        XCTAssertEqual(second.history.entries.map(\.id), [initial.id])
+        let originalID = original.id
+        second.deleteSession(other)
+        try await second.drive.synchronize(in: folder)
+        try await first.drive.synchronize(in: folder)
+        try await second.drive.synchronize(in: folder)
+        XCTAssertFalse(first.sessions.contains { $0.id == originalID })
+        XCTAssertFalse(second.sessions.contains { $0.id == originalID })
+        XCTAssertNotNil(first.currentSession)
+        let deleted = try XCTUnwrap(DriveFiles(folder: folder).read()[originalID.syncID]?[first.drive.writer])
+        XCTAssertTrue(deleted.cells.values.allSatisfy { $0.text == nil })
+    }
+
+    func testBadFileCannotEraseOrOverwriteLocalWork() async throws {
+        let folder = try temporaryDirectory()
+        let first = try workspace()
+        first.history.addEntry(command: "8/2", result: "4", value: .number(4))
+        try await first.drive.synchronize(in: folder)
+        let file = try XCTUnwrap(FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+            .first { NotebookReplica.matches($0.lastPathComponent) })
+        let broken = Data("incomplete".utf8)
+        try broken.write(to: file)
+        do {
+            try await first.drive.synchronize(in: folder)
+            XCTFail("Rejected input expected")
+        } catch {
+            XCTAssertEqual(try Data(contentsOf: file), broken)
+            XCTAssertEqual(first.history.entries.first?.result, "4")
+        }
+    }
+
+    func testFourPapersRenderMatchingPagesAndWithholdUnselectedValues() throws {
+        let rows = (1...32).map { SharedCalculation(expression: "pi * \($0)^2", answer: "private \($0)") }
+        for style in PaperStyle.allCases {
+            let paper = try PaperDocument(rows: rows, style: style, answers: false)
+            XCTAssertGreaterThan(paper.pages.count, 1)
+            let lines = paper.pages.flatMap(\.lines)
+            XCTAssertTrue(lines.allSatisfy { !$0.answer && !$0.text.contains("private") })
+            XCTAssertEqual(lines.filter { $0.index > 0 }.count, rows.count)
+            XCTAssertTrue(lines.first?.text.contains("π × 1²") == true)
+            let bytes = try PaperImage(image: paper.image(page: 0)).png()
+            let source = try XCTUnwrap(CGImageSourceCreateWithData(bytes as CFData, nil))
+            XCTAssertEqual(CGImageSourceGetCount(source), 1)
+            let provider = try XCTUnwrap(CGDataProvider(data: paper.pdf() as CFData))
+            XCTAssertEqual(CGPDFDocument(provider)?.numberOfPages, paper.pages.count)
+            XCTAssertThrowsError(try paper.image(page: paper.pages.count))
+        }
+    }
+
+    func testLongTextIsNeverEllipsizedAndDraftIsNotEvaluated() throws {
+        let answer = String(repeating: "1234567890", count: 300)
+        let rows = [SharedCalculation(expression: "save_data 'not/a/file'", answer: answer)]
+        let paper = try PaperDocument(rows: rows, style: .receipt)
+        let lines = paper.pages.flatMap(\.lines)
+        XCTAssertEqual(lines.filter(\.answer).map(\.text).joined(), "= " + answer)
+        XCTAssertGreaterThan(paper.pages.count, 1)
+        XCTAssertEqual(EquationFormat.pretty.equation(rows[0].expression), rows[0].expression)
+        XCTAssertEqual(EquationFormat.latex.equation("sqrt(9) + a^2"), "\\sqrt{9} + a^{2}")
+        XCTAssertEqual(EquationFormat.markdown.equation("a^2"), "$a^{2}$")
+        XCTAssertEqual(EquationFormat.plain.equation("2**2", answer: "4"), "2**2 = 4")
+        XCTAssertEqual(EquationFormat.pretty.equation("x = 5", answer: "5"), "x = 5")
+    }
+}

@@ -88,6 +88,26 @@ plot_heatmap [[1,2],[3,4]]
 
 Tap a graph to inspect it. Touch or drag on the plot for a reading. **Explore graph** opens a full-screen view with a sample slider, previous and next buttons, arrow keys, copy and CSV export. **Inspect data** lists all samples. A fitted scatter plot includes its equation and R². Changing a variable later leaves the saved plot intact.
 
+## Sync over iCloud Drive
+
+1. Make a notebook archive first. On the Mac, enter `math sync on` to create **Math CLI** in iCloud Drive. Existing terminal notebooks go into that folder. Allow iCloud Drive to finish transferring them.
+2. Tap the notebook name on the calculator. Choose **iCloud Drive → Choose iCloud Drive folder**, browse to **iCloud Drive → Math CLI** and confirm the folder. Use a private folder. Anyone with access can read and change its files.
+3. Try `math --notebook Garden 'width = 12'` and `math --notebook Garden 'width * 2'` on the Mac. On iPhone, choose **Sync now**, open Garden, enter `ans + 1` and expect 25. After the change arrives, run `math sync now` and `math --notebook Garden 'ans + 1'` on the Mac for 26.
+
+Math CLI checks the folder on return, after edits and every 30 seconds while the app is active. An idle terminal can refresh with `/sync now`. A successful check means the local folder is up to date. iCloud may still be transferring files. Work offline and reconnect later. If a file needs downloading, open Files or Finder to check its status, then retry.
+
+All connected notebooks include their calculations, results, bookmarks, previous answer, local variables and functions. Drafts, shared memory, settings, recipes and purchases stay separate. A calculation can still include a private value. Two notebooks with the same name stay separate. Repeated calculations are preserved individually. Concurrent changes to different values merge. If both sides changed one value offline, a logical counter and then device identifier break the tie. Check the history before relying on that value.
+
+Explicit deletions propagate. A change unseen by a device deleting a notebook can return as **Recovered notebook**. A missing file never requests deletion. Automatic pruning of previously synced history is disabled to protect other devices. Keep a backup. Use **Disconnect this device** and `math sync off` to stop syncing. Both leave local work and the Drive files in place. Reconnecting merges subsequent changes.
+
+## Turn your work into a card
+
+Tap a result → **Format & share**. Or open **History**, search or filter by bookmarks and choose **Share history**, **Share search results** or **Share bookmarks**. Tap the count to choose individual calculations. The preview follows calculation order and stays fixed while new work arrives. For an unfinished equation, leave it in the input and choose **History → Format draft equation**. Formatting never runs the draft.
+
+- **Paper** previews a napkin, receipt, green-bar printer listing or blueprint. Switch off **Include results** for a worksheet. Choose **Image** for PNG, or **PDF** for a printable copy. On multiple pages, the arrows change the page. **This page** sends just that image and **Full PDF** sends all selected pages.
+- **Text** can copy or send typeset math, original calculator syntax, LaTeX or Markdown. Typesetting changes notation and does no algebra. Use original syntax to paste a command back into a calculator.
+- Only selected expressions and included answers are exported. Check their contents before sharing. Choose fewer rows or text for large outputs. On the Mac, try `math share napkin --equation 'pi * 12^2'`, `math share printer history tape.svg` or `math format latex 'sqrt(9) + x^2'`.
+
 ## Move between notebooks and devices
 
 Tap the notebook name at the top. Each notebook keeps its own draft, history, functions and previous answer. Use the row menu to rename, close, reopen or delete. Closing keeps the notebook. Deletion requires confirmation.

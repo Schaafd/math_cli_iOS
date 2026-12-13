@@ -563,6 +563,8 @@ struct EntryActions: View {
         Button { model.history.toggleBookmark(entry) } label: {
             Label(entry.isBookmarked ? "Remove bookmark" : "Bookmark", systemImage: entry.isBookmarked ? "bookmark.slash" : "bookmark")
         }
-        ShareLink(item: "\(entry.command)\n\(entry.copyText)")
+        Button { model.sheet = .share([SharedCalculation(entry)]) } label: {
+            Label("Format & share", systemImage: "square.and.arrow.up")
+        }
     }
 }

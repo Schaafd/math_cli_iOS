@@ -10,6 +10,9 @@ final class Session {
     var draft: String?
     var clearedThrough: Date?
     var clearedSequence: Int?
+    @Attribute(.externalStorage) var syncData: Data?
+    // A removed notebook keeps only deletion clocks, never its title or contents.
+    var syncDeleted: Bool?
 
     // Optional fields allow the original persistent schema to migrate
     // without changing a notebook's identity, history or legacy defaults.
@@ -54,6 +57,7 @@ final class SessionManager {
     private(set) var sessions: [Session] = []
     let history: HistoryManager
     let modelContext: ModelContext
+    let drive: NotebookDrive
     private let defaults: UserDefaults
     private let selectedKey = "MathCLI.ActiveNotebook"
     var activeSession: Session? { currentSession }
@@ -62,8 +66,11 @@ final class SessionManager {
         self.modelContext = modelContext
         self.defaults = defaults ?? WorkspaceDefaults.current
         self.history = HistoryManager(modelContext: modelContext)
+        self.drive = NotebookDrive(defaults: defaults ?? WorkspaceDefaults.current)
+        drive.manager = self
+        history.didSave = { [weak self] in self?.drive.schedule() }
         do {
-            sessions = try modelContext.fetch(FetchDescriptor<Session>(sortBy: [SortDescriptor(\.createdAt, order: .reverse)]))
+            sessions = try modelContext.fetch(FetchDescriptor<Session>(sortBy: [SortDescriptor(\.createdAt, order: .reverse)])).filter { $0.syncDeleted != true }
             let selected = self.defaults.string(forKey: selectedKey)
             if let saved = sessions.first(where: { $0.isActive && $0.id.uuidString == selected }) ??
                 sessions.first(where: \.isActive) ?? sessions.first {
@@ -134,13 +141,59 @@ final class SessionManager {
 
     func deleteSession(_ session: Session) {
         let id = session.id
+        if let data = session.syncData {
+            do {
+                var state = try JSONDecoder().decode(NotebookReplica.State.self, from: data).packet
+                state.writer = drive.writer
+                try state.edit([], since: [:])
+                try markRemoved(session, replica: state)
+            } catch {
+                history.saveError = "Couldn’t record the deletion. Your notebook was kept."
+                return
+            }
+        } else {
+            modelContext.delete(session)
+        }
         sessions.removeAll { $0.id == id }
-        modelContext.delete(session)
         selectReplacement(for: id)
         guard history.saveError == nil else { return }
         VariableStore.shared.removeSession(id)
         FunctionRegistry.shared.removeSession(id)
         TableLibrary.shared.removeSession(id)
+    }
+
+    func markRemoved(_ session: Session, replica: NotebookReplica) throws {
+        session.syncData = try JSONEncoder().encode(NotebookReplica.State(packet: replica, projection: []))
+        session.syncDeleted = true
+        session.isActive = false
+        session.name = ""
+        session.draft = nil
+        session.namedValuesData = nil
+        session.answerData = nil
+        session.definitionsData = nil
+        session.recoveryData = nil
+        session.clearedSequence = nil
+        session.clearedThrough = nil
+        for row in session.entries { modelContext.delete(row) }
+    }
+
+    func didMerge(_ incoming: [Session], removed: Set<UUID>) {
+        sessions.removeAll { removed.contains($0.id) }
+        sessions.insert(contentsOf: incoming, at: 0)
+        for id in removed {
+            VariableStore.shared.removeSession(id)
+            FunctionRegistry.shared.removeSession(id)
+            TableLibrary.shared.removeSession(id)
+        }
+        if let current = currentSession, !removed.contains(current.id) {
+            VariableStore.shared.setSession(current.id, memory: current, reloading: true)
+            FunctionRegistry.shared.setSession(current.id, memory: current, reloading: true)
+            history.setCurrentSession(current)
+        } else if let next = sessions.first(where: \.isActive) ?? sessions.first {
+            switchToSession(next)
+        } else {
+            createSession(name: "Scratchpad")
+        }
     }
 
     private func selectReplacement(for id: UUID) {

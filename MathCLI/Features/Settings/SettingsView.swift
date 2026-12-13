@@ -96,7 +96,7 @@ struct SettingsView: View {
                     }
                 } label: { Label("Clear notebook data", systemImage: "trash") }
             } header: { Text("Storage") } footer: {
-                Text("The history limit applies to each notebook when you calculate. Bookmarks are always kept.")
+                Text("The history limit applies to local notebooks when you calculate. Synced notebooks keep the full tape. Bookmarks are always kept.")
                     .foregroundStyle(palette.quiet)
             }
             Section("About") {
@@ -119,7 +119,7 @@ struct SettingsView: View {
                 model.sessions.showMemoryWarnings()
                 model.resetForSession()
             }
-        } message: { _ in Text("This can’t be undone. Other notebooks and shared variables are unaffected.") }
+        } message: { _ in Text(model.sessions.drive.connected ? "This also clears the selected data on connected devices." : "This can’t be undone. Other notebooks and shared variables are unaffected.") }
     }
 
     private var readoutSample: some View {

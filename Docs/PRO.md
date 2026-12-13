@@ -9,6 +9,7 @@ Keep the math portable. An expression from the terminal should run on a free pho
 | Native commands and typed expressions | All 307 commands | Same |
 | Graphs, sample inspection and export | All | Same |
 | Notebooks, history, bookmarks, variables and functions | All, including shared values | Same |
+| iCloud Drive, paper styles, image, PDF and formatted text sharing | All | Same |
 | Files, scripts, accessibility and Duo | All | Same |
 | Guided packs | Everyday | Everyday, Geometry, Data analysis and Motion |
 | Guided calculators | Percentage change, share of a total and splitting evenly | Also 4 geometry, 3 analysis and 3 motion calculators |
