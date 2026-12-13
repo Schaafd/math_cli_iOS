@@ -14,6 +14,10 @@ nonisolated enum EquationFormat: String, CaseIterable, Identifiable, Sendable {
         pattern: #"'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|\d+(?:\.\d+)?(?:[eE][-+]?\d+)?|[\w$]+|[ \t]+|\*\*|//|<=|>=|!=|."#,
         options: .dotMatchesLineSeparators)
     private static let superscripts = Dictionary(uniqueKeysWithValues: zip("0123456789+-", "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻"))
+    private static let baseline = Dictionary(uniqueKeysWithValues: zip("⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻", "0123456789+-"))
+    private static let pasted = try? NSRegularExpression(
+        pattern: #"'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|[⁺⁻]?[⁰¹²³⁴⁵⁶⁷⁸⁹]+"#,
+        options: .dotMatchesLineSeparators)
     private static let notation = ["pi":"π", "tau":"τ", "sqrt":"√", "*":"×", "/":"÷", "-":"−",
                                    "**":"^", "<=":"≤", ">=":"≥", "!=":"≠"]
     private static let escapes: [Character: String] = [
@@ -58,23 +62,42 @@ nonisolated enum EquationFormat: String, CaseIterable, Identifiable, Sendable {
         return self == .markdown ? "$" + result + "$" : result
     }
 
+    /// Accept the Unicode notation that a user can paste back from a
+    /// typeset card. Quoted labels stay literal even within a formula.
+    private func expandPowers(_ value: String) -> String {
+        guard tex, let regex = Self.pasted, value.contains(where: { Self.baseline[$0] != nil }) else { return value }
+        let input = value as NSString
+        var result = "", start = 0
+        for item in regex.matches(in: value, range: NSRange(location: 0, length: input.length)) {
+            let token = input.substring(with: item.range)
+            if token.first == "'" || token.first == "\"" { continue }
+            result += input.substring(with: NSRange(location: start, length: item.range.location - start))
+            result += "^(" + String(token.compactMap { Self.baseline[$0] }) + ")"
+            start = NSMaxRange(item.range)
+        }
+        return result + input.substring(from: start)
+    }
+
     private func expression(_ source: String) -> String {
         guard self != .plain, let regex = Self.tokens else { return source }
         if source.range(of: #"^(?:save_|load_|export_|import_|run_script\b|script\b)"#,
                         options: .regularExpression) != nil {
             return tex ? literal(source) : source
         }
-        let raw = source as NSString
-        let parts = regex.matches(in: source, range: NSRange(location: 0, length: raw.length)).map { raw.substring(with: $0.range) }
+        let normalized = expandPowers(source)
+        let raw = normalized as NSString
+        let parts = regex.matches(in: normalized, range: NSRange(location: 0, length: raw.length)).map { raw.substring(with: $0.range) }
         let powers: Set<String> = ["^", "**"]
         let functions: Set<String> = ["sin", "cos", "tan", "log", "ln", "exp", "min", "max"]
-        let tokens = parts.indices.compactMap { index -> String? in
-            let token = parts[index]
+        var tokens: [String] = []
+        for (position, token) in parts.enumerated() {
             if token.first == " " || token.first == "\t" {
-                if index > 0 && powers.contains(parts[index - 1]) { return nil }
-                if index + 1 < parts.count && powers.contains(parts[index + 1]) { return nil }
+                if position + 1 < parts.count && powers.contains(parts[position + 1]) { continue }
+                if let last = tokens.last, powers.contains(last) { continue }
+                if tokens.count > 1 && powers.contains(tokens[tokens.count - 2]) &&
+                    (tokens.last == "-" || tokens.last == "+") { continue }
             }
-            return token
+            tokens.append(token == "−" ? "-" : token)
         }
         var index = 0
         func next(_ offset: Int = 0) -> String { index + offset < tokens.count ? tokens[index + offset] : "" }

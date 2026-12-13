@@ -114,7 +114,9 @@ def check(folder: Path) -> None:
                    "speed_m / seconds", "prime_factors 36", 'save_data data "a/b"', "x != 3", "a^2 + b^2 = c^2",
                    "x ^ 2", "x ** -3", "a^-(1+2)", "2^3^2", "x^(a+b)^3", "a^pi", "x^sqrt(9)",
                    'sin(x)^cos(x)', '"x ^ 2"', "√ + #_{}", "42\x1b", "2 ^ -3 + 1", "x ^", "(x^2)^3",
-                   "a^" * 45 + "2", "script", "run_script\tfile/path", r'"a\\b & ~%$"']
+                   "a^" * 45 + "2", "script", "run_script\tfile/path", r'"a\\b & ~%$"',
+                   "x^−2", "x ** − 2", "x⁻¹²", "a² + b² = c²", '"a²" + x⁴', "4^+ 6",
+                   "π * r²", "x⁺³y⁻²"]
     formatted = subprocess.run([probe, "--format"], check=True, env=environment, input=json.dumps(expressions),
                                capture_output=True, text=True)
     assert json.loads(formatted.stdout) == [[format_equation(x, style) for style in
