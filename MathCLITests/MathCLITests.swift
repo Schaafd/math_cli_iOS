@@ -148,7 +148,9 @@ final class MathCLITests: XCTestCase {
         XCTAssertEqual(try SampleDataOperation.execute(args: [2, 10, 20, 30]).description.components(separatedBy: ",").count, 2)
         XCTAssertTrue(try PlotHistOperation.execute(args: [3, 4, 4, 4]).description.contains("constant value 4"))
         XCTAssertThrowsError(try CorrelationMatrixOperation.execute(args: ["1,1,1", "2,3,4"])) { error in
-            XCTAssertTrue(error.localizedDescription.contains("non-constant"))
+            guard case OperationError.constantSeries = error else {
+                return XCTFail("Expected a constant series error, got \(error)")
+            }
         }
 
         let executor = OperationExecutor()

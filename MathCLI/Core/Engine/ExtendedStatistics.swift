@@ -178,7 +178,7 @@ enum ExtendedStatistics {
             let xx = x.squares, yy = y.squares, xy = x.crossProduct(with: y)
             let n = Double(count)
             if name == "covariance" { return .number(scalbn(xy / (n - 1), x.exponent + y.exponent)) }
-            guard xx > 0 && yy > 0 else { throw OperationError.invalidValue("Both series must vary") }
+            guard xx > 0 && yy > 0 else { throw OperationError.constantSeries }
             let r = count == 2 ? copysign(1, xy) : max(-1, min(1, xy / sqrt(xx * yy)))
             if name == "correlation" { return .number(r) }
             let slope = scalbn(xy / xx, y.exponent - x.exponent)

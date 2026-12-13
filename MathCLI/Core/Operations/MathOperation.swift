@@ -210,6 +210,7 @@ enum OperationError: LocalizedError {
     case invalidValue(String)
     case divisionByZero
     case negativeSquareRoot
+    case constantSeries
     case matrixDimensionMismatch
     case singularMatrix
     case operationNotFound(String)
@@ -232,6 +233,8 @@ enum OperationError: LocalizedError {
             return "Division by zero"
         case .negativeSquareRoot:
             return "A real square root needs a nonnegative number. For a complex root, try csqrt -4 0."
+        case .constantSeries:
+            return "Each series needs at least two distinct values."
         case .matrixDimensionMismatch:
             return "Matrix dimension mismatch"
         case .singularMatrix:

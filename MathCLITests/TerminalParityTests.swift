@@ -240,11 +240,23 @@ final class TerminalParityTests: XCTestCase {
         XCTAssertEqual(try result("pop_variance 1e16 10000000000000002"), 1)
         XCTAssertEqual(try result("std_dev 1e16 10000000000000002"), sqrt(2))
         XCTAssertEqual(try result("pop_variance -1e154 1e154"), 1e308)
+        XCTAssertEqual(try result("correlation 2 1e16 10000000000000002 10000000000000002 1e16"), -1)
         XCTAssertEqual(try result("correlation 2 -1e154 1e154 1e154 -1e154"), -1)
         XCTAssertEqual(try result("correlation 3 1e-144 2e-144 3e-144 3e-144 1e-144 2e-144"), -0.5, accuracy: 1e-14)
         XCTAssertEqual(try result("correlation_matrix [1e99,2e99,3e99] [3e99,1e99,2e99]"), -0.5, accuracy: 1e-14)
         XCTAssertEqual(try result("covariance 3 1e120 2e120 3e120 3e-120 1e-120 2e-120"), -0.5, accuracy: 1e-14)
-        XCTAssertThrowsError(try result("correlation 3 1 1 1 1 2 3"))
+        let previous = engine.lastResult.scalar
+        for command in ["correlation 3 1 1 1 1 2 3", "correlation 3 1 2 3 1 1 1",
+                        "correlation_matrix [1,2,3] [3,3,3]", "linear_regression 3 1 1 1 1 2 3"] {
+            XCTAssertThrowsError(try engine.execute(command: command), command) { error in
+                guard case OperationError.constantSeries = error else {
+                    return XCTFail("Unexpected error for \(command): \(error)")
+                }
+            }
+            XCTAssertEqual(engine.lastResult.scalar, previous, command)
+        }
+        // Covariance is defined even when correlation is not.
+        XCTAssertEqual(try result("covariance 3 1 1 1 1 2 3"), 0)
     }
 
     @MainActor
