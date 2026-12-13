@@ -142,6 +142,11 @@ final class MathCLIUITests: XCTestCase {
         XCTAssertTrue(input.waitForExistence(timeout: 7))
         input.tap()
         input.typeText("24")
+        let apply = app.buttons["ApplyRecipe"]
+        XCTAssertTrue(apply.isHittable)
+        if app.keyboards.firstMatch.exists {
+            XCTAssertLessThanOrEqual(apply.frame.maxY, app.keyboards.firstMatch.frame.minY + 1)
+        }
         capture("47-personal")
         hit(app, "ApplyRecipe")
         hit(app, "ExecuteButton")

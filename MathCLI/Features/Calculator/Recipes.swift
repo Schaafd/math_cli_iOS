@@ -426,42 +426,14 @@ struct RecipeForm: View {
             let number = calculation.flatMap { model.engine.preview($0.expression) }
             Form {
                 Section {
-                    VStack(alignment: .leading, spacing: 12) {
-                        let text = number.map { $0.displayed(places: places) + recipe.unit } ?? "—"
-                        HStack(alignment: .center, spacing: 12) {
-                            if recipe.illustration != nil && !typeSize.isAccessibilitySize && text.count <= 12 {
-                                ZStack {
-                                    if let calculation, let answer = number?.scalar,
-                                       let sketch = recipe.sketch(calculation.numbers, answer: answer) {
-                                        RecipeIllustration(sketch: sketch)
-                                    }
-                                }.frame(width: 84, height: 68)
-                            }
-                            VStack(alignment: .trailing, spacing: 4) {
-                                Text("Preview").font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(palette.glow).accessibilityHidden(true)
-                                Text(text)
-                                    .font(.system(.largeTitle, design: .rounded, weight: .medium))
-                                    .lineLimit(1).minimumScaleFactor(0.55).monospacedDigit()
-                                    .fixedSize(horizontal: false, vertical: true)
-                                    .contentTransition(.numericText())
-                                    .animation(reduceMotion ? nil : .smooth(duration: 0.2), value: text)
-                                    .accessibilityLabel("Preview " + text)
-                                    .accessibilityIdentifier("RecipePreview")
-                            }
-                            .frame(maxWidth: .infinity, alignment: .trailing)
-                        }
-                        Text(recipe.formula)
-                            .font(.system(.callout, design: .monospaced)).textSelection(.enabled)
-                            .foregroundStyle(palette.glow).fixedSize(horizontal: false, vertical: true)
-                    }
-                    .padding(18).foregroundStyle(.white)
-                    .background(palette.screen, in: RoundedRectangle(cornerRadius: 22))
-                    .listRowInsets(EdgeInsets())
-                    .listRowBackground(Color.clear)
+                    preview(number, values: calculation?.numbers)
+                        .padding(18).foregroundStyle(.white)
+                        .background(palette.screen, in: RoundedRectangle(cornerRadius: 22))
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
                 }
                 if !keys.isEmpty {
-                    Section("Inputs") {
+                    Section {
                         ForEach(keys, id: \.self) { key in
                             let title = recipe.fieldTitle(key)
                             LabeledContent(title) {
@@ -493,6 +465,8 @@ struct RecipeForm: View {
                                 }
                             }
                         }
+                    } header: {
+                        if keys.count > 1 { Text("Inputs") }
                     }
                 }
                 Section {
@@ -520,9 +494,59 @@ struct RecipeForm: View {
                         .foregroundStyle(palette.quiet)
                 }
             }
+            .contentMargins(.top, 12)
             .navigationTitle(recipe.name)
             .navigationBarTitleDisplayMode(.inline)
             .scrollDismissesKeyboard(.interactively)
         } else { UpgradeView() }
+    }
+
+    @ViewBuilder
+    private func preview(_ number: OperationResult?, values: [String: Double]?) -> some View {
+        let text = number.map { $0.displayed(places: places) + recipe.unit } ?? "—"
+        let formula = Text(recipe.formula)
+            .font(.system(.callout, design: .monospaced)).textSelection(.enabled)
+            .foregroundStyle(palette.glow)
+        let answer = VStack(alignment: .trailing, spacing: 4) {
+            Text("Preview").font(.subheadline.weight(.semibold))
+                .foregroundStyle(palette.glow).accessibilityHidden(true)
+            Text(text)
+                .font(.system(.largeTitle, design: .rounded, weight: .medium))
+                .lineLimit(1).minimumScaleFactor(0.55).monospacedDigit()
+                .fixedSize(horizontal: false, vertical: true)
+                .contentTransition(.numericText())
+                .animation(reduceMotion ? nil : .smooth(duration: 0.2), value: text)
+                .accessibilityLabel("Preview " + text)
+                .accessibilityIdentifier("RecipePreview")
+        }
+
+        let stacked = VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .center, spacing: 12) {
+                if recipe.illustration != nil && !typeSize.isAccessibilitySize && text.count <= 12 {
+                    ZStack {
+                        if let values, let result = number?.scalar,
+                           let sketch = recipe.sketch(values, answer: result) {
+                            RecipeIllustration(sketch: sketch)
+                        }
+                    }.frame(width: 84, height: 68)
+                }
+                answer.frame(maxWidth: .infinity, alignment: .trailing)
+            }
+            formula.fixedSize(horizontal: false, vertical: true)
+        }
+        if recipe.illustration == nil && !typeSize.isAccessibilitySize {
+            // Leave space above the keyboard on the outer display. Measure
+            // both texts at natural width before choosing the inline version.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 0) {
+                    formula.fixedSize()
+                    Spacer(minLength: 16)
+                    answer.fixedSize()
+                }
+                stacked
+            }
+        } else {
+            stacked
+        }
     }
 }
