@@ -54,11 +54,12 @@ final class DuoPoseTests: XCTestCase {
         // block also restores the outside display on that path.
         addTeardownBlock {
             try await MainActor.run {
-                XCUIDevice.shared.orientation = .portrait
+                try SimulatorHinge.setOrientation(.portrait)
                 try SimulatorHinge.setAngle(0)
             }
             try await Task.sleep(for: .seconds(2))
         }
+        try SimulatorHinge.setOrientation(.portrait)
         try pose(0)
         let app = launchCalculator()
         hit(app, "Key.7")
@@ -78,16 +79,18 @@ final class DuoPoseTests: XCTestCase {
         XCTAssertLessThan(field.frame.maxX, book.midX)
         XCTAssertGreaterThan(seven.frame.minX, book.midX)
 
-        // The inner display's interface axis can differ from the simulated
-        // device's orientation. Give each event its own transition and use
-        // the live window, not the requested orientation, as the evidence.
-        for direction: UIDeviceOrientation in [.landscapeRight, .landscapeLeft, .portrait, .portraitUpsideDown] {
-            XCUIDevice.shared.orientation = direction
-            RunLoop.current.run(until: Date().addingTimeInterval(3))
+        // XCUIDevice can report a successful rotation while the Duo's
+        // inner display stays put. Use Device Hub's orientation control.
+        // The inner panel's long axis is perpendicular to the cover's.
+        try SimulatorHinge.setOrientation(.landscapeLeft)
+        let deadline = Date().addingTimeInterval(12)
+        repeat {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.5))
             let size = window.frame.size
-            print("Duo rotation \(direction.rawValue): \(size)")
+            print("Duo rotation: \(size)")
             if size.height > size.width { break }
-        }
+        } while Date() < deadline
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
         verifyDisplay(app, wide: true, draft: "7+9", name: "34-rotated")
         let tabletop = window.frame
         print("Duo tabletop: \(tabletop) field \(field.frame) keys \(seven.frame)")
@@ -99,14 +102,15 @@ final class DuoPoseTests: XCTestCase {
         let tip = app.buttons["Continue"].firstMatch
         if tip.waitForExistence(timeout: 2), tip.isHittable { tip.tap() }
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10))
-        XCTAssertTrue(field.isHittable)
-        XCTAssertEqual(field.value as? String, "7+9")
         captureWindow(window, name: "40-duo-typing")
+        XCTAssertTrue(field.isHittable)
+        XCTAssertLessThan(field.frame.maxY, app.keyboards.firstMatch.frame.minY)
+        XCTAssertEqual(field.value as? String, "7+9")
         hit(app, "Keyboard")
         XCTAssertTrue(seven.waitForExistence(timeout: 10))
         hit(app, "Key.×")
         hit(app, "Key.2")
-        XCUIDevice.shared.orientation = .portrait
+        try SimulatorHinge.setOrientation(.portrait)
         RunLoop.current.run(until: Date().addingTimeInterval(1))
         try pose(0)
         verifyDisplay(app, wide: false, draft: "7+9×2", name: "35-refolded")

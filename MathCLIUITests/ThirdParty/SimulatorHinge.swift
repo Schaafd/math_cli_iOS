@@ -16,6 +16,8 @@
 //
 //  The hinge event is adapted from DefaultHingeAngleSetter in auto-mobile
 //  (https://github.com/kaeawc/auto-mobile), licensed under the Apache License 2.0.
+//  Modified for MathCLI to send the simulator's orientation control as well.
+//  Event fields documented at https://skarol.dev/posts/scripting-the-iphone-duo-simulator/
 //
 
 import Foundation
@@ -46,19 +48,37 @@ enum SimulatorHinge {
                 case .unsupported: "Setting the hinge angle needs an iOS simulator."
                 case let .symbolUnavailable(name): "Simulator hinge support is unavailable: \(name)."
                 case .serviceCreationFailed: "Could not create the virtual hinge service."
-                case .dispatchFailed: "The simulator rejected the hinge event."
+                case .dispatchFailed: "The simulator rejected the display control."
             }
         }
     }
 
+    enum Orientation: String {
+        case portrait
+        case landscapeLeft = "landscape-left"
+    }
+
+    static func setOrientation(_ orientation: Orientation) throws {
+        try send(source: "orientation-picker-control", type: "enum", value: orientation.rawValue as NSString)
+    }
+
     static func setAngle(_ degrees: Double) throws {
+        try send(source: "hinge-slider-control", type: "range", value: NSNumber(value: degrees))
+    }
+
+    private static func send(source: String, type: String, value: AnyObject) throws {
         #if targetEnvironment(simulator)
             if service == nil {
                 try startService()
                 // The event system matches a newly registered service asynchronously.
                 Thread.sleep(forTimeInterval: 0.5)
             }
-            try dispatchHingeEvent(degrees)
+            try dispatchControl([
+                "provider": "com.apple.Virtualization",
+                "source": source,
+                "type": type,
+                "value": value
+            ] as NSDictionary)
         #else
             throw Failure.unsupported
         #endif
@@ -203,12 +223,7 @@ enum SimulatorHinge {
             }
         }
 
-        private static func dispatchHingeEvent(_ degrees: Double) throws {
-            let payload = [
-                "source": "hinge-slider-control",
-                "type": "range",
-                "value": NSNumber(value: degrees)
-            ] as NSDictionary
+        private static func dispatchControl(_ payload: NSDictionary) throws {
             let serialize = try symbol("IOCFSerialize", as: Serialize.self)
             guard let serialized = withExtendedLifetime(payload, {
                 serialize(Unmanaged.passUnretained(payload).toOpaque(), 0)

@@ -34,7 +34,7 @@ jobs:
           test -x "$app/MathCLI"
           test -f "$app/PrivacyInfo.xcprivacy"
           test ! -e "$app/MathCLI.storekit"
-          if LC_ALL=C grep -aqE "SimulatorHinge|IOHIDVirtualServiceClient|hinge-slider-control" "$app/MathCLI"; then
+          if LC_ALL=C grep -aqE "SimulatorHinge|IOHIDVirtualServiceClient|hinge-slider-control|orientation-picker-control" "$app/MathCLI"; then
             echo "The simulator-only hinge helper must never ship"
             exit 1
           fi
@@ -169,6 +169,30 @@ jobs:
           path: ${{ runner.temp }}/Captures/
           retention-days: 7
           if-no-files-found: ignore
+      - name: Require complete tests on the requested simulator
+        run: |
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          root = Path(os.environ["RUNNER_TEMP"])
+          device = os.environ["DEVICE"]
+          workspace = os.environ["SUITE"] == "workspace"
+          summaries = [root / "Captures/UISummary.json"]
+          if workspace:
+              summaries.append(root / "UnitSummary.json")
+          for file in summaries:
+              report = json.loads(file.read_text())
+              targets = [x["device"]["deviceName"] for x in report["devicesAndConfigurations"]]
+              if targets != [device] or report["result"] != "Passed" or not report["passedTests"] or report["skippedTests"]:
+                  raise SystemExit(f"{file.name}: incomplete test run on {targets}")
+              print(f'{device} {file.stem}: {report["passedTests"]} passed')
+          if workspace and device == "iPhone Duo":
+              captures = json.loads((root / "Captures/manifest.json").read_text())
+              names = {a["suggestedHumanReadableName"].split("_")[0] for case in captures for a in case["attachments"]}
+              expected = {"31-closed", "32-unfolded", "33-partial", "34-rotated", "40-duo-typing", "35-refolded", "36-done"}
+              if expected - names:
+                  raise SystemExit(f"Missing live Duo captures: {sorted(expected - names)}")
+          PY
   return-to-terminal:
     needs: [parity, simulator]
     if: ${{ !cancelled() && needs.parity.result == 'success' }}
