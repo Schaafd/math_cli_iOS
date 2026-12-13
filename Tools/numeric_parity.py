@@ -176,10 +176,9 @@ def native_batch(commands, probe, environment, folder=None):
     return native
 
 
-def compare(engine, probe, environment):
+def _compare_results(engine, probe, environment, commands):
     from utils.serialization import to_json_compatible
 
-    commands = list(dict.fromkeys(inputs()))
     native = native_batch(commands, probe, environment)
     differences = []
     rejected = 0
@@ -202,6 +201,47 @@ def compare(engine, probe, environment):
             differences.append(f"{command} → CLI {expected}, Swift {actual}")
     if differences:
         raise AssertionError(f"{len(differences)} different results\n" + "\n".join(differences[:20]))
+    return rejected
+
+
+def compare_expressions(engine, probe, environment):
+    """Check operator binding and the value types passed between calls."""
+    commands = [
+        "√(9)!", "√ (9)!", "√9!", "√(-4)^2", "√(-2)^0", "√(4)^2",
+        "√16 + 3!", "√(2+7)!", "2.π", "(2+3)(5-2)", "sqrt(9,)",
+        "sum([1, 2, 3])", "mean((1,2,3))", "median([3!, 2^3, 1+1])",
+        "(1,)", "(1,2,3)", "[1+2,3!]", "[1+2,3!] | sum", "mean(1,2,3,)",
+        "series_values = [1+1, 2^2, 3!]", "sum(series_values) / 3",
+        "min(series_values)", "mean(series_values)", "max($series_values)",
+        "det([[1,2],[3,4]])", "sum([1,2],[3,4])", "[1,2] + [3,4]",
+        "sum 1 [2,3]", "mean(1,[2,3])", "min(2,[3,4])", "sum(1,[2,3],4)",
+        "gcd([8,4,2])", "gcd 48 18 24", "gcd -4", "lcm [12,18,24]", "lcm(2,4,0)",
+        "lcm -11", "gcd 6 3.5", "rolling_mean(2,[1,3,5])",
+        "min [1,2] 3", "sum [1,2] [3,4]", "mean [1,2] 3", "sum [1+2,3!]",
+        "cdiv 1e250 1e250 1e250 1e250", "magnitude 1e250 1e250",
+        "cpower 0 0 2 0", "cpower 0 0 0 0", "sum([1,,3])", "sqrt([1])", "sin((4,5))", "[1,2;3,4]",
+        "3j", "2.5J", "1e2j", "2j(3+5)", "(2+3j)*(2-3j)",
+        "z_test = 2 + 3j", "ans * 2", "add $z_test 2", "abs $z_test",
+        "z_test | multiply 3", "abs(3+4j)", "abs 3+4j", "cadd(2,3,4,5)",
+        "ans/2", "complex(3,4)", "complex 1 2 | add 3",
+        "sum(1j,2j)", "product(1j,2j)", "add(3j,2)", "divide(1,2j)",
+        "(-4)^0.5", "power -4 0.5", "(1+1j)^2.5", "(2+3j)^(1-2j)",
+        "(0j)^0", "1j^2", "pow(1j,2)", "2j^(-1)", "(3+4j)^0",
+        "1j % 2", "(2j)!", "exp(2j)", "sqrt(-4)", "sqrt(3+4j)",
+        "2j / 0", "0j^(-1)", "0j^1j", "1e500j", "add 2j 3j",
+    ]
+    for left in ("2", "-1j", "(1+2j)", "(3-4j)"):
+        for right in ("-1", "2j", "(4+5j)", "0"):
+            for symbol in "+-*/":
+                commands.append(f"{left} {symbol} {right}")
+    rejected = _compare_results(engine, probe, environment, commands)
+    print(f"Matched {len(commands)} expression steps, including {rejected} shared rejections")
+    return commands
+
+
+def compare(engine, probe, environment):
+    commands = list(dict.fromkeys(inputs()))
+    rejected = _compare_results(engine, probe, environment, commands)
     names = {c.split()[0] for c in commands}
     print(f"Matched {len(commands)} inputs across {len(names)} commands, including {rejected} shared rejections")
     return commands

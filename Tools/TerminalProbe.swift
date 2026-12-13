@@ -63,6 +63,31 @@ struct TerminalProbe {
         }
     }
 
+    /// Measure expression evaluation without chart rendering, UI or disk
+    /// storage. Validate the samples independently of the observed time.
+    private static func measurePlot() throws {
+        let engine = OperationExecutor()
+        let formula = try Formula.parse("sin(x)^2 + cos(x)^2 + sin(x/2) * x")
+        var checksum = 0.0
+        let elapsed = try ContinuousClock().measure {
+            for shift in 0..<10 {
+                for i in -120...120 {
+                    let x = Double(i + shift) / 20
+                    checksum += try engine.numeric(formula, bindings: ["x": x])
+                }
+            }
+        }
+        var expected = 0.0
+        for shift in 0..<10 {
+            for i in -120...120 {
+                let x = Double(i + shift) / 20
+                expected += 1 + sin(x / 2) * x
+            }
+        }
+        guard abs(checksum - expected) < 1e-8 else { throw OperationError.executionError("Incorrect plot samples") }
+        print("2,410 evaluations of the sampled formula in \(elapsed)")
+    }
+
     static func main() throws {
         defer { WorkspaceDefaults.discardProbe() }
         if CommandLine.arguments[1] == "--search" {
@@ -75,7 +100,11 @@ struct TerminalProbe {
             try FileHandle.standardOutput.write(contentsOf: JSONEncoder().encode(rankings))
             return
         }
-        if CommandLine.arguments[1] == "--timing" { return try measureNotebook() }
+        if CommandLine.arguments[1] == "--timing" {
+            try measureNotebook()
+            try measurePlot()
+            return
+        }
         if CommandLine.arguments[1] == "--batch" { return try runBatch() }
         let address = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
         let notebook = Notebook()

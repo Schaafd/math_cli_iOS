@@ -26,6 +26,7 @@
 		8E0140470CFF05496830D99E /* Commands.json in Resources */ = {isa = PBXBuildFile; fileRef = 7FD2A6FA560416BD9C944D70 /* Commands.json */; };
 		BBBF457D1B23787145760AAE /* MatrixInput.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A9C4C98779E892070892F15 /* MatrixInput.swift */; };
 		70E96570EF6D0715EDC22AD6 /* Formula.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C047D990C91255D60735073 /* Formula.swift */; };
+		9A808356ABCED4283872D09A /* ExpressionArithmetic.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5F04F06A5EF495E27688EE6 /* ExpressionArithmetic.swift */; };
 		62C7BCDBDA91EEDBB279D844 /* ExtendedStatistics.swift in Sources */ = {isa = PBXBuildFile; fileRef = B17774D3110C62326056E884 /* ExtendedStatistics.swift */; };
 		C3C79FC72BB7884BE1560D5E /* AdditionalOperations.swift in Sources */ = {isa = PBXBuildFile; fileRef = B75D19CBF7349E0CE61A0135 /* AdditionalOperations.swift */; };
 		EB877A4A2EC041C7003BF8AD /* Session.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB877A492EC041C7003BF8AD /* Session.swift */; };
@@ -100,6 +101,7 @@
 		7FD2A6FA560416BD9C944D70 /* Commands.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = Resources/Commands.json; sourceTree = "<group>"; };
 		2A9C4C98779E892070892F15 /* MatrixInput.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MatrixInput.swift; sourceTree = "<group>"; };
 		6C047D990C91255D60735073 /* Formula.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Formula.swift; sourceTree = "<group>"; };
+		E5F04F06A5EF495E27688EE6 /* ExpressionArithmetic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExpressionArithmetic.swift; sourceTree = "<group>"; };
 		B17774D3110C62326056E884 /* ExtendedStatistics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExtendedStatistics.swift; sourceTree = "<group>"; };
 		B75D19CBF7349E0CE61A0135 /* AdditionalOperations.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdditionalOperations.swift; sourceTree = "<group>"; };
 		EB877A492EC041C7003BF8AD /* Session.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Session.swift; sourceTree = "<group>"; };
@@ -241,6 +243,7 @@
 				083FBDDB50BDF115ACCF3633 /* Algebra.swift */,
 				2A9C4C98779E892070892F15 /* MatrixInput.swift */,
 				6C047D990C91255D60735073 /* Formula.swift */,
+				E5F04F06A5EF495E27688EE6 /* ExpressionArithmetic.swift */,
 				B17774D3110C62326056E884 /* ExtendedStatistics.swift */,
 				B75D19CBF7349E0CE61A0135 /* AdditionalOperations.swift */,
 				EBB62D7F2EB7C95500DCAECA /* OperationExecutor.swift */,
@@ -668,6 +671,7 @@
 				15B3EFC9485751F6894CBB3C /* Algebra.swift in Sources */,
 				BBBF457D1B23787145760AAE /* MatrixInput.swift in Sources */,
 				70E96570EF6D0715EDC22AD6 /* Formula.swift in Sources */,
+				9A808356ABCED4283872D09A /* ExpressionArithmetic.swift in Sources */,
 				62C7BCDBDA91EEDBB279D844 /* ExtendedStatistics.swift in Sources */,
 				C3C79FC72BB7884BE1560D5E /* AdditionalOperations.swift in Sources */,
 				EB877A4A2EC041C7003BF8AD /* Session.swift in Sources */,

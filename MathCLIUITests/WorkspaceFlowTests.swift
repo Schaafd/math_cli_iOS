@@ -24,12 +24,14 @@ extension XCTestCase {
 
     @MainActor
     func hit(_ app: XCUIApplication, _ identifier: String, file: StaticString = #filePath, line: UInt = #line) {
-        let control = app.descendants(matching: .any)[identifier].firstMatch
-        guard control.waitForExistence(timeout: 7) else {
+        // All controls targeted here are buttons. Restrict the query so
+        // XCTest does not walk every label and chart for every key press.
+        let control = app.buttons[identifier].firstMatch
+        guard control.exists || control.waitForExistence(timeout: 10) else {
             capture("missing-" + identifier)
             return XCTFail("Missing \(identifier)", file: file, line: line)
         }
-        if identifier == "ExecuteButton" {
+        if identifier == "ExecuteButton" && (!control.isEnabled || !control.isHittable) {
             let ready = NSPredicate(format: "isEnabled == true AND isHittable == true")
             let enabled = expectation(for: ready, evaluatedWith: control)
             wait(for: [enabled], timeout: 10)

@@ -15,6 +15,9 @@
 | Try matrix math | `det 2 1 2 3 4` → −2 |
 | Analyze a table | Library → Memory → Load example data, then `groupby measures city sum` |
 | Move a notebook | Tap the notebook name → Import notebook or Export current notebook |
+| Name a value | Tap a result → Save as variable, then reuse it in Library → Memory |
+| Use an imaginary number | `abs(3+4j)` → 5 |
+| Average a list | `mean([2^2, 3!, 8])` → 6 |
 | Keep a calculation | Tap its result → bookmark |
 | Use a formula template | Library → Recipes |
 | Compare plans | Settings → Compare Free and Pro |

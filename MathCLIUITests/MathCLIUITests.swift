@@ -103,11 +103,11 @@ final class MathCLIUITests: XCTestCase {
         let people = app.steppers["PeopleStepper"].firstMatch
         XCTAssertTrue(people.waitForExistence(timeout: 6))
         let amount = app.staticTexts["RecipePreview"]
-        people.buttons["Increment"].tap()
+        people.buttons["PeopleStepper-Increment"].tap()
         let splitFive = expectation(for: NSPredicate(format: "label CONTAINS %@", "16.8"), evaluatedWith: amount)
         wait(for: [splitFive], timeout: 8)
         capture("39-adjusted")
-        people.buttons["Decrement"].tap()
+        people.buttons["PeopleStepper-Decrement"].tap()
         let splitFour = expectation(for: NSPredicate(format: "label CONTAINS %@", "21"), evaluatedWith: amount)
         wait(for: [splitFour], timeout: 8)
         hit(app, "ApplyRecipe")
@@ -145,6 +145,42 @@ final class MathCLIUITests: XCTestCase {
         hit(app, "ExecuteButton")
         XCTAssertTrue(app.buttons["LatestResult"].waitForExistence(timeout: 7))
         XCTAssertTrue(app.buttons["LatestResult"].label.contains("48"))
+    }
+
+    @MainActor
+    func testSaveAndReuseANamedValue() {
+        let app = launchCalculator()
+        hit(app, "Key.7")
+        hit(app, "ExecuteButton")
+        hit(app, "LatestResult")
+        hit(app, "NameResult")
+        let field = app.textFields["VariableName"]
+        XCTAssertTrue(field.waitForExistence(timeout: 8))
+        let tip = app.buttons["Continue"].firstMatch
+        if tip.waitForExistence(timeout: 2), tip.isHittable { tip.tap() }
+        field.tap()
+        field.typeText("cost")
+        let save = app.buttons["SaveVariable"]
+        let ready = expectation(for: NSPredicate(format: "isEnabled == true AND isHittable == true"), evaluatedWith: save)
+        wait(for: [ready], timeout: 10)
+        capture("41-save-value")
+        save.tap()
+        let confirmation = expectation(for: NSPredicate(format: "label CONTAINS 'cost'"), evaluatedWith: app.buttons["NameResult"])
+        wait(for: [confirmation], timeout: 10)
+        hit(app, "CloseSheet")
+        hit(app, "OpenLibrary")
+        hit(app, "Memory")
+        hit(app, "Variable.cost")
+        let input = app.textFields["CalculatorInput"]
+        let inserted = expectation(for: NSPredicate(format: "value == %@", "$cost"), evaluatedWith: input)
+        wait(for: [inserted], timeout: 10)
+        hit(app, "Key.×")
+        hit(app, "Key.4")
+        hit(app, "ExecuteButton")
+        let result = app.buttons["LatestResult"]
+        XCTAssertTrue(result.waitForExistence(timeout: 8))
+        XCTAssertTrue(result.label.contains("28"))
+        capture("42-use-value")
     }
 
     @MainActor

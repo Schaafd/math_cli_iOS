@@ -52,12 +52,17 @@ final class CommandCatalogTests: XCTestCase {
         let id = UUID()
         VariableStore.shared.setSession(id)
         FunctionRegistry.shared.setSession(id)
+        let priorTax = VariableStore.shared.sharedValues["tax"]
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(id.uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer {
             try? FileManager.default.removeItem(at: folder)
             TableLibrary.shared.removeSession(id)
             VariableStore.shared.removeSession(id)
+            // This suite executes the catalog's "persist tax" example.
+            // Do not carry that example into a later notebook test.
+            if let priorTax { VariableStore.shared.set(name: "tax", value: priorTax, persist: true) }
+            else { VariableStore.shared.unset(name: "tax") }
             FunctionRegistry.shared.removeSession(id)
         }
         let csv = "city,day,units,cost\nA,Mon,2,5\nB,Tue,4,8\nA,Tue,6,13\nB,Mon,8,16\n"

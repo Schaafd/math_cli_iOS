@@ -4,6 +4,8 @@ import Foundation
 /// substitute x without reparsing text, executing a command or changing ans.
 indirect enum Formula {
     case number(Double)
+    case imaginary(Double)
+    case list([Formula])
     case name(String)
     case unary(Character, Formula)
     case binary(Character, Formula, Formula)
@@ -16,41 +18,34 @@ indirect enum Formula {
         return expression
     }
 
-    func evaluate(lookup: (String) throws -> Double,
-                  call: (String, [Double]) throws -> Double) throws -> Double {
-        let result: Double
+    func evaluate(lookup: (String) throws -> OperationResult,
+                  call: (String, [OperationResult]) throws -> OperationResult) throws -> OperationResult {
         switch self {
-        case .number(let n): result = n
-        case .name(let name): result = try lookup(name)
+        case .number(let n): return .number(n)
+        case .imaginary(let n): return .complex(real: 0, imaginary: n)
+        case .name(let name): return try lookup(name)
         case .unary(let sign, let term):
-            let n = try term.evaluate(lookup: lookup, call: call)
-            switch sign {
-            case "!": result = try Calculation.factorial(n).scalar ?? .nan
-            case "√": result = sqrt(n)
-            case "-": result = -n
-            default: result = n
-            }
+            return try ExpressionArithmetic.unary(sign, term.evaluate(lookup: lookup, call: call))
         case .binary(let op, let lhs, let rhs):
             let a = try lhs.evaluate(lookup: lookup, call: call)
             let b = try rhs.evaluate(lookup: lookup, call: call)
-            switch op {
-            case "+": result = a + b
-            case "-": result = a - b
-            case "*": result = a * b
-            case "/":
-                guard b != 0 else { throw OperationError.divisionByZero }
-                result = a / b
-            case "%": result = try Calculation.modulo(a, b)
-            case "^": result = pow(a, b)
-            default: throw OperationError.parsingError("Unknown operator \(op)")
-            }
+            return try ExpressionArithmetic.binary(op, a, b)
         case .call(let name, let terms):
-            result = try call(name, terms.map { try $0.evaluate(lookup: lookup, call: call) })
+            return try call(name, terms.map { try $0.evaluate(lookup: lookup, call: call) }).checked()
+        case .list(let items):
+            let values = try items.map { try $0.evaluate(lookup: lookup, call: call) }
+            if let first = values.first, case .array = first {
+                let rows: [[Double]] = try values.map {
+                    guard case .array(let row) = $0 else { throw OperationError.invalidValue("Use a rectangular matrix") }
+                    return row
+                }
+                return try OperationResult.matrix(rows).checked()
+            }
+            return try .array(values.map {
+                guard let n = $0.scalar else { throw OperationError.invalidValue("Use real numbers in a list") }
+                return n
+            })
         }
-        guard result.isFinite else {
-            throw OperationError.invalidValue("The expression must have a finite result")
-        }
-        return result
     }
 }
 
@@ -97,18 +92,43 @@ private struct FormulaReader {
         guard let value = Double(token.filter { $0 != "_" }), value.isFinite else {
             throw OperationError.parsingError("Invalid number \(token)")
         }
+        if take("j") || take("J") { return .imaginary(value) }
         return .number(value)
+    }
+
+    /// Function arguments, list literals and tuples share a comma grammar.
+    /// A trailing comma is allowed. Empty elements between commas are not.
+    private mutating func items(until closing: Character, depth: Int) throws -> [Formula] {
+        var values: [Formula] = []
+        skip()
+        while !take(closing) {
+            values.append(try read(0, depth + 1))
+            skip()
+            if take(closing) { break }
+            guard take(",") else { throw OperationError.parsingError("Expected a comma or closing bracket") }
+            skip()
+        }
+        return values
     }
 
     private mutating func atom(_ depth: Int) throws -> Formula {
         skip()
         let c = next
-        if c == "+" || c == "-" || c == "√" {
+        if c == "+" || c == "-" {
             i += 1
             return .unary(c, try read(30, depth + 1))
         }
+        if take("√") {
+            skip()
+            // Parenthesized roots bind like sqrt(...). For √9! the
+            // factorial belongs to 9. For √(9)! it belongs to the root.
+            if take("(") { return .call("sqrt", try items(until: ")", depth: depth)) }
+            return .unary("√", try read(41, depth + 1))
+        }
+        if take("[") { return .list(try items(until: "]", depth: depth)) }
         if take("(") {
             let term = try read(0, depth + 1)
+            if take(",") { return .list([term] + (try items(until: ")", depth: depth))) }
             guard take(")") else { throw OperationError.parsingError("Missing closing parenthesis") }
             return term
         }
@@ -120,13 +140,7 @@ private struct FormulaReader {
             let name = String(text[start..<i])
             skip()
             guard take("(") else { return .name(name) }
-            var args: [Formula] = []
-            skip()
-            if !take(")") {
-                repeat { args.append(try read(0, depth + 1)) } while take(",")
-                guard take(")") else { throw OperationError.parsingError("Missing closing parenthesis") }
-            }
-            return .call(name, args)
+            return .call(name, try items(until: ")", depth: depth))
         }
         throw OperationError.parsingError("Expected number, variable or function")
     }
@@ -146,7 +160,8 @@ private struct FormulaReader {
             }
             var op = next
             let precedence: Int
-            let adjacent = i == end && i > 0 && (text[i - 1].isNumber || "!)".contains(text[i - 1]))
+            let imaginary = i >= 2 && "jJ".contains(text[i - 1]) && (text[i - 2].isNumber || text[i - 2] == ".")
+            let adjacent = i == end && i > 0 && (text[i - 1].isNumber || "!)".contains(text[i - 1]) || imaginary || text[i - 1] == ".")
             let implicit = adjacent && (op.isLetter || op == "(" || op == "√" || op == "$")
             if implicit { op = "*" }
             switch op {

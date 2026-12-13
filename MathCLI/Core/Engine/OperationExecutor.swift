@@ -126,7 +126,7 @@ final class OperationExecutor {
         let result = try? evaluate(command, previous: variableStore.get(name: "ans"), mode: .preview) {
             steps.append($0)
         }
-        guard result?.scalar != nil else { return [] }
+        guard result?.isNumericAnswer == true else { return [] }
         return steps
     }
 
@@ -222,7 +222,9 @@ final class OperationExecutor {
         if words.count == 1 {
             if ["$", "ans", "$ans"].contains(name.lowercased()) { return try answer(previous) }
             if let variable = variableStore.get(name: name.hasPrefix("$") ? String(name.dropFirst()) : name) { return variable }
-            if name.hasPrefix("[") { return try array(name) }
+            // Keep the direct JSON path for large data. Lists with
+            // expressions and nested calls use the formula grammar below.
+            if name.hasPrefix("["), let literal = try? array(name) { return literal }
         }
 
         let op = registry.getOperation(name: name)
@@ -233,7 +235,7 @@ final class OperationExecutor {
             if op == nil && function == nil && CommandText.valid(name) && !math && name != "pi" && name != "e" && name != "π" && name != "tau" {
                 throw OperationError.operationNotFound(name)
             }
-            return .number(try scalar(Formula.parse(text), previous: previous, mode: mode))
+            return try expression(Formula.parse(text), previous: previous, mode: mode)
         }
         if let op {
             if mode == .preview && !Self.previewCategories.contains(op.category) {
@@ -263,28 +265,31 @@ final class OperationExecutor {
             return try op.execute(args: typed)
         }
 
-        if Self.unary.contains(name), arguments.count > 1 {
-            let result = try scalar(Formula.parse(arguments.joined(separator: " ")), previous: previous, mode: mode)
-            arguments = [OperationResult.number(result).argument]
+        if Self.unary.contains(name), arguments.count > 1, let op {
+            let value = try expression(Formula.parse(arguments.joined(separator: " ")), previous: previous, mode: mode)
+            return try invoke(op, args: [value], previous: previous, mode: mode)
         }
         let literalArguments: Set<OperationCategory> = [.dataAnalysis, .dataTransform, .plotting, .calculus, .export]
-        var args: [String] = []
+        var args: [OperationResult] = []
         for token in arguments {
             if ["get", "unset", "undef"].contains(name) {
-                args.append(token.hasPrefix("$") ? String(token.dropFirst()) : token)
+                args.append(.string(token.hasPrefix("$") ? String(token.dropFirst()) : token))
             } else if ["$", "ans", "$ans"].contains(token.lowercased()) {
-                args.append(try answer(previous).argument)
+                args.append(try answer(previous))
             } else if token.hasPrefix("$") {
                 let key = String(token.dropFirst())
                 guard let value = variableStore.get(name: key) else { throw OperationError.variableNotFound(key) }
-                args.append(value.argument)
+                args.append(value)
             } else if let value = variableStore.get(name: token), !literalArguments.contains(op?.category ?? .userFunctions) {
-                args.append(value.argument)
+                args.append(value)
+            } else if token.hasPrefix("["), Self.aggregates.contains(name) {
+                if let numbers = try? array(token) { args.append(numbers) }
+                else { args.append(try expression(Formula.parse(token), previous: previous, mode: mode)) }
             } else if Self.unary.contains(name), Double(token) == nil {
-                let n = try scalar(Formula.parse(token), previous: previous, mode: mode)
-                args.append(OperationResult.number(n).argument)
+                args.append(try expression(Formula.parse(token), previous: previous, mode: mode))
             } else {
-                args.append(token.replacingOccurrences(of: "−", with: "-"))
+                let token = token.replacingOccurrences(of: "−", with: "-")
+                args.append(function == nil ? .string(token) : .legacy(token))
             }
         }
         if let function {
@@ -328,14 +333,14 @@ final class OperationExecutor {
         return previous
     }
 
-    private func call(_ fn: UserFunction, args: [String], previous: OperationResult?) throws -> OperationResult {
+    private func call(_ fn: UserFunction, args: [OperationResult], previous: OperationResult?) throws -> OperationResult {
         guard fn.parameters.count == args.count else {
             throw OperationError.invalidArgumentCount(expected: fn.parameters.count, got: args.count)
         }
         variableStore.pushScope()
         defer { variableStore.popScope() }
         for (key, value) in zip(fn.parameters, args) {
-            variableStore.set(name: key, value: .legacy(value))
+            variableStore.set(name: key, value: value)
         }
         return try evaluate(fn.body, previous: previous, mode: .function)
     }
@@ -398,6 +403,12 @@ final class OperationExecutor {
         return .string("Script completed · \(count) \(noun)" + trace)
     }
 
+    private static let aliases = [
+        "pow": "power", "avg": "mean", "average": "mean", "arcsin": "asin", "arccos": "acos",
+        "arctan": "atan", "radians": "to_radians", "degrees": "to_degrees"
+    ]
+    private static let aggregates: Set<String> = ["sum", "min", "max", "mean", "median", "mode",
+        "product", "gcd", "lcm", "range", "count", "variance", "stdev", "std_dev", "pop_variance", "pop_std_dev"]
     private static let unary: Set<String> = ["sin", "cos", "tan", "sqrt", "abs", "ln", "log10",
         "exp", "ceil", "floor", "trunc", "to_degrees", "to_radians", "factorial"]
     private static let previewCategories: Set<OperationCategory> = [.basicArithmetic, .advancedMath, .constants,
@@ -405,45 +416,61 @@ final class OperationExecutor {
     private static let safeCategories = previewCategories.union([.complexNumbers, .calculus, .combinatorics,
         .controlFlow, .numberTheory, .matrix])
 
-    func numeric(_ expression: Formula, bindings: [String: Double] = [:]) throws -> Double {
-        try scalar(expression, previous: variableStore.get(name: "ans"), mode: .preview, bindings: bindings)
+    /// Graph and calculus samplers need real values at every point. The
+    /// command editor also supports complex numbers, lists and matrices.
+    func numeric(_ formula: Formula, bindings: [String: Double] = [:]) throws -> Double {
+        let value = try expression(formula, previous: variableStore.get(name: "ans"), mode: .preview, bindings: bindings)
+        guard let n = value.scalar else { throw OperationError.invalidValue("A real value is required here") }
+        return n
     }
 
-    private func scalar(_ formula: Formula, previous: OperationResult?, mode: Mode,
-                        bindings: [String: Double] = [:]) throws -> Double {
+    private func expression(_ formula: Formula, previous: OperationResult?, mode: Mode,
+                            bindings: [String: Double] = [:]) throws -> OperationResult {
         try formula.evaluate(lookup: { name in
             let key = name.hasPrefix("$") && name != "$" ? String(name.dropFirst()) : name
-            if let bound = bindings[key] { return bound }
-            if key == "$" || key == "ans" {
-                guard let result = try self.answer(previous).scalar else { throw OperationError.invalidValue("The previous answer isn't a number") }
-                return result
-            }
-            if let n = self.variableStore.get(name: key)?.scalar { return n }
-            if key == "π" { return Double.pi }
+            if let bound = bindings[key] { return .number(bound) }
+            if key == "$" || key == "ans" { return try self.answer(previous) }
+            if let value = self.variableStore.get(name: key) { return value }
+            if key == "π" { return .number(Double.pi) }
             if let constant = self.registry.getOperation(name: key.lowercased()), constant.arguments.isEmpty,
-               constant.category == .constants || ["pi", "e"].contains(constant.name),
-               let number = try constant.execute(args: []).scalar { return number }
+               constant.category == .constants || ["pi", "e"].contains(constant.name) {
+                return try constant.execute(args: [])
+            }
             throw OperationError.variableNotFound(key)
-        }, call: { name, numbers in
-            let aliases = ["pow": "power", "avg": "mean", "average": "mean", "arcsin": "asin", "arccos": "acos",
-                           "arctan": "atan", "radians": "to_radians", "degrees": "to_degrees"]
-            let key = aliases[name] ?? name.lowercased()
-            if key == "cbrt", numbers.count == 1 { return cbrt(numbers[0]) }
-            if key == "sqrt", numbers.count == 1 { return sqrt(numbers[0]) }
-            let args = numbers.map { OperationResult.number($0).argument }
-            let result: OperationResult
-            if let fn = self.functionRegistry.getFunction(name: name), mode != .preview {
-                result = try self.call(fn, args: args, previous: previous)
-            } else if let op = self.registry.getOperation(name: key),
-                      (mode == .preview ? Self.previewCategories : Self.safeCategories).contains(op.category) {
-                result = try self.invoke(op, args: args, previous: previous, mode: mode)
-            } else { throw OperationError.operationNotFound(name) }
-            guard let n = result.scalar else { throw OperationError.invalidValue("\(name) does not return a number") }
-            return n
+        }, call: { name, args in
+            let key = Self.aliases[name] ?? name.lowercased()
+            if key == "cbrt", args.count == 1, let n = args[0].scalar { return .number(cbrt(n)) }
+            if key == "sqrt", args.count == 1 { return try ExpressionArithmetic.unary("√", args[0]) }
+            if mode != .preview, let fn = self.functionRegistry.getFunction(name: name) {
+                return try self.call(fn, args: args, previous: previous)
+            }
+            guard let op = self.registry.getOperation(name: key),
+                  (mode == .preview ? Self.previewCategories : Self.safeCategories).contains(op.category) ||
+                    (key == "rolling_mean" && mode != .preview) else {
+                throw OperationError.operationNotFound(name)
+            }
+            // In a chart, a single call such as sin(x) runs hundreds of
+            // times. Pass the sample directly to the registered operation
+            // instead of formatting a Double as text and parsing it again.
+            if args.count == 1, case .number(let n) = args[0], !op.isVariadic,
+               op.category == .basicArithmetic || op.category == .trigonometry || op.category == .advancedMath {
+                return try op.execute(args: [n])
+            }
+            return try self.invoke(op, args: args, previous: previous, mode: mode)
         })
     }
 
-    private func invoke(_ op: CalculatorOperation, args: [String], previous: OperationResult?, mode: Mode) throws -> OperationResult {
+    private func invoke(_ op: CalculatorOperation, args operands: [OperationResult],
+                        previous: OperationResult?, mode: Mode) throws -> OperationResult {
+        if let value = try ExpressionArithmetic.complexCall(op.name, arguments: operands) { return value }
+        if Self.aggregates.contains(op.name) {
+            // The terminal expands a single trailing list into the remaining
+            // variadic arguments. An earlier list is not a scalar operand.
+            for case .array in operands.dropLast() {
+                throw OperationError.invalidValue("Give \(op.name) separate numbers or a list at the end")
+            }
+        }
+        let args = operands.map(\.argument)
         if op.category == .export {
             return try TerminalFiles.execute(op.name, args, snapshot: sessionForExport, restore: importNotebook)
         }

@@ -75,7 +75,11 @@ jobs:
       fail-fast: false
       matrix:
         device: ["iPhone 17e", "iPhone Duo", "iPad Pro 11-inch (M5)"]
+        # Isolate the longer command workflows from rotation and accessibility
+        # tests. Each runner boots a clean simulator for its set of UI tests.
+        suite: [workspace, commands]
     env:
+      SUITE: ${{ matrix.suite }}
       DEVICE: ${{ matrix.device }}
     steps:
       - uses: actions/checkout@v6
@@ -105,6 +109,7 @@ jobs:
           test -n "$id"
           echo "SIMULATOR_ID=$id" >> "$GITHUB_ENV"
       - name: Run calculation, storage, layout and StoreKit tests
+        if: matrix.suite == 'workspace'
         run: |
           set -o pipefail
           xcodebuild test -project MathCLI.xcodeproj -scheme MathCLI -only-testing:MathCLITests \
@@ -114,14 +119,14 @@ jobs:
             | tee "$RUNNER_TEMP/Unit.log" \
             | awk '/Test (Suite|Case)|Local store:|: warning:|: error:|failed|Executed |\*\*/ { print; fflush() }'
       - name: Collect hosted layout samples
-        if: always()
+        if: always() && matrix.suite == 'workspace'
         run: |
           if [[ -d "$RUNNER_TEMP/Unit.xcresult" ]]; then
             xcrun xcresulttool export attachments --path "$RUNNER_TEMP/Unit.xcresult" --output-path "$RUNNER_TEMP/Layouts"
             xcrun xcresulttool get test-results summary --path "$RUNNER_TEMP/Unit.xcresult" | tee "$RUNNER_TEMP/UnitSummary.json"
           fi
       - uses: actions/upload-artifact@v6
-        if: always()
+        if: always() && matrix.suite == 'workspace'
         with:
           name: layouts-${{ matrix.device }}
           path: |
@@ -134,16 +139,20 @@ jobs:
         if: ${{ !cancelled() && env.SIMULATOR_ID != '' }}
         run: |
           set -o pipefail
-          filters=(-only-testing:MathCLIUITests)
-          if [[ "$DEVICE" != "iPhone Duo" ]]; then
-            filters+=(-skip-testing:MathCLIUITests/DuoPoseTests)
+          if [[ "$SUITE" == "commands" ]]; then
+            filters=(-only-testing:MathCLIUITests/MathCLIUITests)
+          else
+            filters=(-only-testing:MathCLIUITests -skip-testing:MathCLIUITests/MathCLIUITests)
+            if [[ "$DEVICE" != "iPhone Duo" ]]; then
+              filters+=(-skip-testing:MathCLIUITests/DuoPoseTests)
+            fi
           fi
           xcodebuild test -project MathCLI.xcodeproj -scheme MathCLI "${filters[@]}" \
             -destination "platform=iOS Simulator,id=$SIMULATOR_ID" \
             -test-timeouts-enabled YES -default-test-execution-time-allowance 360 \
             -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/Math.xcresult" 2>&1 \
             | tee "$RUNNER_TEMP/UI.log" \
-            | awk '/Test (Suite|Case)|Accessibility audit:|: warning:|: error:|failed|Executed |\*\*/ { print; fflush() }'
+            | awk '/Test (Suite|Case)|Duo (rotation|book|tabletop)|Accessibility audit:|: warning:|: error:|failed|Executed |\*\*/ { print; fflush() }'
       - name: Collect screenshots
         if: always()
         run: |
@@ -156,7 +165,7 @@ jobs:
       - uses: actions/upload-artifact@v6
         if: always()
         with:
-          name: screenshots-${{ matrix.device }}
+          name: screenshots-${{ matrix.suite }}-${{ matrix.device }}
           path: ${{ runner.temp }}/Captures/
           retention-days: 7
           if-no-files-found: ignore

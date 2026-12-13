@@ -34,9 +34,14 @@ multiply $radius 2
 ans / 3
 def double x = multiply $x 2
 double 9
+mean([2^2, 3!, 8])
+gcd(48, 18, 24)
+abs(3+4j)
 ~~~
 
 Use `*` or `×` for multiplication, `/` or `÷` for division and `^` or `**` for powers. A pipe passes the previous stage into the next operation. Use `$` inside a command to specify the exact argument position. Angles are in radians. The scientific percent key divides the last operand by 100, so `1 ÷ 50%` returns **2**. Typed `17 % 5` computes a remainder.
+
+The imaginary suffix is `j` when you type, paste or copy an expression. The readout uses `i`. For example, enter `3+4j`, then tap `× 2 =`. The display shows **6 + 8i**. Use `abs(ans)` for the magnitude, **10**. A parenthesized square root binds like a function call, so `√(9)!` is **6**, while `√9!` takes the square root of 9 factorial.
 
 On iOS 18 and newer, tap in the expression to place the cursor or select text. The shortcut bar inserts symbols at the cursor. Tap `(` or `[` to wrap a selection in parentheses or brackets. Suggestions complete the command you’re editing and leave later pipeline steps intact.
 
@@ -46,7 +51,9 @@ On a hardware keyboard, Command-L toggles the prompt, Command-K opens Library, C
 
 Open **Library**. The **Commands** page searches the catalog and filters by category. Try `circle area`, `unit conversion`, `average` or `√`. Use the name shown in the results when typing a command. A command page shows usage, an example and a pin button. **Use example** returns to the keypad for review. **Insert command** opens the keyboard for arguments. For a numeric expression or answer, choose **Continue calculation** or **Use previous answer** to feed the value into another command. The command page shows what will go into the editor before you choose it. Hold Library to reach pins, memory and recipes quickly.
 
-**Memory** contains the notebook’s variables, functions and open tables. Tap a value to insert it. Variables stay in the current notebook unless you share one explicitly with `persist radius`. A local variable with the same name takes precedence over a shared value. Removing the local override with `unset radius` reveals the shared value.
+**Save as variable** gives a number, list or matrix a name. Tap a result on the calculator or in History, choose **Save as variable**, enter a name such as `cost` and tap **Save**. Saving a result keeps its full precision. It leaves the current expression and answer alone. An existing name is never overwritten by this action.
+
+**Memory** contains variables, functions and open tables. Tap a value to insert it, or hold to copy its value or its reference (for example, `$cost`). A globe marks a shared value. Variables stay in the current notebook unless you turn on **Use in all notebooks** or share one explicitly with `persist radius`. A local variable with the same name takes precedence over a shared value. Removing the local override with `unset radius` reveals the shared value.
 
 **Recipes** offers guided calculations and saved formulas. Choose **Everyday → Split evenly**, enter a total and number of people, then tap **Use calculation**. Use the plus and minus controls to compare group sizes. The diagram shows one person’s share and the preview shows the amount. Press equals to add it to the notebook. Create a recipe with a name and a formula such as `{width} * {height}`. Each distinct name in braces becomes a numeric input. Swipe a saved recipe to edit or delete it. [Free and Pro](PRO.md) explains which tools require a purchase.
 

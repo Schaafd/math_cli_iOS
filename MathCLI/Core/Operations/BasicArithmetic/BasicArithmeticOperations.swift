@@ -107,7 +107,7 @@ struct PowerOperation: MathOperation {
         let base = try parseDouble(args[0], argumentName: "base")
         let exponent = try parseDouble(args[1], argumentName: "exponent")
 
-        return .number(pow(base, exponent))
+        return try ExpressionArithmetic.binary("^", .number(base), .number(exponent))
     }
 }
 

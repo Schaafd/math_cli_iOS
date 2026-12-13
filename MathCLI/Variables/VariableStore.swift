@@ -236,6 +236,9 @@ final class VariableStore {
     func getAllVariableNames() -> [String] { getAllVariables().keys.sorted() }
     var sharedValues: [String: OperationResult] { globals }
     func getPersistentVariableNames() -> [String] { globals.keys.sorted() }
+    func isShared(_ name: String) -> Bool {
+        globals[name] != nil && variables[name] == nil && !scopes.contains { $0[name] != nil }
+    }
     func exists(name: String) -> Bool { get(name: name) != nil }
     func pushScope() { scopes.append([:]) }
     func popScope() { _ = scopes.popLast() }

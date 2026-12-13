@@ -108,7 +108,7 @@ struct CalculatorView: View {
         let latest = model.last
         let readout = model.input.isEmpty && !typing ? latest : nil
         let numeric = readout.flatMap { entry -> String? in
-            guard let value = entry.value, value.scalar != nil else { return nil }
+            guard let value = entry.value, value.isNumericAnswer else { return nil }
             return value.displayed(places: places)
         }
         return VStack(spacing: 0) {
@@ -251,7 +251,7 @@ struct CalculatorView: View {
     }
 
     private func entryRow(number: String?, latest: HistoryEntry?, compact: Bool, width: CGFloat) -> some View {
-        let long = model.input.count > 12
+        let long = model.input.count > 12 || (number?.count ?? 0) > 12
         let idle = model.input.isEmpty && !typing
         let placeholder = idle && latest != nil && number == nil ? "Calculate" : "0"
         let size: CGFloat = typing ? 25 : (compact ? 37 : (long ? 35 : (width >= 600 ? 65 : 56)))

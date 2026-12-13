@@ -45,6 +45,8 @@ def check(files: dict[str, Path]) -> None:
         source = path.read_bytes()
         data = json.loads(source)
         assert data["name"] == "Bridge" and data["history"][-1]["bookmarked"] is True
+        assert set(data["variables"]) == {"ans", "radius", "m"}, "Unexpected shared value in a notebook export"
+        assert set(data["functions"]) == {"double", "increment"}
         Path("returned.json").write_bytes(source)
         engine.execute("import_session returned.json")
         history = sessions.get_current_commands()

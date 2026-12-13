@@ -85,16 +85,8 @@ struct CdivOperation: MathOperation {
         let (r1, i1) = try parseComplex(args, startIndex: 0)
         let (r2, i2) = try parseComplex(args, startIndex: 2)
 
-        let denominator = r2 * r2 + i2 * i2
-        guard denominator != 0 else {
-            throw OperationError.divisionByZero
-        }
-
-        // (a + bi) / (c + di) = [(ac + bd) + (bc - ad)i] / (c² + d²)
-        let real = (r1 * r2 + i1 * i2) / denominator
-        let imag = (i1 * r2 - r1 * i2) / denominator
-
-        return .complex(real: real, imaginary: imag)
+        return try ExpressionArithmetic.binary("/", .complex(real: r1, imaginary: i1),
+                                               .complex(real: r2, imaginary: i2))
     }
 }
 
@@ -108,7 +100,7 @@ struct MagnitudeOperation: MathOperation {
 
     static func execute(args: [Any]) throws -> OperationResult {
         let (r, i) = try parseComplex(args)
-        return .number(sqrt(r * r + i * i))
+        return .number(hypot(r, i))
     }
 }
 
@@ -330,23 +322,8 @@ struct CpowerOperation: MathOperation {
         let (r1, i1) = try parseComplex(args, startIndex: 0)
         let (r2, i2) = try parseComplex(args, startIndex: 2)
 
-        // z1^z2 = exp(z2 * log(z1))
-        let logMag = log(sqrt(r1 * r1 + i1 * i1))
-        let logArg = atan2(i1, r1)
-
-        let logReal = logMag
-        let logImag = logArg
-
-        // Multiply by exponent
-        let multReal = r2 * logReal - i2 * logImag
-        let multImag = r2 * logImag + i2 * logReal
-
-        // Take exponential
-        let expReal = exp(multReal)
-        let resultReal = expReal * cos(multImag)
-        let resultImag = expReal * sin(multImag)
-
-        return .complex(real: resultReal, imaginary: resultImag)
+        return try ExpressionArithmetic.binary("^", .complex(real: r1, imaginary: i1),
+                                               .complex(real: r2, imaginary: i2))
     }
 }
 

@@ -14,7 +14,7 @@ add 2 3 | multiply 4
 plot sin -6 6
 ~~~
 
-Tap a number to copy the full result, edit the calculation, bookmark it or save a reusable formula. Tap a graph to inspect individual measurements, move through saved samples or export them as CSV. The sine curve on a blank notebook runs a real example.
+Tap a result to copy it, edit the calculation, bookmark it, name a variable or save a reusable formula. Variables can stay in the current notebook or be shared across notebooks on the device. Tap a graph to inspect individual measurements, move through saved samples or export them as CSV. The sine curve on a blank notebook runs a real example.
 
 **Library** contains searchable commands, memory and guided recipes. Hold Library for shortcuts. Tap the notebook name to switch projects or move work to another device.
 

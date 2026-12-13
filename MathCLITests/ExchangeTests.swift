@@ -1,4 +1,5 @@
 import XCTest
+import SwiftUI
 import SwiftData
 @testable import MathCLI
 
@@ -14,7 +15,7 @@ final class ExchangeTests: XCTestCase {
         return SessionManager(modelContext: container.mainContext)
     }
 
-    func testRoundTripThroughCalculatorAndBackToPython() throws {
+    func testRoundTripThroughCalculatorAndBackToPython() async throws {
         let manager = try manager()
         let original = try XCTUnwrap(manager.currentSession)
         let model = CalculatorViewModel(sessions: manager)
@@ -54,16 +55,50 @@ final class ExchangeTests: XCTestCase {
         manager.switchToSession(imported)
         XCTAssertEqual(model.engine.lastResult.scalar, 25)
         XCTAssertEqual(manager.history.getBookmarks().count, 1)
+        // Compare the Files action with the explicit command. Only the
+        // command should include the device's shared values by default.
+        let variables = VariableStore.shared
+        variables.set(name: "taxRate", value: .number(0.08), persist: true)
+        defer { variables.unset(name: "taxRate") }
+        let document = NotebookTransfer.terminal(imported)
+        XCTAssertEqual(Set(document.values.keys), ["ans", "m", "radius"])
+        XCTAssertEqual(Set(document.definitions.keys), ["double", "increment"])
+        let local = try document.encoded()
+        try await captureNotebook(model: model, manager: manager)
         try submit("export_session \"\(output.path)\"")
         let data = try Data(contentsOf: output)
         let result = try TerminalDocument.decode(data)
         XCTAssertEqual(result.history?.count, 10)
         XCTAssertEqual(result.history?.last?.bookmarked, true)
         XCTAssertEqual(result.values["ans"]?.scalar, 25)
-        let file = XCTAttachment(data: data, uniformTypeIdentifier: "public.json")
+        XCTAssertEqual(result.values["taxRate"]?.scalar, 0.08)
+        let file = XCTAttachment(data: local, uniformTypeIdentifier: "public.json")
         file.name = "ReturnToTerminal"
         file.lifetime = .keepAlways
         add(file)
+    }
+
+    private func captureNotebook(model: CalculatorViewModel, manager: SessionManager) async throws {
+        let size = CGSize(width: 390, height: 792)
+        let palette = MathCLITheme.default.palette(.light)
+        let calculator = CalculatorView()
+            .environment(model)
+            .environment(manager)
+            .environment(\.palette, palette)
+            .environment(\.horizontalSizeClass, .compact)
+            .defaultAppStorage(WorkspaceDefaults.current)
+            .frame(width: size.width, height: size.height)
+        try await attachLayout(calculator, size: size, name: "43-bridge")
+        let memory = NavigationStack { MemoryView().navigationTitle("Memory") }
+            .environment(model)
+            .environment(manager)
+            .environment(\.palette, palette)
+            .environment(\.colorScheme, .light)
+            .environment(\.horizontalSizeClass, .compact)
+            .defaultAppStorage(WorkspaceDefaults.current)
+            .tint(palette.tint)
+            .frame(width: size.width, height: size.height)
+        try await attachLayout(memory, size: size, name: "44-bridge-memory")
     }
 
     func testTerminalJSONImportsAsNewNotebookWithoutRunningSavedCommands() throws {

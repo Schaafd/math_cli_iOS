@@ -46,7 +46,12 @@ extension OperationRegistry {
             .complex(real: try Calculation.number($0[0]), imaginary: try Calculation.number($0[1]))
         }
         register("complex_power", ["real", "imaginary", "exponent"], .complexNumbers) {
-            try CpowerOperation.execute(args: $0 + [0])
+            // The terminal uses polar coordinates for this named command.
+            // Its general complex exponent operator is registered as cpower.
+            let x = try Calculation.number($0[0]), y = try Calculation.number($0[1])
+            let exponent = try Calculation.number($0[2])
+            let size = pow(hypot(x, y), exponent), angle = atan2(y, x) * exponent
+            return .complex(real: size * cos(angle), imaginary: size * sin(angle))
         }
         // These two spellings have distinct domain rules on the terminal.
         register("binomial", ["n", "k"], .numberTheory) { args in

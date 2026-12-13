@@ -97,6 +97,10 @@ enum OperationResult: Codable {
     func displayed(places: Int) -> String {
         switch self {
         case .string(let text): return text
+        case .complex(let real, let imaginary):
+            let x = Self.number(real).displayed(places: places)
+            let y = Self.number(abs(imaginary)).displayed(places: places)
+            return "\(x) \(imaginary < 0 ? "−" : "+") \(y)i"
         case .number(let n):
             guard n.isFinite, n != 0, Int(exactly: n) == nil else { return description }
             let count = min(max(0, places), 15)
@@ -117,6 +121,9 @@ enum OperationResult: Codable {
         switch self {
         case .number(let n): return Int(exactly: n).map(String.init) ?? String(n)
         case .string(let text): return text
+        case .complex(let real, let imaginary):
+            let sign = imaginary.sign == .minus ? "-" : "+"
+            return "(\(real)\(sign)\(abs(imaginary))j)"
         case .array(let array): return "[" + array.map { String($0) }.joined(separator: ",") + "]"
         case .matrix(let rows):
             return "[" + rows.map { OperationResult.array($0).argument }.joined(separator: ",") + "]"

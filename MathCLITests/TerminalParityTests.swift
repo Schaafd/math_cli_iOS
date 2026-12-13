@@ -252,6 +252,59 @@ final class TerminalParityTests: XCTestCase {
     }
 
     @MainActor
+    func testTerminalRootBindingAndExpressionCollections() throws {
+        let engine = newEngine()
+        XCTAssertEqual(try engine.execute(command: "√(9)!").scalar, 6)
+        XCTAssertEqual(try XCTUnwrap(engine.execute(command: "√9!").scalar), sqrt(362_880), accuracy: 1e-10)
+        XCTAssertThrowsError(try engine.execute(command: "√(-4)^2"))
+        XCTAssertEqual(try engine.execute(command: "sizes = [2+1, 2^2, 3!]").description, "[3, 4, 6]")
+        XCTAssertEqual(try engine.execute(command: "sum(sizes)").scalar, 13)
+        XCTAssertEqual(try engine.execute(command: "median((1,2,9))").scalar, 2)
+        XCTAssertEqual(try engine.execute(command: "gcd([48,18,24])").scalar, 6)
+        XCTAssertEqual(try engine.execute(command: "lcm 12 18 24").scalar, 72)
+        XCTAssertEqual(try engine.execute(command: "lcm -6").scalar, 6)
+        XCTAssertEqual(try engine.execute(command: "lcm 9223372036854775807 2 0").scalar, 0)
+        XCTAssertEqual(try engine.execute(command: "det([[1,2],[3,4]])").scalar, -2)
+        for invalid in ["[1,,2]", "mean([1,2],3)", "sqrt([9])", "sum([1,2],[3,4])",
+                        "gcd", "lcm", "gcd(2,3.5)", "sum([1,clear_vars()])", "[[1],[2,3]]"] {
+            XCTAssertThrowsError(try engine.execute(command: invalid), invalid)
+            XCTAssertEqual(engine.lastResult.scalar, -2)
+        }
+        XCTAssertEqual(try engine.execute(command: "max(sizes)").scalar, 6)
+    }
+
+    @MainActor
+    func testComplexExpressionsStayTypedAcrossPipelinesAndFunctions() throws {
+        let engine = newEngine()
+        func check(_ input: String, _ r: Double, _ i: Double) throws {
+            guard case .complex(let real, let imaginary) = try engine.execute(command: input) else {
+                return XCTFail("Expected a complex answer for \(input)")
+            }
+            XCTAssertEqual(real, r, accuracy: 1e-12, input)
+            XCTAssertEqual(imaginary, i, accuracy: 1e-12, input)
+        }
+        try check("z = 2+3j", 2, 3)
+        try check("ans * 2", 4, 6)
+        try check("z | add 4 | divide 3", 2, 1)
+        try check("cadd(1,2,3,4)", 4, 6)
+        try check("(1+3j) * (1-3j)", 10, 0)
+        try check("1j^2", -1, 0)
+        try check("(-4)^0.5", 0, 2)
+        try check("1e250j / 1e250j", 1, 0)
+        try check("1e-250j / 1e-250j", 1, 0)
+        _ = try engine.execute(command: "def twice v = multiply $v 2")
+        try check("twice $z", 4, 6)
+        try check("twice(3-4j)", 6, -8)
+        XCTAssertEqual(engine.preview("abs(ans)")?.scalar, 10)
+        XCTAssertEqual(engine.lastResult.argument, "(6.0-8.0j)")
+        for invalid in ["sqrt(-4)", "1j % 2", "2j!", "0j^(-1)", "2j / 0", "sqrt(1+2j)", "1e700j"] {
+            XCTAssertThrowsError(try engine.execute(command: invalid), invalid)
+            XCTAssertEqual(engine.lastResult.argument, "(6.0-8.0j)")
+        }
+        XCTAssertEqual(try engine.execute(command: "abs(ans)").scalar, 10)
+    }
+
+    @MainActor
     func testFormulasAndFailuresPreserveTheAnswer() throws {
         let engine = newEngine()
         for (source, expected) in [("2π", 2 * Double.pi), ("√(9) + 2**3", 11), ("(2+1)(7-3)", 12),

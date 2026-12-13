@@ -437,6 +437,7 @@ struct RecipeForm: View {
                                 Text(text)
                                     .font(.system(.largeTitle, design: .rounded, weight: .medium))
                                     .lineLimit(1).minimumScaleFactor(0.55).monospacedDigit()
+                                    .fixedSize(horizontal: false, vertical: true)
                                     .contentTransition(.numericText())
                                     .animation(reduceMotion ? nil : .smooth(duration: 0.2), value: text)
                                     .accessibilityLabel("Preview " + text)
@@ -458,29 +459,31 @@ struct RecipeForm: View {
                         ForEach(keys, id: \.self) { key in
                             let title = recipe.fieldTitle(key)
                             LabeledContent(title) {
-                                TextField("Value", text: Binding(get: { fields[key] ?? "" }, set: { fields[key] = $0; problem = nil }))
-                                    .font(.system(.title3, design: .rounded, weight: .medium)).monospacedDigit()
-                                    .foregroundStyle(palette.tint)
-                                    .multilineTextAlignment(.trailing)
-                                    .keyboardType(.numbersAndPunctuation)
-                                    .autocorrectionDisabled().textInputAutocapitalization(.never)
-                                    .focused($focused, equals: key)
-                                    .submitLabel(key == keys.last ? .done : .next)
-                                    .onSubmit {
-                                        if let i = keys.firstIndex(of: key), i + 1 < keys.count { focused = keys[i + 1] }
-                                        else { focused = nil }
+                                HStack(spacing: 12) {
+                                    TextField("Value", text: Binding(get: { fields[key] ?? "" }, set: { fields[key] = $0; problem = nil }))
+                                        .font(.system(.title3, design: .rounded, weight: .medium)).monospacedDigit()
+                                        .foregroundStyle(palette.tint)
+                                        .multilineTextAlignment(.trailing)
+                                        .keyboardType(.numbersAndPunctuation)
+                                        .autocorrectionDisabled().textInputAutocapitalization(.never)
+                                        .focused($focused, equals: key)
+                                        .submitLabel(key == keys.last ? .done : .next)
+                                        .onSubmit {
+                                            if let i = keys.firstIndex(of: key), i + 1 < keys.count { focused = keys[i + 1] }
+                                            else { focused = nil }
+                                        }
+                                        .accessibilityLabel(title)
+                                        .accessibilityIdentifier("RecipeField." + key)
+                                    if recipe.illustration == .split && key == "people",
+                                       let count = Int(fields[key] ?? ""), (1...1_000_000).contains(count) {
+                                        Stepper("Number of people", value: Binding(
+                                            get: { count },
+                                            set: { fields[key] = String($0); focused = nil; problem = nil }
+                                        ), in: 1...1_000_000)
+                                        .labelsHidden().fixedSize()
+                                        .accessibilityValue(String(count))
+                                        .accessibilityIdentifier("PeopleStepper")
                                     }
-                                    .accessibilityLabel(title)
-                                    .accessibilityIdentifier("RecipeField." + key)
-                                if recipe.illustration == .split && key == "people",
-                                   let count = Int(fields[key] ?? ""), (1...1_000_000).contains(count) {
-                                    Stepper("Number of people", value: Binding(
-                                        get: { count },
-                                        set: { fields[key] = String($0); focused = nil; problem = nil }
-                                    ), in: 1...1_000_000)
-                                    .labelsHidden()
-                                    .accessibilityValue(String(count))
-                                    .accessibilityIdentifier("PeopleStepper")
                                 }
                             }
                         }

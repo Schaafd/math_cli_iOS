@@ -70,42 +70,43 @@ struct TruncOperation: MathOperation {
 // MARK: - GCD (Greatest Common Divisor)
 
 struct GcdOperation: MathOperation {
-    static var name: String = "gcd"
-    static var arguments: [String] = ["a", "b"]
-    static var help: String = "Calculate greatest common divisor: gcd a b"
-    static var category: OperationCategory = .advancedMath
+    static var name = "gcd"
+    static var arguments = ["numbers..."]
+    static var help = "Greatest common divisor: gcd 48 18 24"
+    static var category = OperationCategory.advancedMath
+    static var isVariadic = true
 
     static func execute(args: [Any]) throws -> OperationResult {
-        let a = try parseInt(args[0], argumentName: "a")
-        let b = try parseInt(args[1], argumentName: "b")
-
-        let gcd = try greatestCommonDivisor(a, b)
-
-        return .integer(gcd)
+        guard let first = args.first else { throw OperationError.invalidArgumentCount(expected: 1, got: 0) }
+        var result = try parseInt(first, argumentName: "number")
+        for arg in args.dropFirst() {
+            result = try greatestCommonDivisor(result, parseInt(arg, argumentName: "number"))
+        }
+        return .integer(try greatestCommonDivisor(result, 0))
     }
 }
 
 // MARK: - LCM (Least Common Multiple)
 
 struct LcmOperation: MathOperation {
-    static var name: String = "lcm"
-    static var arguments: [String] = ["a", "b"]
-    static var help: String = "Calculate least common multiple: lcm a b"
-    static var category: OperationCategory = .advancedMath
+    static var name = "lcm"
+    static var arguments = ["numbers..."]
+    static var help = "Least common multiple: lcm 12 18 24"
+    static var category = OperationCategory.advancedMath
+    static var isVariadic = true
 
     static func execute(args: [Any]) throws -> OperationResult {
-        let a = try parseInt(args[0], argumentName: "a")
-        let b = try parseInt(args[1], argumentName: "b")
-
-        let gcd = try greatestCommonDivisor(a, b)
-
-        guard a != 0 && b != 0 else {
-            return .integer(0)
+        guard !args.isEmpty else { throw OperationError.invalidArgumentCount(expected: 1, got: 0) }
+        let numbers = try args.map { try parseInt($0, argumentName: "number") }
+        if numbers.contains(0) { return .integer(0) }
+        var result = 1
+        for n in numbers {
+            let gcd = try greatestCommonDivisor(result, n)
+            let (lcm, overflow) = (result / gcd).multipliedReportingOverflow(by: n)
+            guard !overflow, lcm != Int.min else { throw OperationError.invalidValue("LCM exceeds integer precision") }
+            result = abs(lcm)
         }
-
-        let (lcm, overflow) = (a / gcd).multipliedReportingOverflow(by: b)
-        guard !overflow, lcm != Int.min else { throw OperationError.invalidValue("LCM exceeds integer precision") }
-        return .integer(abs(lcm))
+        return .integer(result)
     }
 }
 

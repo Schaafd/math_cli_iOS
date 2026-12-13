@@ -213,6 +213,8 @@ struct ResultDetail: View {
     @Environment(\.palette) private var palette
     @State private var copied = false
     @State private var showEditor = false
+    @State private var naming = false
+    @State private var savedName: String?
     @State private var showUpgrade = false
     @State private var exploring = false
     let entry: HistoryEntry
@@ -270,10 +272,23 @@ struct ResultDetail: View {
             Section {
                 Button { model.use(entry.command) } label: { Label("Edit calculation", systemImage: "pencil") }
                     .accessibilityIdentifier("EditCalculation")
-                if value?.scalar != nil {
+                if let value, value.canNameResult {
+                    Button { naming = true } label: {
+                        if let savedName {
+                            Label("Saved as \(savedName)", systemImage: "checkmark.circle.fill")
+                        } else {
+                            Label("Save as variable", systemImage: "tray.and.arrow.down")
+                        }
+                    }
+                    .accessibilityIdentifier("NameResult")
+                    .sheet(isPresented: $naming) {
+                        NameResultView(value: value) { savedName = $0 }
+                    }
+                }
+                if value?.isNumericAnswer == true {
                     Button { model.use(entry.copyText) } label: { Label("Use result", systemImage: "arrow.down.left.square") }
                 }
-                if (try? Formula.parse(entry.command)) != nil {
+                if value?.scalar != nil, (try? Formula.parse(entry.command)) != nil {
                     Button {
                         if store.access.mayAddRecipe(currentCount: RecipeBook.shared.items.count) { showEditor = true }
                         else { showUpgrade = true }
@@ -296,6 +311,94 @@ struct ResultDetail: View {
             NavigationStack { RecipeEditor(recipe: Recipe("", entry.command), book: RecipeBook.shared) }
         }
         .navigationDestination(isPresented: $showUpgrade) { UpgradeView() }
+    }
+}
+
+private struct NameResultView: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.palette) private var palette
+    @Environment(CalculatorViewModel.self) private var model
+    @AppStorage("decimalPlaces") private var places = 10
+    @State private var name = ""
+    @State private var shared = false
+    @State private var failure: String?
+    @FocusState private var focused: Bool
+    let value: OperationResult
+    let onSave: (String) -> Void
+
+    private var key: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var problem: String? { model.variableNameIssue(key) }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text(key.isEmpty ? "Value" : "$" + String(key.prefix(80)))
+                            .font(.system(.callout, design: .monospaced, weight: .medium))
+                            .lineLimit(1).truncationMode(.middle).foregroundStyle(palette.glow)
+                        Text(value.summary(places: places))
+                            .font(.system(.largeTitle, design: .rounded, weight: .medium))
+                            .monospacedDigit().lineLimit(2).minimumScaleFactor(0.55)
+                            .frame(maxWidth: .infinity, alignment: .trailing)
+                            .foregroundStyle(.white)
+                    }
+                    .padding(18)
+                    .listRowInsets(EdgeInsets()).listRowBackground(palette.screen)
+                }
+                Section {
+                    TextField("Name, e.g. width", text: $name)
+                        .font(.system(.body, design: .monospaced))
+                        .textInputAutocapitalization(.never).autocorrectionDisabled()
+                        .focused($focused).submitLabel(.done).onSubmit(save)
+                        .accessibilityLabel("Variable name").accessibilityIdentifier("VariableName")
+                } footer: {
+                    if !key.isEmpty, let problem {
+                        Label(problem, systemImage: "exclamationmark.circle").foregroundStyle(.primary)
+                    } else {
+                        Text("Use the name in an expression or pick it from Memory. The full value is saved.")
+                    }
+                }
+                Section {
+                    Toggle("Use in all notebooks", isOn: $shared)
+                        .accessibilityIdentifier("ShareVariable")
+                } footer: {
+                    Text(shared ? "Shared on this device. A notebook’s own value takes priority." :
+                         "Only in \(model.sessions.currentSession?.name ?? "this notebook"). Included when you export it.")
+                }
+                if let failure {
+                    Section { Label(failure, systemImage: "exclamationmark.triangle") }
+                }
+            }
+            .navigationTitle("Save as variable")
+            .navigationBarTitleDisplayMode(.inline)
+            .scrollDismissesKeyboard(.interactively)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save", action: save)
+                        .disabled(problem != nil)
+                        .accessibilityIdentifier("SaveVariable")
+                }
+            }
+            .onAppear { focused = true }
+        }
+        .tint(palette.tint)
+    }
+
+    private func save() {
+        guard problem == nil else { return }
+        do {
+            try model.saveVariable(value, named: key, shared: shared)
+            onSave(key)
+            dismiss()
+            UIAccessibility.post(notification: .announcement, argument: "Saved as " + key)
+        } catch {
+            focused = false
+            failure = error.localizedDescription
+        }
     }
 }
 

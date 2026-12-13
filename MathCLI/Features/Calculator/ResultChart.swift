@@ -62,15 +62,16 @@ struct SineStarter: View {
                     .init(color: .white, location: 0.85), .init(color: .clear, location: 1)
                 ], startPoint: .leading, endPoint: .trailing))
                 HStack(spacing: 5) {
-                    Text("sin(x)").font(.system(.subheadline, design: .monospaced, weight: .medium))
+                    Text("sin(x)").font(.system(.subheadline, design: .monospaced, weight: .semibold))
+                        .foregroundStyle(.white)
                     Image(systemName: "arrow.up.right").font(.caption.weight(.semibold))
                 }
                 .foregroundStyle(palette.glow)
-                .padding(.horizontal, 10).frame(height: 30)
-                .background(palette.base.opacity(0.65), in: Capsule())
+                .padding(.horizontal, 10).frame(height: 32)
+                .background(palette.base, in: Capsule())
                 .overlay(Capsule().strokeBorder(palette.glow.opacity(0.35)))
                 .dynamicTypeSize(...DynamicTypeSize.xLarge)
-                .position(x: min(w - 52, w * t + 69), y: max(17, h * 0.54 - amplitude))
+                .position(x: min(w - 55, w * t + 69), y: max(17, h * 0.54 - amplitude))
             }
             .fullControlArea()
         }

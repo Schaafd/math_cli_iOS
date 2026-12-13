@@ -220,6 +220,7 @@ private struct CommandGuide: View {
 
 struct MemoryView: View {
     @Environment(CalculatorViewModel.self) private var model
+    @AppStorage("decimalPlaces") private var places = 10
     @State private var picker = false
     @State private var issue: String?
     @State private var tableNames = TableLibrary.shared.names
@@ -234,18 +235,38 @@ struct MemoryView: View {
                             model.insertVariable(key)
                             model.sheet = nil
                         } label: {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Label(key, systemImage: variables.getPersistentVariableNames().contains(key) ? "globe" : "x.squareroot")
-                                    .font(.system(.body, design: .monospaced))
-                                Text(String(value.displayed(places: 10).prefix(100)))
-                                    .font(.subheadline).lineLimit(2).foregroundStyle(.secondary)
+                            let shared = variables.isShared(key)
+                            let display = String(value.summary(places: places).prefix(100))
+                            ViewThatFits(in: .horizontal) {
+                                HStack(spacing: 12) {
+                                    variableName(key, shared: shared).fixedSize()
+                                    Spacer(minLength: 0)
+                                    variableValue(display).fixedSize()
+                                }
+                                VStack(alignment: .leading, spacing: 4) {
+                                    variableName(key, shared: shared)
+                                    variableValue(display).lineLimit(3)
+                                }
                             }
+                            .frame(maxWidth: .infinity, minHeight: 34, alignment: .leading)
+                            .contentShape(Rectangle())
+                        }
+                        .accessibilityLabel("\(key), \(value.summary(places: places))")
+                        .accessibilityHint(variables.isShared(key) ? "Shared across notebooks. Insert in the calculator." : "Insert in the calculator.")
+                        .accessibilityIdentifier("Variable." + key)
+                        .contextMenu {
+                            Button {
+                                UIPasteboard.general.string = value.copyText
+                            } label: { Label("Copy value", systemImage: "doc.on.doc") }
+                            Button {
+                                UIPasteboard.general.string = key == "ans" ? key : "$" + key
+                            } label: { Label("Copy reference", systemImage: "textformat") }
                         }
                     }
                 }
                 Button { model.use("radius = 12", type: true) } label: { Label("Define a variable", systemImage: "plus") }
             } header: { Text("Variables") } footer: {
-                Text("Use ans for the last answer. To share a value with all notebooks, type persist followed by the variable name.")
+                Text("Tap a name to use it. Ans holds the last answer. To save a result here, tap it in the calculator and choose Save as variable.")
             }
             Section {
                 ForEach(functions.getAllFunctions(), id: \.name) { function in
@@ -289,6 +310,16 @@ struct MemoryView: View {
         .alert("Can’t open table", isPresented: Binding(get: { issue != nil }, set: { _ in issue = nil })) {
             Button("OK", role: .cancel) {}
         } message: { Text(issue ?? "") }
+    }
+
+    private func variableName(_ key: String, shared: Bool) -> some View {
+        Label(key, systemImage: shared ? "globe" : (key == "ans" ? "equal.circle" : "x.squareroot"))
+            .font(.system(.body, design: .monospaced, weight: .medium))
+    }
+
+    private func variableValue(_ text: String) -> some View {
+        Text(text).font(.system(.body, design: .rounded, weight: .medium))
+            .monospacedDigit().foregroundStyle(Color.primary)
     }
 
     private func load(_ data: Data, name: String, format: String) {

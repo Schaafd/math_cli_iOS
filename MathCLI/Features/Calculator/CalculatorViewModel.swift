@@ -21,11 +21,18 @@ enum WorkspaceSheet: Identifiable {
 extension OperationResult {
     var copyText: String {
         switch self {
-        case .number, .array, .matrix, .string: return argument
+        case .number, .array, .matrix, .string, .complex: return argument
         case .dataFrame(let table):
             if let data = try? table.write(format: "csv") { return String(decoding: data, as: UTF8.self) }
             return description
         default: return description
+        }
+    }
+
+    var canNameResult: Bool {
+        switch self {
+        case .number, .integer, .complex, .array, .matrix: return true
+        default: return false
         }
     }
 
@@ -111,7 +118,8 @@ enum KeypadEdit {
         let word = text.reversed().prefix { $0.isLetter || $0.isNumber || $0 == "_" }
         let symbol = !word.isEmpty && (text.dropLast(word.count).last == "$" ||
             ["ans", "pi", "e"].contains(String(word.reversed())))
-        let endsValue = last.isNumber || endings.contains(last) || symbol || last == "."
+        let imaginary = "jJ".contains(last) && text.dropLast().last.map { $0.isNumber || $0 == "." } == true
+        let endsValue = last.isNumber || endings.contains(last) || imaginary || symbol || last == "."
         if key == "()" {
             let depth = text.reduce(0) { $0 + ($1 == "(" ? 1 : ($1 == ")" ? -1 : 0)) }
             if endsValue && depth > 0 { return text + ")" }
@@ -149,13 +157,13 @@ enum KeypadEdit {
             return "\(prefix)\(base)!"
         }
         if key == "." {
-            if endings.contains(last) || symbol { return text + "×0." }
+            if endings.contains(last) || imaginary || symbol { return text + "×0." }
             let trailing = text.reversed().prefix { $0.isNumber || $0 == "." }
             if trailing.contains(".") { return text }
             return text + (trailing.isEmpty ? "0." : ".")
         }
         if key.first?.isNumber == true {
-            if endings.contains(last) || symbol { return text + "×" + key }
+            if endings.contains(last) || imaginary || symbol { return text + "×" + key }
             if text == "0" { return key }
             return text + key
         }
@@ -236,7 +244,7 @@ final class CalculatorViewModel {
         } else if key == "delete" && input.isEmpty {
             if let previous = last { edit(previous.command) }
         } else {
-            let hasAnswer = input.isEmpty && last != nil && engine.lastResult.scalar != nil
+            let hasAnswer = input.isEmpty && last != nil && engine.lastResult.isNumericAnswer
             edit(KeypadEdit.insert(key, into: input, continueAnswer: hasAnswer))
         }
     }
@@ -347,11 +355,40 @@ final class CalculatorViewModel {
         }
         let source = input.trimmingCharacters(in: .whitespacesAndNewlines)
         let suffix = op.arguments.count > 1 || op.isVariadic ? " " : ""
-        if source.isEmpty {
-            return engine.lastResult.scalar == nil ? nil : op.name + " ans" + suffix
+        let value = source.isEmpty ? engine.lastResult : preview
+        if value?.isComplex == true && !["add", "subtract", "multiply", "divide", "abs", "power", "sum", "product"].contains(op.name) {
+            return nil
         }
-        guard preview?.scalar != nil || Double(source)?.isFinite == true else { return nil }
+        if source.isEmpty {
+            return value?.isNumericAnswer == true ? op.name + " ans" + suffix : nil
+        }
+        guard value?.isNumericAnswer == true || Double(source)?.isFinite == true else { return nil }
         return source + " | " + op.name + suffix
+    }
+
+    func variableNameIssue(_ name: String) -> String? {
+        guard CommandText.valid(name) else {
+            return "Start with a letter or underscore. Use up to 80 letters, digits or underscores. Ans is reserved."
+        }
+        if VariableStore.shared.exists(name: name) { return "That name already holds a value. Choose another." }
+        if FunctionRegistry.shared.exists(name: name) || OperationRegistry.shared.getOperation(name: name) != nil ||
+           ["π", "help", "history", "clear", "cls", "categories", "ops", "operations"].contains(name) {
+            return "This name is already a command or function."
+        }
+        return nil
+    }
+
+    /// A named result is a snapshot. Saving an old calculation must not
+    /// execute it again or change the current draft, answer or tape.
+    func saveVariable(_ value: OperationResult, named name: String, shared: Bool) throws {
+        guard sessions.currentSession != nil, value.canNameResult else {
+            throw OperationError.invalidValue("Open a notebook and choose a number, list or matrix.")
+        }
+        if let issue = variableNameIssue(name) { throw OperationError.invalidValue(issue) }
+        VariableStore.shared.set(name: name, value: try value.checked(), persist: shared)
+        history.saveHistory()
+        sessions.showMemoryWarnings()
+        if let warning = history.saveError { throw OperationError.executionError(warning) }
     }
 
     func openCommands(_ query: String = "") {

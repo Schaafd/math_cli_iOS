@@ -62,6 +62,7 @@ final class DisplayTests: XCTestCase {
                 }
                 check("quick", p.quiet, p.deck)
                 check("title", p.glow, p.top)
+                check("plot label", Color.white, p.base)
                 check("library", p.tint, p.deck)
                 check("error", p.error, p.top)
             }
@@ -319,6 +320,75 @@ final class DisplayTests: XCTestCase {
         model.edit("2^3^2")
         model.submit()
         XCTAssertEqual(model.last?.result, "512")
+    }
+
+    func testComplexAnswersContinueOnTheKeypadAndCopyAsTerminalSyntax() throws {
+        let model = CalculatorViewModel(sessions: try makeManager())
+        model.edit("3+4j")
+        model.refreshPreview()
+        XCTAssertEqual(model.preview?.displayed(places: 2), "3 + 4i")
+        model.submit()
+        XCTAssertEqual(model.last?.copyText, "(3.0+4.0j)")
+        let absolute = try XCTUnwrap(OperationRegistry.shared.getOperation(name: "abs"))
+        let root = try XCTUnwrap(OperationRegistry.shared.getOperation(name: "sqrt"))
+        XCTAssertEqual(model.continuation(for: absolute), "abs ans")
+        XCTAssertNil(model.continuation(for: root))
+        model.press("×")
+        model.press("2")
+        XCTAssertEqual(model.input, "ans×2")
+        model.submit(keypad: true)
+        XCTAssertEqual(model.last?.result, "6 + 8i")
+        let copied = try XCTUnwrap(model.last?.copyText)
+        model.edit("abs" + copied)
+        model.submit()
+        XCTAssertEqual(model.last?.result, "10")
+        XCTAssertEqual(KeypadEdit.insert("2", into: "4j", continueAnswer: false), "4j×2")
+        XCTAssertEqual(KeypadEdit.insert("x²", into: "4j", continueAnswer: false), "(4j^2)")
+        let fraction = OperationResult.complex(real: 1.25, imaginary: -2.125)
+        XCTAssertEqual(fraction.displayed(places: 1), "1.2 − 2.1i")
+        XCTAssertEqual(fraction.copyText, "(1.25-2.125j)")
+    }
+
+    func testSavingAnOldResultDoesNotReplaceTheAnswerOrDraft() throws {
+        let manager = try makeManager()
+        let model = CalculatorViewModel(sessions: manager)
+        let original = try XCTUnwrap(manager.currentSession)
+        let store = VariableStore.shared
+        defer { store.unset(name: "sharedSize") }
+        model.edit("1/3")
+        model.submit()
+        let value = try XCTUnwrap(model.last?.value)
+        model.edit("8*7")
+        model.submit()
+        model.edit("9 + ")
+        let count = manager.history.entries.count
+        try model.saveVariable(value, named: "third", shared: false)
+        try model.saveVariable(.number(2), named: "sharedSize", shared: true)
+        XCTAssertEqual(store.get(name: "third")?.scalar, 1.0 / 3)
+        XCTAssertEqual(model.input, "9 + ")
+        XCTAssertEqual(model.engine.lastResult.scalar, 56)
+        XCTAssertEqual(manager.history.entries.count, count)
+        for invalid in ["", "Ans", "π", "7up", "has space", "add", "third", "sharedSize", String(repeating: "a", count: 81)] {
+            XCTAssertThrowsError(try model.saveVariable(.number(1), named: invalid, shared: false), invalid)
+        }
+        XCTAssertThrowsError(try model.saveVariable(.number(.nan), named: "bad", shared: false))
+        XCTAssertThrowsError(try model.saveVariable(.string("hi"), named: "label", shared: false))
+        XCTAssertNil(store.get(name: "bad"))
+        XCTAssertTrue(store.isShared("sharedSize"))
+        XCTAssertEqual(NotebookTransfer.terminal(original).values["third"]?.scalar, 1.0 / 3)
+        XCTAssertNil(NotebookTransfer.terminal(original).values["sharedSize"])
+        manager.createSession(name: "Other")
+        XCTAssertNil(store.get(name: "third"))
+        XCTAssertEqual(store.get(name: "sharedSize")?.scalar, 2)
+        store.set(name: "sharedSize", value: .number(3))
+        XCTAssertFalse(store.isShared("sharedSize"))
+        store.unset(name: "sharedSize")
+        XCTAssertTrue(store.isShared("sharedSize"))
+        manager.switchToSession(original)
+        XCTAssertEqual(store.get(name: "third")?.scalar, 1.0 / 3)
+        XCTAssertEqual(model.input, "9 + ")
+        XCTAssertEqual(model.engine.lastResult.scalar, 56)
+        XCTAssertEqual(OperationResult.matrix([[1, 2], [3, 4]]).summary(places: 2), "Matrix · 2 × 2")
     }
 
     func testKeypadAndErrorRecovery() throws {

@@ -1,4 +1,5 @@
 import XCTest
+import UIKit
 
 #if targetEnvironment(simulator)
 /// Exercise a single live calculator across display changes. Only the Duo CI
@@ -49,9 +50,14 @@ final class DuoPoseTests: XCTestCase {
                 ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"] == "iPhone19,4" else {
             throw XCTSkip("Requires the iPhone Duo simulator")
         }
-        defer {
-            XCUIDevice.shared.orientation = .portrait
-            try? pose(0)
+        // XCTest stops immediately on a failed UI assertion. A teardown
+        // block also restores the outside display on that path.
+        addTeardownBlock {
+            try await MainActor.run {
+                XCUIDevice.shared.orientation = .portrait
+                try SimulatorHinge.setAngle(0)
+            }
+            try await Task.sleep(for: .seconds(2))
         }
         try pose(0)
         let app = launchCalculator()
@@ -72,12 +78,16 @@ final class DuoPoseTests: XCTestCase {
         XCTAssertLessThan(field.frame.maxX, book.midX)
         XCTAssertGreaterThan(seven.frame.minX, book.midX)
 
-        // Opening the inner display already rotates its interface to
-        // landscape. Synchronize the simulated *device* with that orientation,
-        // then rotate to portrait while the hinge remains at 125 degrees.
-        XCUIDevice.shared.orientation = .landscapeLeft
-        XCUIDevice.shared.orientation = .portrait
-        RunLoop.current.run(until: Date().addingTimeInterval(3))
+        // The inner display's interface axis can differ from the simulated
+        // device's orientation. Give each event its own transition and use
+        // the live window, not the requested orientation, as the evidence.
+        for direction: UIDeviceOrientation in [.landscapeRight, .landscapeLeft, .portrait, .portraitUpsideDown] {
+            XCUIDevice.shared.orientation = direction
+            RunLoop.current.run(until: Date().addingTimeInterval(3))
+            let size = window.frame.size
+            print("Duo rotation \(direction.rawValue): \(size)")
+            if size.height > size.width { break }
+        }
         verifyDisplay(app, wide: true, draft: "7+9", name: "34-rotated")
         let tabletop = window.frame
         print("Duo tabletop: \(tabletop) field \(field.frame) keys \(seven.frame)")
@@ -96,6 +106,8 @@ final class DuoPoseTests: XCTestCase {
         XCTAssertTrue(seven.waitForExistence(timeout: 10))
         hit(app, "Key.×")
         hit(app, "Key.2")
+        XCUIDevice.shared.orientation = .portrait
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
         try pose(0)
         verifyDisplay(app, wide: false, draft: "7+9×2", name: "35-refolded")
         hit(app, "ExecuteButton")
