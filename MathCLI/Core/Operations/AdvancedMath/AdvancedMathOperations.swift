@@ -47,9 +47,37 @@ struct RoundOperation: MathOperation {
         let x = try parseDouble(args[0], argumentName: "x")
         let decimals = args.count > 1 ? try parseInt(args[1], argumentName: "decimals") : 0
 
-        guard (-308...308).contains(decimals) else { throw OperationError.invalidValue("Enter -308 to 308 decimals") }
-        let multiplier = pow(10.0, Double(decimals))
-        return .number((x * multiplier).rounded(.toNearestOrEven) / multiplier)
+        // Scaling first can change which side of a tie the input is on
+        // (2.675 * 100 becomes exactly 267.5), or overflow a finite value.
+        // Round directly from the original binary value, as Python does.
+        if decimals == 0 { return .number(x.rounded(.toNearestOrEven)) }
+        if decimals > 323 || x == 0 { return .number(x) }
+        if decimals < -308 { return .number(copysign(0, x)) }
+
+        let text: String
+        let magnitude = abs(x)
+        if decimals > 0 {
+            text = String(format: "%.*f", Int32(decimals), magnitude)
+        } else {
+            // Scientific notation rounds to a count of significant digits.
+            // Count the integer digits without taking log10 near a power of ten.
+            let whole = magnitude.rounded(.down)
+            let digits = String(format: "%.0f", whole)
+            let kept = digits.count + decimals
+            if kept > 0 {
+                text = String(format: "%.*e", Int32(kept - 1), magnitude)
+            } else {
+                // Only zero or the next power of ten can win. The exact tie
+                // rounds to zero. Compare digits even when 5 × 10ⁿ isn't exact.
+                let half = "5" + String(repeating: "0", count: -decimals - 1)
+                let up = kept == 0 && (digits > half || (digits == half && magnitude > whole))
+                text = up ? "1e\(-decimals)" : "0"
+            }
+        }
+        guard let rounded = Double(text), rounded.isFinite else {
+            throw OperationError.invalidValue("The rounded value exceeds the numeric range")
+        }
+        return .number(copysign(rounded, x))
     }
 }
 

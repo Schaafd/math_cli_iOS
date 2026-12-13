@@ -108,6 +108,8 @@ A script can read your notebook. Ordinary assignments inside it disappear when i
 
 The sample of π under **Settings → Appearance** updates with your theme, number font, color and rounding. High Contrast keeps the readout white. Changing decimal places leaves the stored value unchanged.
 
+Use `round 7.125 2` to change the value itself. The result is 7.12 because exact halfway cases round to the even digit. Like the terminal, the app rounds the underlying binary value. For example, `2.675` is stored just below the halfway point and `round 2.675 2` gives 2.67.
+
 **Settings → Layout** has three choices. Automatic adapts to available space. Duo prefers a left display and a right keypad when there is room. Stacked puts the keypad below the work where height permits. On a partially open iPhone Duo a reported fold takes priority over the layout preference. A vertical fold separates the two panes. A horizontal fold places controls below the result. Keep using the same draft as the window changes.
 
 ## Protect saved work

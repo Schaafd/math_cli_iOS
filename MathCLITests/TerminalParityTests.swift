@@ -213,6 +213,21 @@ final class TerminalParityTests: XCTestCase {
     }
 
     @MainActor
+    func testDecimalRoundingMatchesTheTerminalNearTiesAndAtScale() throws {
+        let engine = newEngine()
+        for (command, expected) in [
+            ("round 2.675 2", 2.67), ("round(0.05,1)", 0.1), ("round -0.15 1", -0.1),
+            ("round 0.125 2", 0.12), ("round 0.375 2", 0.38), ("round -3.5", -4),
+            ("round 25 -1", 20), ("round -35 -1", -40), ("round 500 -3", 0),
+            ("round 500.1 -3", 1000), ("round 9e99 255", 9e99), ("round 1.739e308 -307", 1.7e308),
+            ("round 7.3 400", 7.3), ("round 1e308 -309", 0)
+        ] {
+            XCTAssertEqual(try engine.execute(command: command).scalar, expected, command)
+        }
+        XCTAssertThrowsError(try engine.execute(command: "round 1.75e308 -308"))
+    }
+
+    @MainActor
     func testDomainBoundariesAndTiedModes() throws {
         let engine = newEngine()
         func scalar(_ command: String) throws -> Double {

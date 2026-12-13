@@ -204,6 +204,30 @@ def _compare_results(engine, probe, environment, commands):
     return rejected
 
 
+def compare_rounding(engine, probe, environment):
+    """Check exact decisions at and one representable value either side of a tie."""
+    commands = [
+        "round(2.675, 2)", "round 9e99 255", "round 1.739e308 -307",
+        "round 1e-309 310", "round 1.2 -310", "round -2.5 400", "round 5e-324 323",
+    ]
+    for value, places in (
+        (2.675, 2), (2.685, 2), (0.05, 1), (0.15, 1), (0.125, 2), (0.375, 2),
+        (2.5, 0), (3.5, 0), (5., -1), (25., -1), (35., -1), (250., -2),
+        (500., -3), (5e24, -25), (2.5e100, -100),
+    ):
+        for x in (math.nextafter(value, 0), value, math.nextafter(value, math.inf)):
+            for sign in (1, -1):
+                commands.append(f"round {sign*x!r} {places}")
+    answers = native_batch(commands, probe, environment)
+    for command, answer in zip(commands, answers):
+        expected = engine.execute(command).result
+        actual = answer.get("value", {}).get("number", {}).get("_0")
+        if expected != actual:
+            raise AssertionError(f"{command} → CLI {expected}, Swift {answer}")
+    print(f"Matched {len(commands)} exact rounding checks")
+    return commands
+
+
 def compare_expressions(engine, probe, environment):
     """Check operator binding and the value types passed between calls."""
     commands = [
