@@ -94,9 +94,19 @@ final class MathCLITests: XCTestCase {
             XCTAssertTrue(error.localizedDescription.contains("Expected number"))
         }
 
-        XCTAssertThrowsError(try executor.execute(command: "sqrt(-1)")) { error in
-            XCTAssertTrue(error.localizedDescription.contains("finite"))
+        for command in ["sqrt(-1)", "sqrt -1", "√(-1)"] {
+            XCTAssertThrowsError(try executor.execute(command: command)) { error in
+                guard case OperationError.negativeSquareRoot = error else {
+                    return XCTFail("Unexpected error for \(command): \(error)")
+                }
+                XCTAssertTrue(error.localizedDescription.contains("csqrt"))
+            }
         }
+        guard case .complex(let real, let imaginary) = try executor.execute(command: "csqrt -4 0") else {
+            return XCTFail("The suggested command should give a complex answer")
+        }
+        XCTAssertEqual(real, 0)
+        XCTAssertEqual(imaginary, 2)
 
         XCTAssertEqual(try executor.execute(command: "21!").scalar, 5.109094217170944e19)
         XCTAssertThrowsError(try executor.execute(command: "171!")) { error in

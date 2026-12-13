@@ -231,7 +231,7 @@ enum OperationError: LocalizedError {
         case .divisionByZero:
             return "Division by zero"
         case .negativeSquareRoot:
-            return "Cannot take square root of negative number (use complex operations)"
+            return "A real square root needs a nonnegative number. For a complex root, try csqrt -4 0."
         case .matrixDimensionMismatch:
             return "Matrix dimension mismatch"
         case .singularMatrix:

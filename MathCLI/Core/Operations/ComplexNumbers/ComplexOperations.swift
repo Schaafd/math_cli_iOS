@@ -191,16 +191,15 @@ struct CsqrtOperation: MathOperation {
     static func execute(args: [Any]) throws -> OperationResult {
         let (r, i) = try parseComplex(args)
 
-        let magnitude = hypot(r, i)
-        let angle = atan2(i, r)
-
-        let newMagnitude = sqrt(magnitude)
-        let newAngle = angle / 2
-
-        let resultReal = newMagnitude * cos(newAngle)
-        let resultImag = newMagnitude * sin(newAngle)
-
-        return .complex(real: resultReal, imaginary: resultImag)
+        // Compute the larger component directly and recover the other
+        // from 2xy = i. This preserves exact roots on the axes and avoids
+        // overflow in |z| + |r| or cancellation close to the negative axis.
+        let scale = max(abs(r), abs(i))
+        if scale == 0 { return .complex(real: 0, imaginary: i) }
+        let x = abs(r) / scale
+        let large = sqrt(scale) * sqrt((hypot(x, i / scale) + x) / 2)
+        let small = abs(i) / (2 * large)
+        return .complex(real: r < 0 ? small : large, imaginary: copysign(r < 0 ? large : small, i))
     }
 }
 
