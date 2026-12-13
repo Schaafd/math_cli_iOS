@@ -56,3 +56,13 @@ fastlane/test_output
 .derivedData/
 *.xcresult/
 __pycache__/
+
+# Apple distribution credentials and local exports
+*.p8
+*.p12
+*.mobileprovision
+*.provisionprofile
+*.xcarchive/
+*.xcdistributionlogs/
+.env
+.env.*

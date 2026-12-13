@@ -53,3 +53,5 @@ On a Mac with Swift and the command line tools, `swift run mathcli-tool '7 + 9 *
 ## Guides
 
 [App guide](Docs/IOS_APP_GUIDE.md) · [Quick reference](Docs/QUICK_REFERENCE.md) · [Command catalog](Docs/COMMANDS.md) · [Parity](Docs/PARITY.md) · [Free and Pro](Docs/PRO.md) · [Development and tests](Docs/DEVELOPMENT_WORKFLOW.md)
+
+[Internal TestFlight builds](Docs/TESTFLIGHT.md)
