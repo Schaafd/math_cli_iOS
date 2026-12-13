@@ -163,6 +163,12 @@ final class MathCLIUITests: XCTestCase {
         let save = app.buttons["SaveVariable"]
         let ready = expectation(for: NSPredicate(format: "isEnabled == true AND isHittable == true"), evaluatedWith: save)
         wait(for: [ready], timeout: 10)
+        let scope = app.switches["ShareVariable"].firstMatch
+        XCTAssertTrue(scope.waitForExistence(timeout: 6))
+        XCTAssertTrue(scope.isHittable)
+        if app.keyboards.firstMatch.exists {
+            XCTAssertLessThanOrEqual(scope.frame.maxY, app.keyboards.firstMatch.frame.minY + 1)
+        }
         capture("41-save-value")
         save.tap()
         let confirmation = expectation(for: NSPredicate(format: "label CONTAINS 'cost'"), evaluatedWith: app.buttons["NameResult"])

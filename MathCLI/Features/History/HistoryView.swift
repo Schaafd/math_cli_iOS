@@ -333,15 +333,23 @@ private struct NameResultView: View {
         NavigationStack {
             Form {
                 Section {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text(key.isEmpty ? "Value" : "$" + String(key.prefix(80)))
-                            .font(.system(.callout, design: .monospaced, weight: .medium))
-                            .lineLimit(1).truncationMode(.middle).foregroundStyle(palette.glow)
-                        Text(value.summary(places: places))
-                            .font(.system(.largeTitle, design: .rounded, weight: .medium))
-                            .monospacedDigit().lineLimit(2).minimumScaleFactor(0.55)
-                            .frame(maxWidth: .infinity, alignment: .trailing)
-                            .foregroundStyle(.white)
+                    let reference = Text(key.isEmpty ? "Value" : "$" + String(key.prefix(80)))
+                        .font(.system(.callout, design: .monospaced, weight: .medium))
+                        .lineLimit(1).truncationMode(.middle).foregroundStyle(palette.glow)
+                    let answer = Text(value.summary(places: places))
+                        .font(.system(.largeTitle, design: .rounded, weight: .medium))
+                        .monospacedDigit().foregroundStyle(.white)
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 0) {
+                            reference.fixedSize()
+                            Spacer(minLength: 14)
+                            answer.fixedSize()
+                        }
+                        VStack(alignment: .leading, spacing: 10) {
+                            reference
+                            answer.lineLimit(2).minimumScaleFactor(0.55)
+                                .frame(maxWidth: .infinity, alignment: .trailing)
+                        }
                     }
                     .padding(18)
                     .listRowInsets(EdgeInsets()).listRowBackground(palette.screen)
@@ -352,24 +360,22 @@ private struct NameResultView: View {
                         .textInputAutocapitalization(.never).autocorrectionDisabled()
                         .focused($focused).submitLabel(.done).onSubmit(save)
                         .accessibilityLabel("Variable name").accessibilityIdentifier("VariableName")
+                        .accessibilityHint("Pick this name from Memory to use it in an expression.")
+                    Toggle("Use in all notebooks", isOn: $shared)
+                        .accessibilityIdentifier("ShareVariable")
                 } footer: {
                     if !key.isEmpty, let problem {
                         Label(problem, systemImage: "exclamationmark.circle").foregroundStyle(.primary)
                     } else {
-                        Text("Use the name in an expression or pick it from Memory. The full value is saved.")
+                        Text(shared ? "Shared on this device. Choose Terminal with shared values to include it in an export." :
+                             "Saved at full precision in \(model.sessions.currentSession?.name ?? "this notebook"). Included when you export it.")
                     }
-                }
-                Section {
-                    Toggle("Use in all notebooks", isOn: $shared)
-                        .accessibilityIdentifier("ShareVariable")
-                } footer: {
-                    Text(shared ? "Shared on this device. A notebook’s own value takes priority." :
-                         "Only in \(model.sessions.currentSession?.name ?? "this notebook"). Included when you export it.")
                 }
                 if let failure {
                     Section { Label(failure, systemImage: "exclamationmark.triangle") }
                 }
             }
+            .contentMargins(.top, 12)
             .navigationTitle("Save as variable")
             .navigationBarTitleDisplayMode(.inline)
             .scrollDismissesKeyboard(.interactively)
