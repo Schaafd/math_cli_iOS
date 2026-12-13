@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+from shutil import copyfile
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -16,6 +17,29 @@ from table_parity import compare_tables
 from workflow_parity import compare_graphs, compare_math, compare_notebook
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def compare_search(metadata, probe: Path, environment: dict[str, str]) -> None:
+    """Check the entire ranked list, including categories and partial names."""
+    from cli.command_parser import CATEGORY_NAMES, search_operations
+
+    queries = {"", "a", "sqrt", "square root", "mul", "area circle", "circle area",
+               "celsius fahrenheit", "rad", "deviat", "inverse sine", "std_",
+               "import_", "graph", "gcd", "  STEP  ", "mean", "unknown term"}
+    queries.update(CATEGORY_NAMES.values())
+    for name in metadata:
+        if name.startswith("_"):
+            continue
+        queries.update((name, name[:3], name[-3:], name.replace("_", " "), " ".join(reversed(name.split("_")))))
+    ordered = sorted(queries)
+    response = subprocess.run([probe, "--search"], check=True, env=environment,
+                              input=json.dumps(ordered), capture_output=True, text=True)
+    matches = json.loads(response.stdout)
+    for query, actual in zip(ordered, matches, strict=True):
+        expected = search_operations(metadata, query)
+        if expected != actual:
+            raise AssertionError(f"Search {query!r} expected {expected[:8]}, got {actual[:8]}")
+    print(f"Compared {len(queries)} complete command search rankings")
 
 
 def check(folder: Path) -> None:
@@ -56,7 +80,9 @@ def check(folder: Path) -> None:
         ],
         check=True,
     )
+    copyfile(CATALOG, folder / "Commands.json")
     environment = {**os.environ, "CFFIXED_USER_HOME": str(folder)}
+    compare_search(manager.get_operations_metadata(), probe, environment)
     subprocess.run([probe, folder], check=True, env=environment)
     subprocess.run([probe, "--timing"], check=True, env=environment)
 

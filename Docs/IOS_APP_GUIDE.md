@@ -44,7 +44,7 @@ On a hardware keyboard, Command-L toggles the prompt, Command-K opens Library, C
 
 ## Find a command or reuse a formula
 
-Open **Library**. The **Commands** page searches the catalog and filters by category. A command page shows usage, an example and a pin button. **Use example** returns to the keypad for review. **Insert command** opens the keyboard for arguments. For a numeric expression or answer, choose **Continue calculation** or **Use previous answer** to feed the value into another command. The command page shows what will go into the editor before you choose it. Hold Library to reach pins, memory and recipes quickly.
+Open **Library**. The **Commands** page searches the catalog and filters by category. Try `circle area`, `unit conversion`, `average` or `√`. Use the name shown in the results when typing a command. A command page shows usage, an example and a pin button. **Use example** returns to the keypad for review. **Insert command** opens the keyboard for arguments. For a numeric expression or answer, choose **Continue calculation** or **Use previous answer** to feed the value into another command. The command page shows what will go into the editor before you choose it. Hold Library to reach pins, memory and recipes quickly.
 
 **Memory** contains the notebook’s variables, functions and open tables. Tap a value to insert it. Variables stay in the current notebook unless you share one explicitly with `persist radius`. A local variable with the same name takes precedence over a shared value. Removing the local override with `unset radius` reveals the shared value.
 

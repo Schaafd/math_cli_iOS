@@ -65,6 +65,16 @@ struct TerminalProbe {
 
     static func main() throws {
         defer { WorkspaceDefaults.discardProbe() }
+        if CommandLine.arguments[1] == "--search" {
+            let registry = OperationRegistry.shared
+            guard registry.references.count == registry.count else {
+                throw OperationError.executionError("Missing search catalog")
+            }
+            let queries = try JSONDecoder().decode([String].self, from: FileHandle.standardInput.readDataToEndOfFile())
+            let rankings = queries.map { registry.searchOperations(query: $0).map(\.0) }
+            try FileHandle.standardOutput.write(contentsOf: JSONEncoder().encode(rankings))
+            return
+        }
         if CommandLine.arguments[1] == "--timing" { return try measureNotebook() }
         if CommandLine.arguments[1] == "--batch" { return try runBatch() }
         let address = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)

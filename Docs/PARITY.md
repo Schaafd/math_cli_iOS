@@ -7,6 +7,7 @@ The reference is [Schaafd/math_cli at b76c1c9](https://github.com/Schaafd/math_c
 | Check | What a passing run establishes |
 | --- | --- |
 | Catalog | The names of all 307 registered operations match the reference. Each documented example runs with its dependencies prepared in isolation. |
+| Search | 889 queries compare the entire ranked result list with the terminal. Examples include partial names, categories and words in reverse order. Library also recognizes common symbols and terms such as `√` and `average` as search shortcuts. |
 | Portable examples | 199 checked-in results are evaluated through the same parser as the app. |
 | Workflows | 23 ordered scenarios exercise 88 steps, including state, commands, pipes and expressions. |
 | Differential comparisons | 3,702 generated inputs across 259 commands. This includes 759 inputs rejected by both implementations. A shared rejection checks the outcome, not the wording of an error. |

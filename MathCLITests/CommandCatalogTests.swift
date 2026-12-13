@@ -35,6 +35,19 @@ final class CommandCatalogTests: XCTestCase {
         XCTAssertTrue(box.samplesCSV.contains("median,3.0"))
     }
 
+    func testSearchRanksCommandsAndFindsEverydayNames() {
+        let catalog = OperationRegistry.shared
+        XCTAssertEqual(catalog.searchOperations(query: " MUL ").first?.0, "multiply")
+        XCTAssertEqual(catalog.searchOperations(query: "circle area").first?.0, "area_circle")
+        XCTAssertEqual(catalog.searchOperations(query: "area circle").first?.0, "area_circle")
+        XCTAssertEqual(catalog.libraryMatches(" √ ").first?.name, "sqrt")
+        XCTAssertEqual(catalog.libraryMatches("average").first?.name, "mean")
+        XCTAssertEqual(catalog.libraryMatches("Temperature").count, 6)
+        XCTAssertTrue(catalog.libraryMatches("unit conversion").contains { $0.name == "feet_to_meters" })
+        XCTAssertTrue(catalog.libraryMatches("a made up formula").isEmpty)
+        XCTAssertNil(catalog.getOperation(name: "average"))
+    }
+
     func testEveryPublishedCommandHasAWiredExample() throws {
         let id = UUID()
         VariableStore.shared.setSession(id)

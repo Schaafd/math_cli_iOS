@@ -18,7 +18,7 @@ struct OperationBrowserView: View {
     }
 
     private var results: [CalculatorOperation] {
-        let candidates = query.isEmpty ? registry.sorted : registry.searchOperations(query: query).map(\.1)
+        let candidates = query.isEmpty ? registry.sorted : registry.libraryMatches(query)
         if let category { return candidates.filter { $0.category == category } }
         return candidates
     }
@@ -50,6 +50,7 @@ struct OperationBrowserView: View {
     private var commandList: some View {
         let items = results
         let favorites = pinned
+        let label = items.count == 1 ? "1 match" : "\(items.count) matches"
         return VStack(spacing: 0) {
             HStack(spacing: 10) {
                 HStack(spacing: 8) {
@@ -104,7 +105,7 @@ struct OperationBrowserView: View {
                             }
                         }
                     }
-                    Section(query.isEmpty && category == nil ? "All commands" : "\(items.count) matches") {
+                    Section(query.isEmpty && category == nil ? "All commands" : label) {
                         ForEach(items) { command in
                             commandRow(command, pinned: favorites.contains { $0.name == command.name })
                         }

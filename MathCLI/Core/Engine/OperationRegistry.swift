@@ -33,6 +33,34 @@ final class OperationRegistry {
     private(set) var sorted: [CalculatorOperation] = []
     private(set) var references: [String: CommandReference] = [:]
 
+    private struct SearchEntry {
+        let operation: CalculatorOperation
+        let parts: [Substring]
+        let terms: [Substring]
+
+        init(_ operation: CalculatorOperation, reference: CommandReference?) {
+            self.operation = operation
+            self.parts = operation.name.split(separator: "_")
+            let category = reference?.category ?? operation.category.rawValue
+            // Include the searchable category titles from cli.command_parser.
+            // Several are different from the group names used by the iOS UI.
+            let title: String
+            switch category {
+            case "arithmetic": title = "Basic Arithmetic"
+            case "algebra": title = "Advanced Math"
+            case "number_theory": title = "Number Theory & Combinatorics"
+            case "matrix": title = "Matrix Operations"
+            case "conversion": title = "Unit Conversions"
+            case "general": title = "Other Operations"
+            default: title = ""
+            }
+            let content = "\(operation.name) \(category) \(title) \(reference?.help ?? operation.help)"
+            self.terms = content.lowercased().split { !$0.isLetter && !$0.isNumber }
+        }
+    }
+
+    private lazy var searchIndex = sorted.map { SearchEntry($0, reference: references[$0.name]) }
+
     private init() {
         #if SWIFT_PACKAGE
         let bundle = Bundle.module
@@ -69,14 +97,49 @@ final class OperationRegistry {
     func getAvailableCategories() -> [OperationCategory] {
         Array(Set(sorted.map(\.category))).sorted { $0.rawValue < $1.rawValue }
     }
+    /// Follow the terminal's exact, prefix, partial name, then word ranking.
+    /// The catalog is already alphabetical within each group.
     func searchOperations(query: String) -> [(String, CalculatorOperation)] {
         let term = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         if term.isEmpty { return sorted.map { ($0.name, $0) } }
+        guard term.utf8.count <= 512 else { return [] }
+        let qualified = term.contains("_")
+        let words = term.split { $0.isWhitespace || $0 == "_" }
         let fragment = term.replacingOccurrences(of: " ", with: "_")
-        let prefix = sorted.filter { $0.name.hasPrefix(fragment) }
-        let more = sorted.filter { !$0.name.hasPrefix(fragment) &&
-            ($0.name.contains(fragment) || $0.help.localizedCaseInsensitiveContains(term)) }
-        return (prefix + more).map { ($0.name, $0) }
+        var prefixes: [CalculatorOperation] = []
+        var related: [CalculatorOperation] = []
+        var descriptions: [CalculatorOperation] = []
+        for entry in searchIndex {
+            let op = entry.operation
+            if op.name.hasPrefix(fragment) {
+                prefixes.append(op)
+            } else if qualified {
+                if op.name.contains(term) { related.append(op) }
+            } else if entry.parts.contains(where: { $0.hasPrefix(term) || $0.hasSuffix(term) }) {
+                related.append(op)
+            } else if words.allSatisfy({ word in entry.terms.contains { $0.hasPrefix(word) } }) {
+                descriptions.append(op)
+            }
+        }
+        return (prefixes + related + descriptions).map { ($0.name, $0) }
+    }
+
+    private static let libraryAliases: [String: [String]] = [
+        "√": ["sqrt"], "π": ["pi"], "^": ["power"], "²": ["power"], "!": ["factorial"],
+        "+": ["add"], "−": ["subtract"], "-": ["subtract"], "×": ["multiply"], "*": ["multiply"],
+        "÷": ["divide"], "/": ["divide"], "%": ["mod"], "∑": ["sum"], "σ": ["std_dev", "pop_std_dev"],
+        "average": ["mean", "geometric_mean", "harmonic_mean", "rolling_mean"], "avg": ["mean"],
+        "∫": ["integrate", "integrate_symbolic"], "integral": ["integrate", "integrate_symbolic"],
+        "temperature": ["celsius_to_fahrenheit", "fahrenheit_to_celsius", "celsius_to_kelvin",
+                        "kelvin_to_celsius", "fahrenheit_to_kelvin", "kelvin_to_fahrenheit"]
+    ]
+
+    /// Accept common keyboard symbols and everyday names in Library without
+    /// changing what counts as a valid command in a saved calculation.
+    func libraryMatches(_ query: String) -> [CalculatorOperation] {
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if let names = Self.libraryAliases[term] { return names.compactMap { operations[$0] } }
+        return searchOperations(query: term).map(\.1)
     }
 
     var count: Int { operations.count }
