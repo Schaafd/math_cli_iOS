@@ -23,10 +23,28 @@ extension XCTestCase {
     }
 
     @MainActor
+    func calculatorButton(_ app: XCUIApplication, _ identifier: String) -> XCUIElement {
+        // Subscript matching also fetches values, labels and placeholders
+        // for each candidate, including controls in the system keyboard.
+        app.buttons.matching(NSPredicate(format: "identifier == %@", identifier)).firstMatch
+    }
+
+    @MainActor
+    func dismissKeyboardTip(in app: XCUIApplication) {
+        // The first-use tip can sit outside the keyboard subtree. Its
+        // Continue button has a system label, not a Math CLI identifier.
+        // Absence is normal. Avoid a diagnostic tree dump on every keyboard
+        // launch by waiting for the optional prompt with a separate waiter.
+        let tip = app.buttons.matching(NSPredicate(format: "label == %@", "Continue")).firstMatch
+        let visible = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "exists == true AND isHittable == true"), object: tip
+        )
+        if XCTWaiter.wait(for: [visible], timeout: 5) == .completed { tip.tap() }
+    }
+
+    @MainActor
     func hit(_ app: XCUIApplication, _ identifier: String, file: StaticString = #filePath, line: UInt = #line) {
-        // All controls targeted here are buttons. Restrict the query so
-        // XCTest does not walk every label and chart for every key press.
-        let control = app.buttons[identifier].firstMatch
+        let control = calculatorButton(app, identifier)
         guard control.exists || control.waitForExistence(timeout: 10) else {
             capture("missing-" + identifier)
             return XCTFail("Missing \(identifier)", file: file, line: line)

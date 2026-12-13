@@ -26,10 +26,7 @@ final class InstrumentTests: XCTestCase {
         hit(app, "CloseGraph")
         hit(app, "Settings")
         XCTAssertTrue(app.buttons["Themes"].waitForExistence(timeout: 8))
-        // Subscript lookup also reads labels, values and placeholders for
-        // every control in Settings. Match only the ID and reuse the row
-        // we scrolled into view instead of searching the whole form again.
-        let link = app.buttons.matching(NSPredicate(format: "identifier == %@", "SystemActions")).firstMatch
+        let link = calculatorButton(app, "SystemActions")
         let form = app.collectionViews.firstMatch
         for attempt in 0...3 {
             if link.exists && link.isHittable { break }

@@ -18,13 +18,10 @@ final class MathCLIUITests: XCTestCase {
     @MainActor
     private func promptForTyping(in app: XCUIApplication) -> XCUIElement {
         hit(app, "Keyboard")
-        let toggle = app.buttons["Keyboard"]
+        let toggle = calculatorButton(app, "Keyboard")
         let typing = expectation(for: NSPredicate(format: "label == %@", "Show keypad"), evaluatedWith: toggle)
         wait(for: [typing], timeout: 12)
-        // The system presents the first-use keyboard tip outside the
-        // keyboard accessibility subtree on some simulator images.
-        let keyboardTip = app.buttons["Continue"].firstMatch
-        if keyboardTip.waitForExistence(timeout: 2), keyboardTip.isHittable { keyboardTip.tap() }
+        dismissKeyboardTip(in: app)
         // The first keyboard can still be animating on a fresh simulator.
         // Confirm the prompt is on screen and explicitly focus it before typing.
         let field = app.textFields["CalculatorInput"]
@@ -189,8 +186,7 @@ final class MathCLIUITests: XCTestCase {
         hit(app, "NameResult")
         let field = app.textFields["VariableName"]
         XCTAssertTrue(field.waitForExistence(timeout: 8))
-        let tip = app.buttons["Continue"].firstMatch
-        if tip.waitForExistence(timeout: 2), tip.isHittable { tip.tap() }
+        dismissKeyboardTip(in: app)
         field.tap()
         field.typeText("cost")
         let save = app.buttons["SaveVariable"]
