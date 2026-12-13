@@ -29,28 +29,28 @@ enum RecipePack: String, CaseIterable, Identifiable {
         switch self {
         case .essentials:
             [
-                Recipe("Percentage change", "({new} - {original}) / abs({original}) * 100", ["120", "80"], unit: "%"),
-                Recipe("Share of a total", "{part} / {total} * 100", ["18", "72"], unit: "%"),
-                Recipe("Split evenly", "{total} / {people}", ["84", "4"])
+                Recipe("Percentage change", "({new} - {original}) / abs({original}) * 100", ["120", "80"], unit: "%", illustration: .change),
+                Recipe("Share of a total", "{part} / {total} * 100", ["18", "72"], unit: "%", illustration: .share),
+                Recipe("Split evenly", "{total} / {people}", ["84", "4"], illustration: .split)
             ]
         case .geometry:
             [
-                Recipe("Right triangle · hypotenuse", "sqrt({base}^2 + {height}^2)", ["3", "4"]),
-                Recipe("Circle area", "pi * {radius}^2", ["5"]),
-                Recipe("Cylinder volume", "pi * {radius}^2 * {height}", ["2", "8"]),
-                Recipe("Distance between points", "sqrt(({x2}-{x1})^2 + ({y2}-{y1})^2)", ["4", "1", "6", "2"])
+                Recipe("Right triangle · hypotenuse", "sqrt({base}^2 + {height}^2)", ["3", "4"], illustration: .triangle),
+                Recipe("Circle area", "pi * {radius}^2", ["5"], illustration: .circle),
+                Recipe("Cylinder volume", "pi * {radius}^2 * {height}", ["2", "8"], illustration: .cylinder),
+                Recipe("Distance between points", "sqrt(({x2}-{x1})^2 + ({y2}-{y1})^2)", ["4", "1", "6", "2"], illustration: .distance)
             ]
         case .analysis:
             [
-                Recipe("Weighted mean", "({a}*{weight_a} + {b}*{weight_b}) / ({weight_a} + {weight_b})", ["82", "2", "94", "3"]),
-                Recipe("Z-score", "({value} - {mean}) / {deviation}", ["24", "18", "3"]),
-                Recipe("Linear interpolation", "{y1} + ({x}-{x1}) * ({y2}-{y1}) / ({x2}-{x1})", ["6", "4", "2", "10", "6"])
+                Recipe("Weighted mean", "({a}*{weight_a} + {b}*{weight_b}) / ({weight_a} + {weight_b})", ["82", "2", "94", "3"], illustration: .weights),
+                Recipe("Z-score", "({value} - {mean}) / {deviation}", ["24", "18", "3"], illustration: .standardScore),
+                Recipe("Linear interpolation", "{y1} + ({x}-{x1}) * ({y2}-{y1}) / ({x2}-{x1})", ["6", "4", "2", "10", "6"], illustration: .interpolation)
             ]
         case .motion:
             [
-                Recipe("Average speed", "{distance} / {time}", ["120", "2"], unit: " m/s"),
-                Recipe("Acceleration", "({final_velocity} - {initial_velocity}) / {time}", ["30", "10", "5"], unit: " m/s²"),
-                Recipe("Kinetic energy", "0.5 * {mass} * {speed}^2", ["10", "4"], unit: " J")
+                Recipe("Average speed", "{distance} / {time}", ["120", "2"], unit: " m/s", illustration: .speed),
+                Recipe("Acceleration", "({final_velocity} - {initial_velocity}) / {time}", ["30", "10", "5"], unit: " m/s²", illustration: .acceleration),
+                Recipe("Kinetic energy", "0.5 * {mass} * {speed}^2", ["10", "4"], unit: " J", illustration: .energy)
             ]
         }
     }
@@ -62,13 +62,20 @@ struct Recipe: Identifiable, Codable, Equatable {
     var formula: String
     var defaults: [String]
     var unit: String
+    enum Illustration: String, Codable {
+        case change, share, split, triangle, circle, cylinder, distance
+        case weights, standardScore, interpolation, speed, acceleration, energy
+    }
+    var illustration: Illustration?
 
-    init(_ name: String, _ formula: String, _ defaults: [String] = [], unit: String = "") {
+    init(_ name: String, _ formula: String, _ defaults: [String] = [], unit: String = "",
+         illustration: Illustration? = nil) {
         self.id = UUID()
         self.name = name
         self.formula = formula
         self.defaults = defaults
         self.unit = unit
+        self.illustration = illustration
     }
 
     /// Only numeric parameters are substituted, so an entry cannot add a
@@ -94,6 +101,11 @@ struct Recipe: Identifiable, Codable, Equatable {
     }
 
     func equation(_ values: [String: String], validating: Bool = false) throws -> String {
+        try prepare(values, validating: validating).expression
+    }
+
+    func prepare(_ values: [String: String], validating: Bool = false) throws
+        -> (expression: String, numbers: [String: Double]) {
         var expanded = formula
         var numbers: [String: Double] = [:]
         for key in try parameters() {
@@ -108,7 +120,36 @@ struct Recipe: Identifiable, Codable, Equatable {
         }
         if !validating && !defaults.isEmpty { try validateGuidedInputs(numbers) }
         _ = try Formula.parse(expanded)
-        return expanded
+        return (expanded, numbers)
+    }
+
+    /// Only draw a valid guided example. Personal formulas can use any field
+    /// names without inheriting another calculator’s units or illustration.
+    func sketch(_ values: [String: Double], answer: Double) -> RecipeSketch? {
+        guard let illustration, answer.isFinite, let names = try? parameters(),
+              names.allSatisfy({ values[$0]?.isFinite == true }) else { return nil }
+        func n(_ key: String) -> Double { values[key] ?? 0 }
+        switch illustration {
+        case .change: return .comparison(n("original"), n("new"))
+        case .share:
+            if (0...100).contains(answer) { return .portion(answer / 100, divisions: 0) }
+            return .comparison(n("total"), n("part"))
+        case .split: return .split(n("people"))
+        case .triangle: return .triangle(n("base"), n("height"))
+        case .circle: return .circle
+        case .cylinder: return .cylinder(n("radius"), n("height"))
+        case .distance: return .triangle(n("x2") - n("x1"), n("y2") - n("y1"))
+        case .weights: return .comparison(n("weight_a"), n("weight_b"))
+        case .standardScore: return .normalCurve(answer)
+        case .interpolation:
+            let t = (n("x") - n("x1")) / (n("x2") - n("x1"))
+            if t < 0 { return .segment(from: answer, to: n("y2"), fraction: 0) }
+            if t > 1 { return .segment(from: n("y1"), to: answer, fraction: 1) }
+            return .segment(from: n("y1"), to: n("y2"), fraction: t)
+        case .speed: return .segment(from: 0, to: n("distance"), fraction: 1)
+        case .acceleration: return .segment(from: n("initial_velocity"), to: n("final_velocity"), fraction: 1)
+        case .energy: return .quadratic
+        }
     }
 
     // Constraints apply only to the packaged calculators. A user-created
@@ -222,7 +263,13 @@ struct RecipesView: View {
         List {
             Section {
                 ForEach(book.items) { recipe in
-                    NavigationLink { RecipeForm(recipe: recipe, pack: .essentials) } label: { Text(recipe.name) }
+                    NavigationLink { RecipeForm(recipe: recipe, pack: .essentials) } label: {
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(recipe.name).font(.headline)
+                            Text(recipe.formula).font(.system(.subheadline, design: .monospaced))
+                                .lineLimit(2).truncationMode(.middle).foregroundStyle(.secondary)
+                        }.padding(.vertical, 4)
+                    }
                         .accessibilityIdentifier("PersonalRecipe." + recipe.name)
                         .swipeActions {
                             Button(role: .destructive) { deleting = recipe } label: { Label("Delete", systemImage: "trash") }
@@ -240,7 +287,9 @@ struct RecipesView: View {
                     Text("My recipes")
                     Spacer()
                     if !store.access.pro {
-                        Text("\(book.items.count) of \(FeatureAccess.includedRecipes) free")
+                        let count = book.items.count
+                        Text(count > FeatureAccess.includedRecipes ? "\(count) saved" :
+                             "\(count) of \(FeatureAccess.includedRecipes) free")
                             .monospacedDigit().font(.footnote)
                     }
                 }
@@ -259,12 +308,10 @@ struct RecipesView: View {
                     } label: {
                         HStack(alignment: .center, spacing: 12) {
                             if !typeSize.isAccessibilitySize {
-                                Image(systemName: pack.icon)
-                                    .font(.system(size: 18, weight: .medium))
-                                    .foregroundStyle(palette.tint)
-                                    .frame(width: 38, height: 38)
-                                    .background(palette.tint.opacity(0.10), in: RoundedRectangle(cornerRadius: 12))
-                                    .accessibilityHidden(true)
+                                RecipeIllustration(sketch: .badge(for: pack))
+                                    .frame(width: 42, height: 38)
+                                    .frame(width: 48, height: 48)
+                                    .background(palette.screen, in: RoundedRectangle(cornerRadius: 14))
                             }
                             VStack(alignment: .leading, spacing: 5) {
                                 HStack {
@@ -347,12 +394,13 @@ struct RecipeEditor: View {
     }
 }
 
-private struct RecipeForm: View {
+struct RecipeForm: View {
     @Environment(CalculatorViewModel.self) private var model
     @Environment(ProStore.self) private var store
     @Environment(\.palette) private var palette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("decimalPlaces") private var places = 10
+    @Environment(\.dynamicTypeSize) private var typeSize
     @FocusState private var focused: String?
     let recipe: Recipe
     let pack: RecipePack
@@ -368,22 +416,34 @@ private struct RecipeForm: View {
     var body: some View {
         if store.access.allows(pack) {
             let keys = (try? recipe.parameters()) ?? []
-            let calculation = try? recipe.equation(fields)
-            let number = calculation.flatMap { model.engine.preview($0) }
+            let calculation = try? recipe.prepare(fields)
+            let number = calculation.flatMap { model.engine.preview($0.expression) }
             Form {
                 Section {
                     VStack(alignment: .leading, spacing: 12) {
-                        Label("Preview", systemImage: pack.icon)
-                            .font(.subheadline.weight(.semibold)).foregroundStyle(palette.glow)
                         let text = number.map { $0.displayed(places: places) + recipe.unit } ?? "—"
-                        Text(text)
-                            .font(.system(.largeTitle, design: .rounded, weight: .medium))
-                            .lineLimit(1).minimumScaleFactor(0.58).monospacedDigit()
-                            .contentTransition(.numericText())
-                            .animation(reduceMotion ? nil : .smooth(duration: 0.2), value: text)
+                        HStack(alignment: .center, spacing: 12) {
+                            if recipe.illustration != nil && !typeSize.isAccessibilitySize && text.count <= 12 {
+                                ZStack {
+                                    if let calculation, let answer = number?.scalar,
+                                       let sketch = recipe.sketch(calculation.numbers, answer: answer) {
+                                        RecipeIllustration(sketch: sketch)
+                                    }
+                                }.frame(width: 84, height: 68)
+                            }
+                            VStack(alignment: .trailing, spacing: 4) {
+                                Text("Preview").font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(palette.glow).accessibilityHidden(true)
+                                Text(text)
+                                    .font(.system(.largeTitle, design: .rounded, weight: .medium))
+                                    .lineLimit(1).minimumScaleFactor(0.55).monospacedDigit()
+                                    .contentTransition(.numericText())
+                                    .animation(reduceMotion ? nil : .smooth(duration: 0.2), value: text)
+                                    .accessibilityLabel("Preview " + text)
+                                    .accessibilityIdentifier("RecipePreview")
+                            }
                             .frame(maxWidth: .infinity, alignment: .trailing)
-                            .accessibilityLabel("Preview " + text)
-                            .accessibilityIdentifier("RecipePreview")
+                        }
                         Text(recipe.formula)
                             .font(.system(.callout, design: .monospaced)).textSelection(.enabled)
                             .foregroundStyle(palette.glow).fixedSize(horizontal: false, vertical: true)
@@ -412,6 +472,16 @@ private struct RecipeForm: View {
                                     }
                                     .accessibilityLabel(title)
                                     .accessibilityIdentifier("RecipeField." + key)
+                                if recipe.illustration == .split && key == "people",
+                                   let count = Int(fields[key] ?? ""), (1...1_000_000).contains(count) {
+                                    Stepper("Number of people", value: Binding(
+                                        get: { count },
+                                        set: { fields[key] = String($0); focused = nil; problem = nil }
+                                    ), in: 1...1_000_000)
+                                    .labelsHidden()
+                                    .accessibilityValue(String(count))
+                                    .accessibilityIdentifier("PeopleStepper")
+                                }
                             }
                         }
                     }

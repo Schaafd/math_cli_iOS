@@ -100,6 +100,16 @@ final class MathCLIUITests: XCTestCase {
         hit(app, "Recipe.Split evenly")
         XCTAssertTrue(app.buttons["ApplyRecipe"].waitForExistence(timeout: 6))
         capture("19-recipe")
+        let people = app.steppers["PeopleStepper"].firstMatch
+        XCTAssertTrue(people.waitForExistence(timeout: 6))
+        let amount = app.staticTexts["RecipePreview"]
+        people.buttons["Increment"].tap()
+        let splitFive = expectation(for: NSPredicate(format: "label CONTAINS %@", "16.8"), evaluatedWith: amount)
+        wait(for: [splitFive], timeout: 8)
+        capture("39-adjusted")
+        people.buttons["Decrement"].tap()
+        let splitFour = expectation(for: NSPredicate(format: "label CONTAINS %@", "21"), evaluatedWith: amount)
+        wait(for: [splitFour], timeout: 8)
         hit(app, "ApplyRecipe")
         hit(app, "ExecuteButton")
         let answer = app.buttons["LatestResult"]

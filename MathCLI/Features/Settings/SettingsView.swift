@@ -258,7 +258,7 @@ struct UpgradeView: View {
     @Environment(ProStore.self) private var store
     @Environment(\.palette) private var palette
     private let extras = [
-        ("square.stack.3d.up", "Guided calculation packs", "Geometry, data analysis and motion with editable inputs."),
+        ("square.stack.3d.up", "10 more guided calculators", "Geometry, data analysis and motion with editable inputs."),
         ("function", "Unlimited saved recipes", "Keep your own reusable formulas with named fields."),
         ("swatchpalette", "Three exclusive themes", "Graphite, Iris and Ochre.")
     ]

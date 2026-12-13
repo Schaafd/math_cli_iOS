@@ -16,6 +16,7 @@
 		E92A7AB8E8853EF4E3856349 /* WorkspaceGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9DB88A15DF9C15A28C2DC047 /* WorkspaceGeometry.swift */; };
 		D98D4BC147AAE91D4778F821 /* ResultChart.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8A33F18AC95A9565D1A4B62 /* ResultChart.swift */; };
 		15329BF76155C21D80BBD267 /* Recipes.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAAB8740638C2643C1C18512 /* Recipes.swift */; };
+		B054EC5129B94C53BF62FB06 /* RecipeSketch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 067A21921B5B4FDD894343B3 /* RecipeSketch.swift */; };
 		9C5A462C707CD9F3EF623591 /* Keypad.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E838473CF15A0CA85390E58 /* Keypad.swift */; };
 		4852C28467686B7A8266A078 /* Appearance.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3CE390250CD71BB644865EA1 /* Appearance.swift */; };
 		873BA23A65EBBB96298966D5 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 5674B697FF0560A7F292D9E5 /* PrivacyInfo.xcprivacy */; };
@@ -89,6 +90,7 @@
 		9DB88A15DF9C15A28C2DC047 /* WorkspaceGeometry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkspaceGeometry.swift; sourceTree = "<group>"; };
 		B8A33F18AC95A9565D1A4B62 /* ResultChart.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ResultChart.swift; sourceTree = "<group>"; };
 		DAAB8740638C2643C1C18512 /* Recipes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Recipes.swift; sourceTree = "<group>"; };
+		067A21921B5B4FDD894343B3 /* RecipeSketch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecipeSketch.swift; sourceTree = "<group>"; };
 		7E838473CF15A0CA85390E58 /* Keypad.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Keypad.swift; sourceTree = "<group>"; };
 		3CE390250CD71BB644865EA1 /* Appearance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Appearance.swift; sourceTree = "<group>"; };
 		5674B697FF0560A7F292D9E5 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = Resources/PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
@@ -469,6 +471,7 @@
 				9DB88A15DF9C15A28C2DC047 /* WorkspaceGeometry.swift */,
 				B8A33F18AC95A9565D1A4B62 /* ResultChart.swift */,
 				DAAB8740638C2643C1C18512 /* Recipes.swift */,
+				067A21921B5B4FDD894343B3 /* RecipeSketch.swift */,
 				7E838473CF15A0CA85390E58 /* Keypad.swift */,
 				EBB62DB52EB7CAD200DCAECA /* CalculatorView.swift */,
 				EBB62DB62EB7CAD200DCAECA /* CalculatorViewModel.swift */,
@@ -658,6 +661,7 @@
 				E92A7AB8E8853EF4E3856349 /* WorkspaceGeometry.swift in Sources */,
 				D98D4BC147AAE91D4778F821 /* ResultChart.swift in Sources */,
 				15329BF76155C21D80BBD267 /* Recipes.swift in Sources */,
+				B054EC5129B94C53BF62FB06 /* RecipeSketch.swift in Sources */,
 				9C5A462C707CD9F3EF623591 /* Keypad.swift in Sources */,
 				4852C28467686B7A8266A078 /* Appearance.swift in Sources */,
 				925A70066E1977B728C2952E /* TableLibrary.swift in Sources */,

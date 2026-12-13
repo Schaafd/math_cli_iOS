@@ -2,6 +2,7 @@ import StoreKit
 import StoreKitTest
 import UIKit
 import SwiftUI
+import SwiftData
 import XCTest
 @testable import MathCLI
 
@@ -69,10 +70,27 @@ final class ProTests: XCTestCase {
             XCTAssertEqual(cards.count, expected.count)
             for (card, answer) in zip(cards, expected) {
                 try card.readyToSave()
-                let command = try card.equation(card.example())
+                let inputs = try card.prepare(card.example())
+                XCTAssertNotNil(card.sketch(inputs.numbers, answer: answer))
+                let command = inputs.expression
                 XCTAssertEqual(try XCTUnwrap(engine.preview(command)?.scalar), answer, accuracy: 1e-10, card.name)
             }
         }
+    }
+
+    func testIllustrationsReflectTheNumbersWithoutRoundingTheAnswer() throws {
+        let split = RecipePack.essentials.cards[2]
+        for n in [1, 4, 5, 19, 100_000] {
+            let inputs = try split.prepare(["total": "84", "people": String(n)])
+            let result = try XCTUnwrap(OperationExecutor().preview(inputs.expression)?.scalar)
+            XCTAssertEqual(result, 84 / Double(n), accuracy: 1e-12)
+            XCTAssertEqual(split.sketch(inputs.numbers, answer: result),
+                           .portion(1 / Double(n), divisions: n <= 16 ? n : 0))
+        }
+        let triangle = RecipePack.geometry.cards[0]
+        let inputs = try triangle.prepare(["base": "4", "height": "3"])
+        XCTAssertEqual(triangle.sketch(inputs.numbers, answer: 5), .triangle(4, 3))
+        XCTAssertNil(Recipe("Groups", "{people}").sketch(["people": 4], answer: 4))
     }
 
     /// SKTestSession uses only the local fixture copied to this test bundle.
@@ -138,6 +156,21 @@ final class ProTests: XCTestCase {
                 .tint(finish.tint)
                 .frame(width: size.width, height: size.height)
             try await attachLayout(packs, size: size, name: "30-pro")
+            let configuration = ModelConfiguration(isStoredInMemoryOnly: true)
+            let container = try ModelContainer(for: Session.self, HistoryEntry.self, configurations: configuration)
+            let model = CalculatorViewModel(sessions: SessionManager(modelContext: container.mainContext))
+            for (pack, card, name) in [(RecipePack.geometry, 0, "37-triangle"),
+                                       (.analysis, 1, "38-zscore")] {
+                let form = NavigationStack { RecipeForm(recipe: pack.cards[card], pack: pack) }
+                    .environment(model)
+                    .environment(restored)
+                    .environment(\.palette, finish)
+                    .environment(\.colorScheme, .light)
+                    .environment(\.horizontalSizeClass, .compact)
+                    .tint(finish.tint)
+                    .frame(width: size.width, height: size.height)
+                try await attachLayout(form, size: size, name: name)
+            }
         }
         print("Local store: issuing a refund")
         try session.refundTransaction(identifier: UInt(transaction.id))
