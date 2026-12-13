@@ -13,25 +13,28 @@ struct CalculatorKeypad: View {
     let onSubmit: () -> Void
     let onType: () -> Void
 
-    private var science: Bool { selectedPanel == CalculatorInputPanel.scientific.rawValue }
-    private var extended: Bool { size.width >= 620 }
-    private var workbench: Bool { split && size.height >= 558 && size.width >= 272 && !extended }
-    private var showTray: Bool { !extended && !workbench && science && size.height >= 354 }
-    private var functionRows: [[String]] {
-        science ? [["asin", "acos", "atan", "!"], ["abs", "exp", ",", "^"]]
-                : [["sin", "cos", "tan", "x²"], ["ln", "log", "^", "%"]]
-    }
-    private var keypadSize: CGFloat { min(size.width, extended ? 900 : 510) }
-    private var space: CGFloat { min(13, max(5, round((size.height - 280) / 18 + 4))) }
-    private var tight: Bool { size.height < 340 }
+    @AppStorage("scienceLayer") private var selectedLayer = ScientificLayer.primary.rawValue
+    @AppStorage("scienceDegrees") private var degrees = false
+    @State private var showMemory = false
+
+    private var layer: ScientificLayer { ScientificLayer(rawValue: selectedLayer) ?? .primary }
+    private var automatic: Bool { size.width >= 620 || (split && size.height >= 558 && size.width >= 272) }
+    private var science: Bool { automatic || selectedPanel == CalculatorInputPanel.scientific.rawValue }
+    private var sideKeys: Bool { size.width >= 620 || (science && size.width >= 378 && size.height < 398) }
+    private var twoRows: Bool { science && !sideKeys && size.width >= 272 && size.height >= 398 }
+    private var strip: Bool { science && !sideKeys && !twoRows }
+    private var keypadSize: CGFloat { min(size.width, sideKeys ? 900 : 510) }
+    private var tight: Bool { size.height < 340 || (science && size.height < 440) }
     private var pad: CGFloat { tight ? 6 : 11 }
     private var toolHeight: CGFloat { tight ? 44 : 48 }
-    private var rowHeight: CGFloat {
-        let rows: CGFloat = workbench ? 7 : 5
-        let available = min(workbench ? 820 : 640, size.height) - 2 * pad - toolHeight
-            - rows * space - (showTray ? 44 + space : 0)
-        return min(94, max(44, floor(available / rows)))
+    private var rows: CGFloat { twoRows ? 7 : (strip ? 6 : 5) }
+    private var available: CGFloat { min(twoRows ? 820 : 640, size.height) - 2 * pad - toolHeight }
+    private var space: CGFloat {
+        let ideal = round((size.height - 280) / 18 + 4)
+        let horizontal: CGFloat = sideKeys ? (keypadSize - 36 - 265) / 6 : (keypadSize - 36 - 220) / 4
+        return max(5, min(13, horizontal, ideal, floor((available - 44 * rows) / rows)))
     }
+    private var rowHeight: CGFloat { min(94, max(44, floor(available / rows) - space)) }
 
     private let keypad = [
         ["AC", "()", "delete", "÷"],
@@ -40,14 +43,6 @@ struct CalculatorKeypad: View {
         ["1", "2", "3", "+"],
         ["±", "0", ".", "="]
     ]
-    private let scientific = [
-        ["sin", "cos", "tan"],
-        ["ln", "log", "exp"],
-        ["x²", "^", "!"],
-        ["asin", "acos", "atan"],
-        ["abs", "%", ","]
-    ]
-
     var body: some View {
         let rim = UnevenRoundedRectangle(topLeadingRadius: split ? 26 : 30,
                                           bottomLeadingRadius: split ? 26 : 0,
@@ -72,6 +67,7 @@ struct CalculatorKeypad: View {
         }
         .frame(width: size.width, height: size.height)
         .animation(reduceMotion ? nil : .snappy(duration: 0.22), value: science)
+        .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: selectedLayer)
     }
 
     /// A sliver of a window near an active fold should still have usable
@@ -91,6 +87,8 @@ struct CalculatorKeypad: View {
                     if columns > 1 { quickKey("ans", "Ans", label: "Previous answer") }
                 }
                 .foregroundStyle(palette.tint).buttonStyle(.plain)
+                layerMenu
+                scientificStrip.frame(height: 46)
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: 44), spacing: 5), count: columns), spacing: 5) {
                     ForEach(keys, id: \.self) { key in
                         keyButton(key, style: .forKey(key))
@@ -106,22 +104,25 @@ struct CalculatorKeypad: View {
     private var buttons: some View {
         VStack(spacing: space) {
             tools
-            if showTray { scientificStrip.frame(height: 44) }
-            if workbench {
-                ForEach(functionRows.indices, id: \.self) { row in
-                    HStack(spacing: space) {
-                        ForEach(functionRows[row], id: \.self) { key in
-                            keyButton(key, style: .function)
+            if strip { scientificStrip.frame(height: rowHeight) }
+            if twoRows {
+                VStack(spacing: space) {
+                    ForEach(0..<2, id: \.self) { row in
+                        HStack(spacing: space) {
+                            ForEach(0..<5, id: \.self) { column in
+                                keyButton(layer.keys[row * 5 + column], style: .function)
+                            }
                         }
+                        .frame(height: rowHeight)
                     }
-                    .frame(height: rowHeight)
                 }
+                .gesture(changeLayer)
             }
             ForEach(keypad.indices, id: \.self) { row in
                 HStack(spacing: space) {
-                    if extended {
-                        ForEach(scientific[row], id: \.self) { key in
-                            keyButton(key, style: .function)
+                    if sideKeys {
+                        ForEach(0..<2, id: \.self) { column in
+                            keyButton(layer.keys[row + 5 * column], style: .function)
                         }
                         Divider().frame(height: rowHeight * 0.65)
                     }
@@ -136,40 +137,127 @@ struct CalculatorKeypad: View {
         .padding(.vertical, pad)
     }
 
+    private func moveLayer(_ offset: Int) {
+        let all = ScientificLayer.allCases
+        let index = (all.firstIndex(of: layer) ?? 0) + offset
+        selectedLayer = all[(index + all.count) % all.count].rawValue
+    }
+
+    private var changeLayer: some Gesture {
+        DragGesture(minimumDistance: 24).onEnded { value in
+            let delta = value.translation
+            if abs(delta.width) > max(35, abs(delta.height) * 1.4) { moveLayer(delta.width < 0 ? 1 : -1) }
+        }
+    }
+
+    private var layerMenu: some View {
+        Menu {
+            Picker("Scientific layer", selection: $selectedLayer) {
+                ForEach(ScientificLayer.allCases) { item in Text(item.name).tag(item.rawValue) }
+            }
+            Button { model.sheet = .memory } label: { Label("Notebook memory", systemImage: "tray.full") }
+        } label: {
+            HStack(spacing: 4) {
+                Text(layer.title).font(.system(.subheadline, design: .rounded, weight: .bold))
+                    .lineLimit(1).minimumScaleFactor(0.68)
+                Image(systemName: "chevron.down").font(.caption2.bold())
+            }
+            .frame(minWidth: 44, minHeight: 44)
+            .padding(.horizontal, keypadSize >= 330 ? 6 : 0).fullControlArea()
+        }
+        .accessibilityLabel("Scientific layers")
+        .accessibilityValue(layer.name)
+        .accessibilityIdentifier("LayerPicker")
+    }
+
+    private var layerControls: some View {
+        HStack(spacing: 0) {
+            layerMenu
+            Button { moveLayer(1) } label: {
+                Image(systemName: "chevron.right").font(.subheadline.bold())
+                    .frame(width: 44, height: 44).fullControlArea()
+            }
+            .accessibilityLabel("Next function layer")
+            .accessibilityValue(layer.name)
+            .accessibilityIdentifier("NextLayer")
+        }
+        .controlGlass(dark: false, selected: true)
+    }
+
     private var tools: some View {
-        HStack(spacing: 2) {
-            if !extended {
-                Button {
-                    selectedPanel = (science ? CalculatorInputPanel.calculator : .scientific).rawValue
-                } label: {
-                    Text(workbench ? (science ? "1st" : "2nd") : (science ? "123" : "ƒx"))
-                        .font(.system(.headline, design: .rounded).weight(.semibold))
-                        .foregroundStyle(science ? palette.tint : palette.digit)
-                        .frame(minWidth: 48, minHeight: 36)
-                        .background(science ? palette.symbolKey : palette.utilityKey, in: Capsule())
-                        .frame(minHeight: 44)
-                        .fullControlArea()
-                }
-                .accessibilityLabel(workbench ? (science ? "First functions" : "Second functions") :
-                                      (science ? "Standard keypad" : "Scientific keypad"))
-                .accessibilityIdentifier("ToggleScience")
-            }
-            if science && !showTray && !extended && !workbench {
-                scientificStrip
-            } else {
-                Spacer(minLength: 0)
-                quickKey("ans", "Ans", label: "Previous answer")
-                quickKey("π", "π", label: "Pi")
-                if keypadSize >= 330 { quickKey("sqrt(", "√", label: "Square root") }
-                if !workbench && !extended && keypadSize > 459 {
-                    quickKey("^", "xʸ", label: "Raise to a power")
+        InstrumentControls {
+            HStack(spacing: 2) {
+                if !automatic {
+                    Button {
+                        selectedPanel = (science ? CalculatorInputPanel.calculator : .scientific).rawValue
+                    } label: {
+                        Text(science ? "123" : "ƒx")
+                            .font(.system(.headline, design: .rounded, weight: .semibold))
+                            .foregroundStyle(science ? palette.tint : palette.digit)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .padding(.horizontal, keypadSize >= 330 ? 4 : 0)
+                            .fullControlArea()
+                    }
+                    .controlGlass(dark: false, responsive: true, selected: science)
+                    .accessibilityLabel(science ? "Standard keypad" : "Scientific keypad")
+                    .accessibilityIdentifier("ToggleScience")
                 }
                 Spacer(minLength: 0)
+                if science {
+                    layerControls
+                    Spacer(minLength: 0)
+                    if layer == .memory && keypadSize >= 290 {
+                        Button { showMemory = true } label: {
+                            Text(model.sessions.currentSession?.calculatorMemory.map { "M " + OperationResult.format($0) } ?? "M —")
+                                .font(.system(.caption, design: .monospaced, weight: .bold)).lineLimit(1)
+                                .frame(minWidth: 44, minHeight: 44).fullControlArea()
+                        }
+                        .accessibilityLabel("Memory register")
+                        .accessibilityValue(model.sessions.currentSession?.calculatorMemory.map { String($0) } ?? "Empty")
+                        .alert("Notebook memory", isPresented: $showMemory) { Button("OK") {} } message: {
+                            Text(model.sessions.currentSession?.calculatorMemory.map { String($0) } ?? "Empty. Use MS to store the current value.")
+                        }
+                    } else {
+                        Button { degrees.toggle() } label: {
+                            Text(degrees ? "DEG" : "RAD").font(.system(.footnote, design: .monospaced, weight: .bold))
+                                .lineLimit(1).minimumScaleFactor(0.72)
+                                .frame(width: 44, height: 44).fullControlArea()
+                        }
+                        .accessibilityIdentifier("AngleUnit")
+                        .accessibilityLabel("Keypad angle unit")
+                        .accessibilityValue(degrees ? "Degrees" : "Radians")
+                        .accessibilityHint("Converts angles in new trigonometric key presses")
+                    }
+                    if keypadSize >= 330 && layer != .memory { quickKey("ans", "Ans", label: "Previous answer") }
+                    if keypadSize >= 460 { quickKey(",", ",", label: "Separate arguments") }
+                    Spacer(minLength: 0)
+                } else {
+                    quickKey("ans", "Ans", label: "Previous answer")
+                    quickKey("π", "π", label: "Pi")
+                    if keypadSize >= 330 { quickKey("sqrt(", "√", label: "Square root") }
+                    if keypadSize > 459 { quickKey("^", "xʸ", label: "Raise to a power") }
+                    Spacer(minLength: 0)
+                }
+                library
+                if keypadSize >= 620 {
+                    Spacer(minLength: 0)
+                    Button(action: onType) {
+                        Label("Type", systemImage: "keyboard").frame(minWidth: 44, minHeight: 44).fullControlArea()
+                    }
+                }
             }
+        }
+        .foregroundStyle(palette.tint)
+        .buttonStyle(.plain)
+        .frame(height: toolHeight)
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+    }
+
+    private var library: some View {
             Button { model.openCommands() } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "square.grid.2x2").font(.body.weight(.semibold))
-                    if keypadSize >= 320 && !typeSize.isAccessibilitySize && !(science && !showTray && !extended && !workbench) {
+                    if keypadSize >= (science ? 425 : 320) && !typeSize.isAccessibilitySize {
                         Text("Library").font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
                     }
                 }
@@ -193,17 +281,6 @@ struct CalculatorKeypad: View {
                 Button { model.sheet = .memory } label: { Label("Memory", systemImage: "tray.full") }
                 Button { model.sheet = .recipes } label: { Label("Recipes", systemImage: "function") }
             }
-            if extended {
-                Spacer(minLength: 0)
-                Button(action: onType) {
-                    Label("Type", systemImage: "keyboard").frame(minWidth: 44, minHeight: 44).fullControlArea()
-                }
-            }
-        }
-        .foregroundStyle(palette.tint)
-        .buttonStyle(.plain)
-        .frame(height: toolHeight)
-        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     }
 
     private func quickKey(_ key: String, _ title: String, label: String) -> some View {
@@ -221,8 +298,8 @@ struct CalculatorKeypad: View {
     private var scientificStrip: some View {
         ScrollView(.horizontal) {
             HStack(spacing: 5) {
-                ForEach(scientific.flatMap { $0 } + ["π", "√", "ans"], id: \.self) { key in
-                    Button { model.press(token(for: key)) } label: {
+                ForEach(layer.keys, id: \.self) { key in
+                    Button { perform(key) } label: {
                         Text(key)
                             .font(.system(.callout, design: .rounded, weight: .semibold))
                             .foregroundStyle(palette.tint)
@@ -242,7 +319,7 @@ struct CalculatorKeypad: View {
     private func keyButton(_ key: String, style: KeyRole) -> some View {
         Button {
             if key == "=" { onSubmit() }
-            else { model.press(token(for: key)) }
+            else { perform(key) }
         } label: {
             Group {
                 if key == "delete" {
@@ -251,8 +328,8 @@ struct CalculatorKeypad: View {
                     Image(systemName: systemName)
                         .font(.system(key == "±" ? .title3 : .title2, weight: .semibold))
                 } else {
-                    Text(key)
-                        .font(.system(style == .digit ? .title : .title3, design: .rounded,
+                    Text(key == "^" ? "xʸ" : key)
+                        .font(.system(style == .digit ? .title : (style == .function ? .body : .title3), design: .rounded,
                                       weight: style == .digit ? .medium : .semibold))
                         .monospacedDigit()
                         .lineLimit(1)
@@ -266,15 +343,12 @@ struct CalculatorKeypad: View {
         .buttonStyle(CalculatorKeyStyle(role: style, palette: palette,
                                         radius: max(13, min(22, rowHeight * 0.31))))
         .accessibilityLabel(label(for: key))
-        .accessibilityIdentifier(key == "=" ? "ExecuteButton" : "Key." + key)
+        .accessibilityIdentifier(key == "=" ? "ExecuteButton" : (style == .function ? "Science." : "Key.") + key)
     }
 
-    private func token(for key: String) -> String {
-        if key == "√" { return "sqrt(" }
-        if ["sin", "cos", "tan", "asin", "acos", "atan", "ln", "log", "exp", "abs"].contains(key) {
-            return key + "("
-        }
-        return key
+    private func perform(_ key: String) {
+        if ["MC", "MR", "M+", "M−", "MS"].contains(key) { model.memory(key) }
+        else { model.press(ScientificLayer.token(key, degrees: degrees)) }
     }
 
     private func label(for key: String) -> String {
@@ -282,7 +356,7 @@ struct CalculatorKeypad: View {
          "AC": "Clear display", "()": "Parentheses", "delete": "Backspace", "π": "Pi",
          ".": "Decimal point", "^": "Power", "x²": "Square", "!": "Factorial",
          "%": "Divide by one hundred", "=": "Calculate", "√": "Square root",
-         "ans": "Previous answer", ",": "Separate arguments"][key] ?? key
+         "ans": "Previous answer", ",": "Separate arguments"][key] ?? ScientificLayer.label(key)
     }
 }
 

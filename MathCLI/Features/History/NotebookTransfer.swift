@@ -62,6 +62,10 @@ struct MathCLISessionSnapshot: Codable {
     var values: [String: OperationResult]?
     var definitions: [String: UserFunction]?
     var draft: String?
+    // Optional so native backups predating the instruments remain readable.
+    // The terminal and Drive documents intentionally have no such fields.
+    var graphDraft: Data?
+    var calculatorMemory: Double?
     var clearedThroughSeconds: Double?
     var clearedCount: Int?
 
@@ -70,6 +74,8 @@ struct MathCLISessionSnapshot: Codable {
         self.values = VariableStore.shared.values(for: session.id, memory: session)
         self.definitions = FunctionRegistry.shared.functions(for: session.id, memory: session)
         self.draft = session.draft
+        self.graphDraft = session.graphDraft
+        self.calculatorMemory = session.calculatorMemory
         self.clearedThroughSeconds = session.clearedThrough?.timeIntervalSince1970
         self.id = session.id
         self.name = session.name
@@ -114,6 +120,9 @@ func makeMathCLIJSONDocument(from sessions: [Session], selected: UUID? = nil) th
     }
     let archive = MathCLISessionArchive(sessions: sessions, selected: selected)
     for item in archive.sessions {
+        if let data = item.graphDraft, GraphDraft.decode(data) == nil {
+            throw OperationError.invalidValue("A saved graph is unreadable. Check the graph before backing up.")
+        }
         guard !item.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               item.name.count <= 512, (item.draft?.utf8.count ?? 0) <= 65_536,
               item.commands.count <= 100_000, item.commands.allSatisfy({ $0.command.utf8.count <= 65_536 }),
@@ -219,6 +228,11 @@ enum NotebookTransfer {
             let session = Session(name: source.name, createdAt: source.createdAt, isActive: source.isActive || index == active)
             if let seconds = source.clearedThroughSeconds { session.clearedThrough = try timestamp(seconds) }
             session.draft = source.draft
+            if let data = source.graphDraft, GraphDraft.decode(data) == nil {
+                throw OperationError.importError("This archive contains an invalid graph")
+            }
+            session.graphDraft = source.graphDraft
+            session.calculatorMemory = source.calculatorMemory
             var values = source.values ?? [:]
             var definitions = source.definitions ?? [:]
             if index == 0 && source.values == nil {

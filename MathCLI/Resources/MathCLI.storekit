@@ -3,6 +3,21 @@
   "nonRenewingSubscriptions" : [],
   "products" : [
     {
+      "displayPrice" : "0.00",
+      "familyShareable" : false,
+      "internalID" : "EB2DC7A5",
+      "localizations" : [
+        {
+          "description" : "Try all Pro tools for seven days. No auto-renewal.",
+          "displayName" : "7-day Trial",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "com.codingzen.MathCLI.pro.trial7",
+      "referenceName" : "7-day Trial",
+      "type" : "NonConsumable"
+    },
+    {
       "displayPrice" : "9.99",
       "familyShareable" : false,
       "internalID" : "5D130CD2",

@@ -12,7 +12,7 @@ let package = Package(
             name: "MathCLITool",
             path: "MathCLI",
             exclude: ["App", "Features", "Models", "Resources/Assets.xcassets", "Resources/MathCLI.storekit",
-                      "Resources/PrivacyInfo.xcprivacy"],
+                      "Resources/PrivacyInfo.xcprivacy", "Resources/MathCLI.entitlements"],
             sources: ["Core", "Variables", "Functions", "Tool"],
             resources: [.copy("Resources/Commands.json")],
             swiftSettings: [.defaultIsolation(MainActor.self), .unsafeFlags(["-Xcc", "-DACCELERATE_NEW_LAPACK"])]

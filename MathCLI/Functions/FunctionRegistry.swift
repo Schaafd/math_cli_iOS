@@ -25,6 +25,7 @@ final class FunctionRegistry {
     static let shared = FunctionRegistry()
     private var session: UUID?
     private weak var memory: (any NotebookMemory)?
+    private var canWrite: (() -> Bool)?
     private var damaged = Set<UUID>()
     private var warning: String?
 
@@ -68,10 +69,11 @@ final class FunctionRegistry {
     }
 
     func setSession(_ id: UUID, memory: (any NotebookMemory)? = nil, reloading: Bool = false) {
-        guard reloading || session != id || memory !== self.memory else { return }
+        guard reloading || session != id || memory !== self.memory || (memory == nil && canWrite != nil) else { return }
         session = nil
         local = functions(for: id, memory: memory)
         self.memory = memory
+        canWrite = memory?.makeWriteCheck()
         session = id
     }
 
@@ -81,7 +83,7 @@ final class FunctionRegistry {
             defaults.set(legacy, forKey: legacyKey)
         }
         damaged.remove(id)
-        if session == id { session = nil; memory = nil; local.removeAll() }
+        if session == id { session = nil; memory = nil; canWrite = nil; local.removeAll() }
     }
 
     func getCurrentSession() -> UUID? { session }
@@ -114,6 +116,10 @@ final class FunctionRegistry {
     }
 
     private func save() {
+        guard canWrite?() != false else {
+            warning = "This notebook is no longer open. Reopen it to save functions."
+            return
+        }
         if let memory {
             do {
                 if damaged.contains(memory.id), let data = memory.definitionsData {

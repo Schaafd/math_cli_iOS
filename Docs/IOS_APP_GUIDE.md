@@ -7,7 +7,8 @@ A new notebook opens on the keypad. Tap `7 + 9 × 2 =` to get **25**. Type `× 4
 | Control | What it does |
 | --- | --- |
 | Keyboard beside the readout | Switch between typing and tapping. Press Go or the arrow to run a command. |
-| `ƒx` or `2nd` | Show more functions. Slide the scientific strip sideways for inverse trig, factorials and percent. Wide keypads lay out extra functions directly. |
+| `ƒx` | Show scientific keys. Tap the layer name, use the arrow or swipe the keys sideways. |
+| Graph icon | Plot and compare equations without changing the calculation in progress. |
 | `()` | Open or close a group. On the keypad, equals can close a valid unfinished group. |
 | `±` | Change the sign of the last operand, including an entire function or group. |
 | `Ans` | Insert the previous answer. A new calculation keeps its full precision. |
@@ -18,6 +19,32 @@ A new notebook opens on the keypad. Tap `7 + 9 × 2 =` to get **25**. Type `× 4
 | Sliders icon | Adjust appearance, layout, rounding, haptics, history and purchase settings. |
 
 Errors leave the expression in place. For example, enter `8 ÷ 0`, press equals, delete the zero and type `4`. The corrected result is **2**. Tap an error for the full message, editing or the command library. A failed calculation keeps the previous successful answer.
+
+## Use scientific keys
+
+Choose **1st** for trig, logs, squares and percent, or **2nd** for inverse trig, reciprocal and factorial. The six more specialized layers are **Powers**, **Hyp**, **Stats**, **Count**, **Const** and **Mem**. Enter comma-separated inputs for functions with multiple arguments. Try **Stats → mean → 2 , 4 , 9 → =** for 5.
+
+Switch **RAD** to **DEG** and enter **sin → 30 → =** for 0.5. The key writes `sin(to_radians(30))`, so an exported calculation still works in the terminal. Typed trig and graphs always use radians. The setting affects newly inserted keys only.
+
+**MS** stores the current number. **M+** and **M−** add or subtract, **MR** inserts the stored number and **MC** clears it. The register is per notebook. It is separate from the named variables in **Library → Memory**.
+
+## Graph equations
+
+Tap the graph beside the notebook name. On a very narrow screen, open the menu beside it. The first graph starts with `sin(x)`. Tap the pencil to replace it with `a*sin(x)+b` and choose **Save**. Scroll the equation list and slide **a** and **b**. Use `$name` for saved values. **Add → Cartesian** creates a second curve. Try `x^2-1`. Tap an equation to select it or use its eye to hide it.
+
+Drag to pan and pinch to zoom. **Trace** follows the selected curve. Use **Window** for exact bounds, including constants such as `2*pi`. **Analyze** looks for roots, extrema and intersections of Cartesian curves and estimates the slope or a definite integral. These are numerical estimates. Zoom into a region of interest to refine the search. **Table** supports a custom start and step and exports CSV. Share a graph image or choose **Graph options → Save curve to history** for a snapshot.
+
+Pro and the trial allow up to six curves. For a five-petal flower, choose **Polar** and enter `3*cos(5*theta)`. Add **Parametric** with `3*cos(t)` and `3*sin(t)` over 0 to `2*pi`. Use **Equal axis scale** to make the circle round. Your notebook keeps the editable graph on this device. Native backups keep the draft, while Drive and terminal exchange carry the history.
+
+## Use Siri and Spotlight
+
+Launch Math CLI once, then try “Calculate with Math CLI” followed by “15 times 8”. The English dictation shortcuts also recognize phrases like “twelve point five percent of eighty”, “sine of thirty degrees”, “five factorial”, “three quarters of eighty”, “mean of 2, 4 and 9” and “convert 32 degrees Fahrenheit to Celsius”. You can mix digits and number words. Keep each request short (up to 256 UTF-8 bytes). Shortcuts and Mac Services use the same parser. Try “Open graphs in Math CLI”, “Open scientific calculator in Math CLI”, “Find a command in Math CLI” or “Format an equation with Math CLI”. Open **Settings → Siri, Shortcuts and Spotlight** and tap **Next example** to see how the calculator interprets each phrase. Make a shortcut that accepts text, formats it and passes the output to another app. Shortcuts can run from a Home Screen icon, a share sheet or a supported Action button.
+
+Search Spotlight for **Graphing calculator**, **Scientific calculator** or a command such as **Mean**. Tap a command to open its reference directly. **Use example** puts the example in the calculator. Press equals to run it. Only the built-in catalog and these tools go into the local index. Quick calculations do not use your current answer, variables or files. Use the app for notebook work. If the system permits search indexing, **Refresh command index** rebuilds the entries and checks how many Spotlight can find.
+
+## Try and restore Pro
+
+Select **Start 7-day trial** from the welcome screen or the plan at the top of **Settings**. The current TestFlight products use the US storefront. The trial starts when Apple confirms the free purchase. You can continue free without signing in to sync. Check **Settings** for the end time. Nothing is charged automatically. Buy Pro once to keep full access. With the same App Store account, use **Restore Purchases** on another device. An active trial keeps its original end date. Existing lifetime owners already have every Pro tool.
 
 ## Type a command
 
@@ -90,13 +117,15 @@ Tap a graph to inspect it. Touch or drag on the plot for a reading. **Explore gr
 
 ## Sync over iCloud Drive
 
-1. Make a notebook archive first. On the Mac, enter `math sync on` to create **Math CLI** in iCloud Drive. Existing terminal notebooks go into that folder. Allow iCloud Drive to finish transferring them.
-2. Tap the notebook name on the calculator. Choose **iCloud Drive → Choose iCloud Drive folder**, browse to **iCloud Drive → Math CLI** and confirm the folder. Use a private folder. Anyone with access can read and change its files.
+1. Make a notebook archive first. On the Mac, run `math sync login` to check the system iCloud account. Enter `math sync on` to create **Math CLI** in iCloud Drive. Existing terminal notebooks go into that folder. Allow iCloud Drive to finish transferring them.
+2. Tap the notebook name on the calculator. Choose **iCloud Drive → Sign in with Apple → Choose iCloud Drive folder**, browse to **iCloud Drive → Math CLI** and confirm the folder. Use a private folder. Anyone with access can read and change its files.
 3. Try `math --notebook Garden 'width = 12'` and `math --notebook Garden 'width * 2'` on the Mac. On iPhone, choose **Sync now**, open Garden, enter `ans + 1` and expect 25. After the change arrives, run `math sync now` and `math --notebook Garden 'ans + 1'` on the Mac for 26.
+
+Only sync requires sign-in. Use the same private iCloud Drive account on both devices. Sign in with Apple stores an opaque Apple identifier in the device Keychain. No name or email is requested. The terminal checks the Mac’s existing iCloud identity. Reconnect older configurations explicitly. **Sign out and pause sync** disconnects the device and removes the login. Neither sign-out nor disconnect removes notebooks or changes StoreKit access.
 
 Math CLI checks the folder on return, after edits and every 30 seconds while the app is active. An idle terminal can refresh with `/sync now`. A successful check means the local folder is up to date. iCloud may still be transferring files. Work offline and reconnect later. If a file needs downloading, open Files or Finder to check its status, then retry.
 
-All connected notebooks include their calculations, results, bookmarks, previous answer, local variables and functions. Drafts, shared memory, settings, recipes and purchases stay separate. A calculation can still include a private value. Two notebooks with the same name stay separate. Repeated calculations are preserved individually. Concurrent changes to different values merge. If both sides changed one value offline, a logical counter and then device identifier break the tie. Check the history before relying on that value.
+All connected notebooks include their calculations, results, bookmarks, previous answer, local variables and functions. Unfinished expressions, editable graphs, calculator memory, shared values, settings, recipes and purchases stay separate. A calculation can still include a private value. Two notebooks with the same name stay separate. Repeated calculations are preserved individually. Concurrent changes to different values merge. If both sides changed one value offline, a logical counter and then device identifier break the tie. Check the history before relying on that value.
 
 Explicit deletions propagate. A change unseen by a device deleting a notebook can return as **Recovered notebook**. A missing file never requests deletion. Automatic pruning of previously synced history is disabled to protect other devices. Keep a backup. Use **Disconnect this device** and `math sync off` to stop syncing. Both leave local work and the Drive files in place. Reconnecting merges subsequent changes.
 
@@ -116,7 +145,7 @@ Tap the notebook name at the top. Each notebook keeps its own draft, history, fu
 | --- | --- |
 | Terminal session · JSON | Calculations, local variables, functions, answer and history in the Python CLI’s session format. |
 | Terminal with shared values · JSON | Also include shared variables and legacy shared functions, when available. |
-| Notebook archive · JSON | A native backup with drafts, bookmarks, typed results, charts and cleared-display position. |
+| Notebook archive · JSON | A native backup with calculator and graph drafts, calculator memory, bookmarks, typed results, charts and cleared-display position. |
 | Readable notes · Markdown | A human-readable transcript. |
 | Back up all notebooks | One native archive containing open and closed notebooks, including which one was selected. |
 
@@ -132,7 +161,9 @@ The sample of π under **Settings → Appearance** updates with your theme, numb
 
 Use `round 7.125 2` to change the value itself. The result is 7.12 because exact halfway cases round to the even digit. Like the terminal, the app rounds the underlying binary value. For example, `2.675` is stored just below the halfway point and `round 2.675 2` gives 2.67.
 
-**Settings → Layout** has three choices. Automatic adapts to available space. Duo prefers a left display and a right keypad when there is room. Stacked puts the keypad below the work where height permits. On a partially open iPhone Duo a reported fold takes priority over the layout preference. A vertical fold separates the two panes. A horizontal fold places controls below the result. Keep using the same draft as the window changes.
+On supported systems, **Settings → Workspace → Liquid Glass controls** changes the material on floating controls. Reduce Transparency and High Contrast keep controls solid. Reduce Motion disables the interactive glass response.
+
+**Settings → Workspace → Layout** has three choices. Automatic adapts to available space. Duo prefers a left display and a right keypad when there is room. Stacked puts the keypad below the work where height permits. On a partially open iPhone Duo a reported fold takes priority over the layout preference. A vertical fold separates the two panes. A horizontal fold places controls below the result. Keep using the same draft as the window changes.
 
 ## Protect saved work
 

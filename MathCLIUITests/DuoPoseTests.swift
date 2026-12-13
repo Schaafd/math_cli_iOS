@@ -130,8 +130,7 @@ final class DuoPoseTests: XCTestCase {
         XCTAssertGreaterThan(seven.frame.minY, tabletop.midY)
 
         hit(app, "Keyboard")
-        let tip = app.buttons["Continue"].firstMatch
-        if tip.waitForExistence(timeout: 2), tip.isHittable { tip.tap() }
+        dismissKeyboardTip(in: app)
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10))
         captureWindow(window, name: "40-duo-typing")
         XCTAssertTrue(field.isHittable)

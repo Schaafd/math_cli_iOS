@@ -6,13 +6,20 @@ from __future__ import annotations
 
 import json
 import os
-from pathlib import Path
-from shutil import copyfile
 import subprocess
 import sys
+from pathlib import Path
+from shutil import copyfile
 from tempfile import TemporaryDirectory
 
-from numeric_parity import CATALOG, compare, compare_expressions, compare_rounding, compare_statistics
+from mcp_exchange import compare_mcp
+from numeric_parity import (
+    CATALOG,
+    compare,
+    compare_expressions,
+    compare_rounding,
+    compare_statistics,
+)
 from table_parity import compare_tables
 from workflow_parity import compare_graphs, compare_math, compare_notebook
 
@@ -43,12 +50,12 @@ def compare_search(metadata, probe: Path, environment: dict[str, str]) -> None:
 
 
 def check(folder: Path) -> None:
+    import numpy as np
+    import pandas as pd
     from cli.command_engine import MathCommandEngine
     from core.plugin_manager import PluginManager
     from core.variables import get_variable_store
     from utils.sessions import SessionManager
-    import numpy as np
-    import pandas as pd
 
     manager = PluginManager()
     manager.discover_plugins()
@@ -140,6 +147,7 @@ def check(folder: Path) -> None:
     assert interactive.execute("double $width").result == 24
     drive.action(mac, recent, ["off"])
     print(f"Passed folder sync from Python to Swift and back, with history, bookmarks, rename, ans and {4 * len(expressions)} format checks")
+    compare_mcp(folder, probe)
     numbers = MathCommandEngine(manager, manager.get_operations_metadata(), record_history=False)
     covered = {"export_session", "import_session"}
     for suite in (

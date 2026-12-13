@@ -416,6 +416,37 @@ final class DisplayTests: XCTestCase {
         XCTAssertEqual(OperationResult.matrix([[1, 2], [3, 4]]).summary(places: 2), "Matrix · 2 × 2")
     }
 
+    func testMemoryIsLocalSupportsEditingAndRejectsInvalidDrafts() throws {
+        let manager = try makeManager()
+        let model = CalculatorViewModel(sessions: manager)
+        let first = try XCTUnwrap(manager.currentSession)
+        model.edit("3×(1+2)")
+        model.memory("MS")
+        XCTAssertEqual(first.calculatorMemory, 9)
+        XCTAssertEqual(model.input, "3×(1+2)")
+        XCTAssertTrue(model.history.entries.isEmpty)
+        model.edit("2")
+        model.memory("M−")
+        XCTAssertEqual(first.calculatorMemory, 7)
+        model.edit("1÷0")
+        model.memory("M+")
+        XCTAssertNotNil(model.error)
+        XCTAssertEqual(first.calculatorMemory, 7)
+        model.edit("2+")
+        model.memory("MR")
+        model.submit()
+        XCTAssertEqual(model.last?.result, "9")
+        model.memory("M+")
+        XCTAssertEqual(first.calculatorMemory, 16)
+        let other = manager.createSession(name: "Other")
+        manager.switchToSession(other)
+        XCTAssertNil(manager.currentSession?.calculatorMemory)
+        manager.switchToSession(first)
+        XCTAssertEqual(manager.currentSession?.calculatorMemory, 16)
+        model.memory("MC")
+        XCTAssertNil(first.calculatorMemory)
+    }
+
     func testKeypadAndErrorRecovery() throws {
         let manager = try makeManager()
         let vm = CalculatorViewModel(sessions: manager)
@@ -490,17 +521,51 @@ extension XCTestCase {
     /// Capture the production SwiftUI hierarchy at a specific window size.
     /// A hosted attachment is distinct from an XCUIScreen simulator capture.
     @MainActor
-    func attachLayout<Content: View>(_ view: Content, size: CGSize, name: String) async throws {
+    func attachLayout<Content: View>(_ view: Content, size: CGSize, name: String, scale: CGFloat = 2,
+                                     ready: ((UIImage) -> Bool)? = nil) async throws {
         let host = UIHostingController(rootView: view)
         host.safeAreaRegions = []
+        // A detached host can lay out static content without starting
+        // SwiftUI's .task. Give async views a real appearance lifecycle,
+        // preserving the requested viewport even in a larger iPad scene.
+        var window: UIWindow?
+        if ready != nil {
+            let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+            let scene = try XCTUnwrap(scenes.first { $0.activationState == .foregroundActive } ?? scenes.first)
+            let fixture = UIWindow(windowScene: scene)
+            let parent = UIViewController()
+            fixture.rootViewController = parent
+            parent.addChild(host)
+            parent.view.addSubview(host.view)
+            host.didMove(toParent: parent)
+            fixture.isHidden = false
+            window = fixture
+        }
+        defer {
+            window?.isHidden = true
+            window?.rootViewController = nil
+        }
         host.view.frame = CGRect(origin: .zero, size: size)
         host.view.setNeedsLayout()
         host.view.layoutIfNeeded()
         try await Task.sleep(for: .milliseconds(160))
         let format = UIGraphicsImageRendererFormat()
-        format.scale = 2
-        let image = UIGraphicsImageRenderer(size: size, format: format).image { _ in
-            host.view.drawHierarchy(in: host.view.bounds, afterScreenUpdates: true)
+        format.scale = scale
+        let renderer = UIGraphicsImageRenderer(size: size, format: format)
+        func capture() -> UIImage {
+            host.view.layoutIfNeeded()
+            return renderer.image { _ in
+                host.view.drawHierarchy(in: host.view.bounds, afterScreenUpdates: true)
+            }
+        }
+        var image = capture()
+        if let ready {
+            let deadline = ContinuousClock.now + .seconds(8)
+            while !ready(image) && ContinuousClock.now < deadline {
+                try await Task.sleep(for: .milliseconds(100))
+                image = capture()
+            }
+            XCTAssertTrue(ready(image), "\(name) did not render the expected content")
         }
         let attachment = XCTAttachment(image: image)
         attachment.name = name

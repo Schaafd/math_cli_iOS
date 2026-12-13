@@ -7,6 +7,30 @@ import CoreTransferable
 @testable import MathCLI
 
 @MainActor
+private final class TestCredentials: SyncCredentials {
+    var identifier: String? = "test-user"
+    var authorized = true
+    var locked = false
+    var pauseNext = false
+    var pending: CheckedContinuation<Bool, Never>?
+    var duringCheck: (() throws -> Void)?
+    func load() throws -> String? { identifier }
+    func store(_ value: String?) throws {
+        if locked { throw SyncIdentity.Problem.keychain }
+        identifier = value
+    }
+    func verify(_ value: String) async throws -> Bool {
+        let answer = authorized && value == "test-user"
+        try duringCheck?()
+        if pauseNext {
+            pauseNext = false
+            return await withCheckedContinuation { pending = $0 }
+        }
+        return answer
+    }
+}
+
+@MainActor
 final class DriveAndPaperTests: XCTestCase {
     private var retained: [ModelContainer] = []
 
@@ -17,7 +41,7 @@ final class DriveAndPaperTests: XCTestCase {
         let suite = "TestDrive." + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         addTeardownBlock { UserDefaults.standard.removePersistentDomain(forName: suite) }
-        return SessionManager(modelContext: container.mainContext, defaults: defaults)
+        return SessionManager(modelContext: container.mainContext, defaults: defaults, credentials: TestCredentials())
     }
 
     private func temporaryDirectory() throws -> URL {
@@ -25,6 +49,119 @@ final class DriveAndPaperTests: XCTestCase {
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         addTeardownBlock { try FileManager.default.removeItem(at: url) }
         return url
+    }
+
+    func testUnsignedAndRevokedAccountsCannotStartSyncOrReadTheFolder() async throws {
+        let config = ModelConfiguration(isStoredInMemoryOnly: true)
+        let container = try ModelContainer(for: Session.self, HistoryEntry.self, configurations: config)
+        let credentials = TestCredentials()
+        credentials.identifier = nil
+        let work = SessionManager(modelContext: container.mainContext, credentials: credentials)
+        let folder = try temporaryDirectory()
+        let model = CalculatorViewModel(sessions: work)
+        model.edit("7 × 8")
+        model.submit()
+        XCTAssertEqual(model.last?.result, "56")
+        do {
+            try await work.drive.synchronize(in: folder)
+            XCTFail("A signed-out user must not upload")
+        } catch SyncIdentity.Problem.signInRequired {}
+        XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath: folder.path).isEmpty)
+        try await work.drive.authorize("test-user")
+        try await work.drive.synchronize(in: folder)
+        XCTAssertTrue(work.drive.account.signedIn)
+        let before = try DriveFiles(folder: folder).read()
+        XCTAssertEqual(before.count, 1)
+        credentials.authorized = false
+        model.edit("ans + 1")
+        model.submit()
+        do {
+            try await work.drive.synchronize(in: folder)
+            XCTFail("A revoked user must not upload")
+        } catch SyncIdentity.Problem.signInRequired {}
+        XCTAssertNil(credentials.identifier)
+        XCTAssertFalse(work.drive.account.signedIn)
+        XCTAssertEqual(model.last?.result, "57")
+        XCTAssertEqual(try DriveFiles(folder: folder).read(), before)
+        credentials.authorized = true
+        try await work.drive.authorize("test-user")
+        work.drive.signOut()
+        XCTAssertFalse(work.drive.account.signedIn)
+        XCTAssertNil(credentials.identifier)
+        XCTAssertFalse(work.drive.connected)
+        XCTAssertEqual(model.last?.result, "57")
+    }
+
+    func testOfflineChecksPauseSyncAndLateRepliesCannotReverseSignOut() async throws {
+        let credentials = TestCredentials()
+        let account = SyncIdentity(credentials: credentials)
+        await account.refresh()
+        XCTAssertTrue(account.signedIn)
+        credentials.duringCheck = { throw URLError(.notConnectedToInternet) }
+        await account.refresh()
+        XCTAssertFalse(account.signedIn)
+        XCTAssertNotNil(account.issue)
+        XCTAssertEqual(credentials.identifier, "test-user")
+        credentials.duringCheck = nil
+        await account.refresh()
+        XCTAssertTrue(account.signedIn)
+        XCTAssertNil(account.issue)
+
+        // Deliver an authorization response calculated before sign-out.
+        credentials.duringCheck = { [weak account] in account?.signOut() }
+        await account.refresh()
+        XCTAssertFalse(account.signedIn)
+        XCTAssertNil(credentials.identifier)
+        do {
+            try await account.authorize("test-user")
+            XCTFail("The old response must not save the identifier again")
+        } catch SyncIdentity.Problem.signInRequired {}
+        XCTAssertFalse(account.signedIn)
+        XCTAssertFalse(account.checking)
+        XCTAssertNil(credentials.identifier)
+    }
+
+    func testExpiredChecksAndLockedKeychainCannotReconnectAnOldAccount() async throws {
+        let suite = "MathCLI.Offline." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let credentials = TestCredentials()
+        defaults.set(Data([1]), forKey: "MathCLI.DriveBookmark")
+        let drive = NotebookDrive(defaults: defaults, credentials: credentials)
+        credentials.pauseNext = true
+        let checking = Task { await drive.check() }
+        let deadline = ContinuousClock.now + .seconds(3)
+        while credentials.pending == nil && ContinuousClock.now < deadline { await Task.yield() }
+        let reply = try XCTUnwrap(credentials.pending)
+        credentials.pending = nil
+        XCTAssertTrue(drive.busy)
+        await drive.account.refresh()
+        credentials.duringCheck = { throw URLError(.notConnectedToInternet) }
+        await drive.account.refresh()
+        XCTAssertFalse(drive.account.signedIn)
+        reply.resume(returning: true)
+        await checking.value
+        XCTAssertFalse(drive.account.signedIn)
+        XCTAssertNotNil(drive.account.issue)
+
+        credentials.duringCheck = nil
+        try await drive.authorize("test-user")
+        XCTAssertTrue(drive.account.signedIn)
+        XCTAssertFalse(drive.connected)
+        XCTAssertNil(defaults.data(forKey: "MathCLI.DriveBookmark"))
+        credentials.locked = true
+        drive.signOut()
+        XCTAssertFalse(drive.account.signedIn)
+        XCTAssertNotNil(drive.account.issue)
+        let reopened = NotebookDrive(defaults: defaults, credentials: credentials)
+        await reopened.account.refresh()
+        XCTAssertFalse(reopened.account.signedIn)
+        credentials.locked = false
+        await reopened.account.refresh()
+        XCTAssertFalse(reopened.account.signedIn)
+        XCTAssertNil(credentials.identifier)
+        try await reopened.authorize("test-user")
+        XCTAssertTrue(reopened.account.signedIn)
     }
 
     func testARealDeviceReplicaCanContinueInTheTerminal() async throws {
@@ -72,7 +209,7 @@ final class DriveAndPaperTests: XCTestCase {
             let store = try ModelContainer(for: Session.self, HistoryEntry.self,
                                            configurations: ModelConfiguration(url: file))
             let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-            let manager = SessionManager(modelContext: store.mainContext, defaults: defaults)
+            let manager = SessionManager(modelContext: store.mainContext, defaults: defaults, credentials: TestCredentials())
             bookID = try XCTUnwrap(manager.currentSession).id
             writer = manager.drive.writer
             manager.history.addEntry(command: "2 * 3", result: "6", value: .integer(6))
@@ -93,7 +230,7 @@ final class DriveAndPaperTests: XCTestCase {
         let reopened = try ModelContainer(for: Session.self, HistoryEntry.self,
                                          configurations: ModelConfiguration(url: file))
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        let manager = SessionManager(modelContext: reopened.mainContext, defaults: defaults)
+        let manager = SessionManager(modelContext: reopened.mainContext, defaults: defaults, credentials: TestCredentials())
         XCTAssertEqual(manager.drive.writer, writer)
         XCTAssertEqual(manager.currentSession?.id, bookID)
         XCTAssertNotNil(manager.currentSession?.syncData)

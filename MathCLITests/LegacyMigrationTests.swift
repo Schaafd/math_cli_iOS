@@ -46,6 +46,49 @@ private enum OriginalModels {
 
 @MainActor
 final class LegacyMigrationTests: XCTestCase {
+    func testLateWritesNeverUseATombstoneOrFallBackToLegacyDefaults() throws {
+        let suite = "MathCLI.Detached." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let values = VariableStore(defaults: defaults)
+        let functions = FunctionRegistry(defaults: defaults)
+        let config = ModelConfiguration(isStoredInMemoryOnly: true)
+        let store = try ModelContainer(for: Session.self, HistoryEntry.self, configurations: config)
+        let row = Session(name: "Offline")
+        let context = store.mainContext
+        context.insert(row)
+        try context.save()
+        let id = row.id
+        values.setSession(id, memory: row)
+        functions.setSession(id, memory: row)
+        values.set(name: "ans", value: .integer(42))
+        functions.define(name: "saved", parameters: ["x"], body: "x+2")
+        let answer = try XCTUnwrap(row.answerData)
+        let definitions = try XCTUnwrap(row.definitionsData)
+        row.syncDeleted = true
+        values.set(name: "ans", value: .integer(19))
+        functions.define(name: "late", parameters: ["x"], body: "x+3")
+        XCTAssertEqual(row.answerData, answer)
+        XCTAssertEqual(row.definitionsData, definitions)
+        XCTAssertNotNil(values.takeWarning())
+        XCTAssertNotNil(functions.takeWarning())
+        context.delete(row)
+        try context.save()
+        withExtendedLifetime(row) {
+            values.set(name: "hidden", value: .integer(2))
+            functions.clearSessionFunctions()
+            XCTAssertNotNil(values.takeWarning())
+            XCTAssertNotNil(functions.takeWarning())
+        }
+        XCTAssertTrue((defaults.persistentDomain(forName: suite) ?? [:]).isEmpty)
+        values.setSession(id)
+        functions.setSession(id)
+        values.set(name: "ans", value: .integer(3))
+        functions.define(name: "again", parameters: ["x"], body: "x+4")
+        XCTAssertEqual(VariableStore(defaults: defaults).values(for: id)["ans"]?.scalar, 3)
+        XCTAssertEqual(FunctionRegistry(defaults: defaults).functions(for: id)["again"]?.body, "x+4")
+    }
+
     func testUpgradeRetainsAnExistingNotebookAndBookmark() throws {
         let id = UUID()
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(id.uuidString, isDirectory: true)

@@ -3,6 +3,7 @@ import Observation
 
 enum WorkspaceSheet: Identifiable {
     case notebooks, history, settings, commands, memory, recipes, pro, detail(UUID), share([SharedCalculation])
+    case reference(String)
 
     var id: String {
         switch self {
@@ -10,6 +11,7 @@ enum WorkspaceSheet: Identifiable {
         case .history: "history"
         case .settings: "settings"
         case .commands: "commands"
+        case .reference(let name): "command." + name
         case .memory: "memory"
         case .recipes: "recipes"
         case .pro: "pro"
@@ -49,152 +51,13 @@ extension OperationResult {
     }
 }
 
-/// Keypad input stays valid as calculator language. A hardware keyboard,
-/// pasted command, recipe and keypad all go through the same execution path.
-enum KeypadEdit {
-    private static let operators = "+-−*/×÷^%"
-    private static let endings = ")π!"
-    private static let functions = ["sqrt", "ln", "log", "sin", "cos", "tan", "abs", "exp", "asin", "acos", "atan"]
-
-    /// “7 -3” has a subtraction, but “multiply 7 -3” has a negative
-    /// argument. Only inspect the current expression on this ambiguous path.
-    private static func isUnarySign(after prefix: Substring) -> Bool {
-        guard let previous = prefix.last else { return true }
-        if !previous.isWhitespace { return operators.contains(previous) || "(,[=|".contains(previous) }
-        let boundary = prefix.lastIndex { $0 == "=" || $0 == "|" }
-        let start = boundary.map { prefix.index(after: $0) } ?? prefix.startIndex
-        let left = prefix[start...].trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !left.isEmpty else { return true }
-        if CommandText.valid(left) {
-            let command = OperationRegistry.shared.getOperation(name: left)
-            if command?.arguments.isEmpty == false || FunctionRegistry.shared.exists(name: left) { return true }
-        }
-        return (try? Formula.parse(completed(left))) == nil
-    }
-
-    /// Keep a signed value, function call, parenthesized expression or
-    /// scientific-notation literal together when applying a postfix key.
-    private static func operandStart(in text: String) -> String.Index {
-        var start = text.endIndex
-        var depth = 0
-        while start > text.startIndex {
-            let i = text.index(before: start)
-            let c = text[i]
-            if c == ")" { depth += 1 }
-            else if c == "(" && depth > 0 { depth -= 1 }
-            else if depth == 0 && (operators.contains(c) || "(,[=|".contains(c) || c.isWhitespace) {
-                let prefix = text[..<i]
-                if "+-−".contains(c), let e = prefix.last, "eE".contains(e),
-                   prefix.dropLast().last?.isNumber == true { start = i; continue }
-                if "-−".contains(c), isUnarySign(after: prefix) { return i }
-                break
-            }
-            start = i
-        }
-        return start
-    }
-
-    private static func changingSign(of text: String, continueAnswer: Bool) -> String {
-        guard !text.isEmpty else { return continueAnswer ? "−ans" : "−" }
-        let start = operandStart(in: text)
-        var output = text
-        if start < text.endIndex, "-−".contains(text[start]) { output.remove(at: start) }
-        else { output.insert("−", at: start) }
-        return output
-    }
-
-    /// Equals on the numeric keypad completes an unfinished group when the
-    /// result would be a valid expression. Typed commands keep strict syntax.
-    static func completed(_ input: String) -> String {
-        guard input.utf8.count <= 8192, input.contains("(") else { return input }
-        let depth = input.reduce(0) { $0 + ($1 == "(" ? 1 : ($1 == ")" ? -1 : 0)) }
-        guard (1...48).contains(depth) else { return input }
-        let candidate = input + String(repeating: ")", count: depth)
-        return (try? Formula.parse(candidate)) == nil ? input : candidate
-    }
-
-    static func insert(_ key: String, into source: String, continueAnswer: Bool) -> String {
-        var text = source
-        let last = text.last ?? " "
-        if key == "AC" { return "" }
-        if key == "delete" {
-            let tokens = functions.map { $0 + "(" } + ["ans"]
-            for token in tokens where text.hasSuffix(token) {
-                let start = text.dropLast(token.count)
-                if let previous = start.last, previous.isLetter || previous == "_" { continue }
-                return String(start)
-            }
-            return String(text.dropLast())
-        }
-        if key == "±" {
-            return changingSign(of: text, continueAnswer: continueAnswer)
-        }
-        let word = text.reversed().prefix { $0.isLetter || $0.isNumber || $0 == "_" }
-        let symbol = !word.isEmpty && (text.dropLast(word.count).last == "$" ||
-            ["ans", "pi", "e"].contains(String(word.reversed())))
-        let imaginary = "jJ".contains(last) && text.dropLast().last.map { $0.isNumber || $0 == "." } == true
-        let endsValue = last.isNumber || endings.contains(last) || imaginary || symbol || last == "."
-        if key == "()" {
-            let depth = text.reduce(0) { $0 + ($1 == "(" ? 1 : ($1 == ")" ? -1 : 0)) }
-            if endsValue && depth > 0 { return text + ")" }
-            return text + (endsValue ? "×(" : "(")
-        }
-        if key != "%", key.count == 1, let symbol = key.first, operators.contains(symbol) {
-            if text.isEmpty {
-                if continueAnswer { return "ans" + key }
-                return symbol == "−" || symbol == "-" ? key : ""
-            }
-            if operators.contains(last) {
-                if (symbol == "−" || symbol == "-") && "×÷*/^".contains(last) { return text + key }
-                if text.count == 1 { return text }
-                text.removeLast()
-                if "-−".contains(last), let previous = text.last, operators.contains(previous) {
-                    text.removeLast()
-                }
-            }
-            return text + key
-        }
-        if key == "x²" || key == "!" || key == "%" {
-            if text.isEmpty && continueAnswer { text = "ans" }
-            else if !endsValue { return text }
-            let start = operandStart(in: text)
-            let operand = text[start...]
-            let prefix = text[..<start]
-            // 1 ÷ 50% means 1 ÷ (50 ÷ 100). Appending ÷100 to the
-            // expression would divide the whole result by 100 instead.
-            if key == "%" { return "\(prefix)(\(operand)÷100)" }
-            // Group the completed square. A following factorial should
-            // calculate (2^2)! = 24, and a digit should start a new factor.
-            let signed = operand.first.map { "-−".contains($0) } ?? false
-            let base = signed ? "(\(operand))" : String(operand)
-            if key == "x²" { return "\(prefix)(\(base)^2)" }
-            return "\(prefix)\(base)!"
-        }
-        if key == "." {
-            if endings.contains(last) || imaginary || symbol { return text + "×0." }
-            let trailing = text.reversed().prefix { $0.isNumber || $0 == "." }
-            if trailing.contains(".") { return text }
-            return text + (trailing.isEmpty ? "0." : ".")
-        }
-        if key.first?.isNumber == true {
-            if endings.contains(last) || imaginary || symbol { return text + "×" + key }
-            if text == "0" { return key }
-            return text + key
-        }
-        if key.hasSuffix("("), text.isEmpty && continueAnswer { return key + "ans)" }
-        if key == "π" || key == "ans" || key.hasSuffix("(") {
-            return text + (endsValue ? "×" : "") + key
-        }
-        return text + key
-    }
-}
-
 @MainActor
 @Observable
 final class CalculatorViewModel {
     let sessions: SessionManager
     let engine = OperationExecutor()
     var sheet: WorkspaceSheet?
+    var graphing = false
     var error: String?
     private(set) var previewSteps: [OperationExecutor.PreviewStep] = []
     var preview: OperationResult? { previewSteps.last?.result }
@@ -203,6 +66,7 @@ final class CalculatorViewModel {
     private(set) var failure = 0
     var commandFilter = ""
     var requestKeyboard = 0
+    var dismissKeyboard = 0
     var copied = false
     private let defaults: UserDefaults
 
@@ -241,7 +105,7 @@ final class CalculatorViewModel {
     func refreshPreview() {
         let source = input.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !source.isEmpty, error == nil, Double(source) == nil else { previewSteps = []; return }
-        previewSteps = engine.previewSteps(source)
+        previewSteps = engine.previewSteps(KeypadEdit.completed(source))
     }
 
     func resetForSession() {
@@ -261,6 +125,18 @@ final class CalculatorViewModel {
             let hasAnswer = input.isEmpty && last != nil && engine.lastResult.isNumericAnswer
             edit(KeypadEdit.insert(key, into: input, continueAnswer: hasAnswer))
         }
+    }
+
+    func memory(_ key: String) {
+        guard let session = sessions.currentSession else { return }
+        let old = session.calculatorMemory
+        keyPress &+= 1
+        error = nil
+        do {
+            if key == "MR" { edit(try KeypadEdit.recall(old, into: input)); return }
+            session.calculatorMemory = try KeypadEdit.memory(key, current: old, input: input, engine: engine)
+            history.saveHistory()
+        } catch { self.error = error.localizedDescription }
     }
 
     func clearDisplay() {

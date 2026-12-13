@@ -1,6 +1,6 @@
 # Terminal compatibility
 
-The reference is [Schaafd/math_cli at 921731d](https://github.com/Schaafd/math_cli/tree/921731d57d9d0ff609a5fdd8433b989b0523397e). The iPhone app implements the calculation language natively. The catalog is shared as generated metadata. There is no Python process on the phone.
+The reference is [Schaafd/math_cli at a8e0b37](https://github.com/Schaafd/math_cli/tree/a8e0b378962ce1e5f05254a1ae847947c2486e49). The iPhone app implements the calculation language natively. The catalog is shared as generated metadata. There is no Python process on the phone.
 
 ## What is tested
 
@@ -19,6 +19,7 @@ The reference is [Schaafd/math_cli at 921731d](https://github.com/Schaafd/math_c
 | Graphs | Nine charts render in the CLI. Native plot kinds, samples and applicable fits are checked against their data. Each platform draws its own chart. |
 | Notebook operations | 31 connected steps check variables, functions, files, local script scope, error recovery and verbose output. |
 | Sync and sharing | A terminal session crosses a coordinated folder to Swift, continues there, and returns with a new bookmark, name and answer. Each simulator also sends a native Drive replica to Python. 36 examples in four formats give 144 comparisons, including signed and nested exponents. |
+| Local MCP | The installed stdio server picks up a Terminal notebook and runs a function. Swift renames the notebook, bookmarks a row and updates the answer. The client refreshes twice, checks for duplicates, exports the bookmark and returns the notebook to Terminal. A scratch client must reject access. The test uses a temporary home and folder. |
 | File exchange | A Python session is exported, read and extended by the native engine, then imported by the Python CLI. Ten history entries, typed prime factors, a variable, a function, the previous answer, a NumPy matrix, an indexed pandas table and a Series are checked. |
 | Simulator return | Each simulator opens a [session from the CLI](../MathCLITests/Fixtures/Bridge.json) in the app model, continues from 24 to 25 and exports it. Python reopens each file and checks that the next answer is 26. It also checks ten history entries, two functions, prime factors and a matrix. The default Files export is checked for the exact set of local values. A separate command export verifies inclusion of shared values. |
 | iOS persistence | Separate tests exercise SwiftData migration, legacy defaults, native and terminal notebook restoration, bookmarks, drafts, history retention and opening malformed input. |
@@ -45,12 +46,18 @@ Transfer the JSON using Files. Tap the notebook name → **Import notebook** on 
 | `export_session file.json` | Includes currently visible shared values, like `export_vars`. Check the contents before sharing. `markdown` and `latex` are also available as the final format argument. |
 | Import notebook | Always creates a new notebook, with a unique name and identifiers. It checks data before inserting and never replays history. |
 | `import_session file.json` | With history, opens a separate notebook in the app. With no history, merges variables and functions into the current notebook. Passing `false` for a workspace-only file replaces local definitions and values. |
-| Notebook archive · JSON | Phone-specific backup of one or more notebooks. Preserves the selected notebook, open and closed state, drafts, clear-display position, bookmarks, typed values, definitions and saved graph samples. |
+| Notebook archive · JSON | Phone-specific backup of one or more notebooks. Preserves the selected notebook, open and closed state, drafts, editable graphs, the calculator memory register, clear-display position, bookmarks, typed values, definitions and saved graph samples. |
 | Tables and scripts | Save open tables separately with `save_data`. Transfer script files explicitly. Opening a notebook does not execute a script. |
 
 An imported session keeps the file’s execution order. A script can emit several results at the same time, and wall clocks can move backwards. The app preserves the original timestamps for display and records the execution order separately. The same order drives the calculator tape, history, archives and return to the terminal.
 
 A notebook archive covers notebook contents. Global preferences, personal recipe collections, shared bindings, live table handles and StoreKit rights are separate. Export shared values explicitly when needed. File imports create independent copies. [Opt-in folder sync](IOS_APP_GUIDE.md#sync-over-icloud-drive) uses stable IDs, per-field logical clocks and separate files for each writer. It checks the folder while the app is active. The provider handles network delivery. Tests exercise disposable folders and do not establish delivery through a particular Apple account.
+
+## Device-specific tools
+
+- Degree keys write explicit conversion expressions such as `sin(to_radians(30))`. Bare trig stays in radians across devices. The calculator memory register and live graph draft travel in a native backup only. Save a curve to history to keep a snapshot. Editable curves, window settings and local memory never alter the portable session format.
+- The command catalog and two calculator destinations are indexed locally for Spotlight. Siri and Services evaluate a short, isolated expression with no active notebook. Full command execution through MCP runs in the [terminal installation](https://github.com/Schaafd/math_cli/blob/a8e0b378962ce1e5f05254a1ae847947c2486e49/docs/local-mcp.md) with explicit access.
+- On iPhone and iPad, Sign in with Apple gates folder access in the sync interface. On macOS, the terminal checks the system iCloud identity before exchanging iCloud Drive files. These are separate from the App Store account that restores trial and lifetime purchases. No login is required for local work, manual file import or export.
 
 ## Expected differences
 

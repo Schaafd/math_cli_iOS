@@ -10,6 +10,7 @@ struct CalculatorView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @AppStorage("workspaceMode") private var mode = WorkspaceMode.automatic.rawValue
     @AppStorage("calculatorPanelHeight") private var padHeight = 0.0
+    @AppStorage("calculatorInputPanel") private var selectedPanel = CalculatorInputPanel.calculator.rawValue
     @AppStorage("enableSuggestions") private var suggestions = true
     @AppStorage("decimalPlaces") private var places = 10
     @AppStorage("calculatorTextFont") private var font = MathCLITextFont.rounded.rawValue
@@ -50,6 +51,10 @@ struct CalculatorView: View {
         .background(palette.screen.ignoresSafeArea())
         .tint(palette.glow)
         .onChange(of: sessions.currentSession?.id) { _, _ in model.resetForSession() }
+        .onChange(of: model.dismissKeyboard) { _, _ in
+            keyboardRequest?.cancel()
+            typing = false
+        }
         .onChange(of: model.requestKeyboard) { _, _ in
             keyboardRequest?.cancel()
             keyboardRequest = Task {
@@ -93,9 +98,12 @@ struct CalculatorView: View {
         #if DEBUG
         if let testDivisions { folds = testDivisions }
         #endif
+        let autoScience = selectedPanel == CalculatorInputPanel.scientific.rawValue && padHeight == 0 &&
+            proxy.size.width < 620 && proxy.size.height >= 620
         return WorkspaceGeometry.resolve(size: proxy.size, regular: sizeClass == .regular,
                                          mode: WorkspaceMode(rawValue: mode) ?? .automatic,
-                                         typing: typing, divisions: folds, preferredHeight: padHeight)
+                                         typing: typing, divisions: folds,
+                                         preferredHeight: autoScience ? min(522, max(428, proxy.size.height * 0.60)) : padHeight)
     }
 
     private func screen(size: CGSize, separateControls: Bool) -> some View {
@@ -112,7 +120,11 @@ struct CalculatorView: View {
             return value.displayed(places: places)
         }
         return VStack(spacing: 0) {
-            if !hideHeader { header(inset: inset, narrow: size.width < 225).padding(.top, compact ? 0 : 4) }
+            if !hideHeader {
+                InstrumentControls {
+                    header(inset: inset, narrow: size.width < 267).padding(.top, compact ? 0 : 4)
+                }
+            }
             if showsPipeline {
                 PipelinePreview(steps: model.previewSteps, places: places)
                     .padding(.horizontal, inset)
@@ -157,7 +169,8 @@ struct CalculatorView: View {
                     MathMark().frame(width: 30, height: 28)
                     if !narrow {
                         Text(sessions.currentSession?.name ?? "Math CLI")
-                            .font(.system(.headline, design: .rounded, weight: .semibold))
+                            .font(.system(.headline, design: .rounded, weight: .bold))
+                            .foregroundStyle(.white)
                             .lineLimit(1)
                             .truncationMode(.tail)
                             .minimumScaleFactor(0.82)
@@ -165,19 +178,32 @@ struct CalculatorView: View {
                     }
                 }
                 .frame(minWidth: 44, minHeight: 44)
+                .padding(.horizontal, narrow ? 0 : 10)
                 .fullControlArea()
             }
+            .controlGlass(responsive: true)
             .accessibilityLabel("Notebooks")
             .accessibilityValue(sessions.currentSession?.name ?? "")
             .accessibilityIdentifier("Notebooks")
             Spacer(minLength: 0)
             if narrow {
                 Menu {
+                    Button { model.graphing = true } label: { Label("Graphing calculator", systemImage: "chart.xyaxis.line") }
                     Button { model.sheet = .history } label: { Label("History", systemImage: "clock.arrow.circlepath") }
                     Button { model.sheet = .settings } label: { Label("Settings", systemImage: "slider.horizontal.3") }
                 } label: { Image(systemName: "ellipsis.circle").frame(width: 44, height: 44).fullControlArea() }
-                    .accessibilityLabel("History and settings")
+                    .controlGlass(responsive: true)
+                    .accessibilityLabel("Graph, history and settings")
             } else {
+                Button { typing = false; model.graphing = true } label: {
+                    Image(systemName: "chart.xyaxis.line").font(.body.weight(.semibold))
+                        .foregroundStyle(palette.glow)
+                        .frame(width: 44, height: 44).fullControlArea()
+                }
+                .controlGlass(responsive: true)
+                .accessibilityIdentifier("GraphButton")
+                .accessibilityLabel("Graphing calculator")
+                .keyboardShortcut("g", modifiers: .command)
                 historyAndSettings
             }
         }
@@ -203,8 +229,7 @@ struct CalculatorView: View {
             .accessibilityIdentifier("Settings")
         }
         .font(.system(.body, weight: .medium))
-        .background(.white.opacity(0.085), in: Capsule())
-        .overlay(Capsule().strokeBorder(.white.opacity(0.11)))
+        .controlGlass()
         .fixedSize()
     }
 
@@ -239,7 +264,7 @@ struct CalculatorView: View {
                         .accessibilityIdentifier("Preview")
                 } else if let latest, number != nil {
                     Button { model.use(latest.command) } label: {
-                        Text(latest.command).font(.system(.body, design: .monospaced))
+                        Text(KeypadEdit.readout(latest.command)).font(.system(.body, design: .monospaced))
                             .truncationMode(.middle).frame(minWidth: 44, minHeight: 44, alignment: .trailing).fullControlArea()
                     }
                     .buttonStyle(.plain)
@@ -251,7 +276,8 @@ struct CalculatorView: View {
     }
 
     private func entryRow(number: String?, latest: HistoryEntry?, compact: Bool, width: CGFloat) -> some View {
-        let long = model.input.count > 12 || (number?.count ?? 0) > 12
+        let readout = typing ? model.input : KeypadEdit.readout(model.input)
+        let long = readout.count > 12 || (number?.count ?? 0) > 12
         let idle = model.input.isEmpty && !typing
         let placeholder = idle && latest != nil && number == nil ? "Calculate" : "0"
         let size: CGFloat = typing ? 25 : (compact ? 37 : (long ? 35 : (width >= 600 ? 65 : 56)))
@@ -289,8 +315,7 @@ struct CalculatorView: View {
             }
             .font(.system(size: 17, weight: .medium))
             .buttonStyle(.plain)
-            .background(.white.opacity(0.08), in: Capsule())
-            .overlay(Capsule().strokeBorder(.white.opacity(0.13)))
+            .controlGlass()
             .fixedSize()
             ZStack(alignment: .trailing) {
                 promptField
@@ -311,7 +336,7 @@ struct CalculatorView: View {
                 if !typing && !model.input.isEmpty {
                     // Keep the most recently entered digit on screen. The
                     // underlying field still provides selection and editing.
-                    Text(String(model.input.suffix(256)))
+                    Text(String(readout.suffix(256)))
                         .font(.system(size: size, weight: .medium, design: face))
                         .foregroundStyle(palette.readout(color))
                         .lineLimit(1).minimumScaleFactor(0.48).truncationMode(.head)
@@ -526,7 +551,7 @@ private struct TapeView: View {
     private func commandLabel(_ entry: HistoryEntry) -> some View {
         HStack(spacing: 7) {
             if entry.isBookmarked { Image(systemName: "bookmark.fill").font(.caption).foregroundStyle(palette.highlight) }
-            Text(String(entry.command.prefix(80))).font(.system(.subheadline, design: .monospaced))
+            Text(String(KeypadEdit.readout(entry.command).prefix(80))).font(.system(.subheadline, design: .monospaced))
         }
         .foregroundStyle(palette.glow)
     }

@@ -8,6 +8,10 @@ final class Session {
     var createdAt: Date
     var isActive: Bool
     var draft: String?
+    // Local working state, like the calculator draft. Never part of a
+    // terminal command, replicated notebook or StoreKit entitlement.
+    var calculatorMemory: Double?
+    var graphDraft: Data?
     var clearedThrough: Date?
     var clearedSequence: Int?
     @Attribute(.externalStorage) var syncData: Data?
@@ -32,6 +36,17 @@ final class Session {
 }
 
 extension Session: NotebookMemory {
+    func makeWriteCheck() -> () -> Bool {
+        // Migration also uses fresh, not-yet-inserted notebooks. For managed
+        // rows, SwiftUI may retain a reference beyond the context's lifetime.
+        // Check the context before reading any persisted property, even id.
+        guard let owner = modelContext else { return { [weak self] in self != nil } }
+        return { [weak owner, weak self] in
+            guard let owner, let self, self.modelContext === owner, !self.isDeleted else { return false }
+            return self.syncDeleted != true
+        }
+    }
+
     /// Old rows without a sequence retain their original date ordering and
     /// sort before newly added calculations. Do not rewrite an old store.
     var orderedEntries: [HistoryEntry] {
@@ -62,11 +77,11 @@ final class SessionManager {
     private let selectedKey = "MathCLI.ActiveNotebook"
     var activeSession: Session? { currentSession }
 
-    init(modelContext: ModelContext, defaults: UserDefaults? = nil) {
+    init(modelContext: ModelContext, defaults: UserDefaults? = nil, credentials: (any SyncCredentials)? = nil) {
         self.modelContext = modelContext
         self.defaults = defaults ?? WorkspaceDefaults.current
         self.history = HistoryManager(modelContext: modelContext)
-        self.drive = NotebookDrive(defaults: defaults ?? WorkspaceDefaults.current)
+        self.drive = NotebookDrive(defaults: defaults ?? WorkspaceDefaults.current, credentials: credentials)
         drive.manager = self
         history.didSave = { [weak self] in self?.drive.schedule() }
         do {
@@ -168,6 +183,8 @@ final class SessionManager {
         session.isActive = false
         session.name = ""
         session.draft = nil
+        session.calculatorMemory = nil
+        session.graphDraft = nil
         session.namedValuesData = nil
         session.answerData = nil
         session.definitionsData = nil

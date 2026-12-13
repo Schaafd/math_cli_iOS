@@ -12,6 +12,11 @@ struct OperationBrowserView: View {
     @State private var category: OperationCategory?
     @AppStorage("pinnedCommands") private var saved = ""
     private let registry = OperationRegistry.shared
+    private let reference: String?
+
+    init(reference: String? = nil) {
+        self.reference = reference
+    }
 
     private var pinned: [CalculatorOperation] {
         CommandCompletion.pins(saved)
@@ -24,6 +29,16 @@ struct OperationBrowserView: View {
     }
 
     var body: some View {
+        // A Spotlight result has already identified one command. Reuse its
+        // guide directly, without running the example or changing the draft.
+        if let reference, let command = registry.getOperation(name: reference) {
+            guide(command)
+        } else {
+            library
+        }
+    }
+
+    private var library: some View {
         VStack(spacing: 0) {
             Picker("Library", selection: $page) {
                 ForEach(Page.allCases, id: \.self) { choice in Text(choice.rawValue).tag(choice) }
@@ -120,11 +135,15 @@ struct OperationBrowserView: View {
         }
     }
 
+    private func guide(_ command: CalculatorOperation) -> some View {
+        CommandGuide(command: command, reference: registry.references[command.name],
+                     togglePin: { toggle(command) }, pinned: pinned.contains { $0.name == command.name })
+    }
+
     private func commandRow(_ command: CalculatorOperation, pinned: Bool, featured: Bool = false) -> some View {
         let ref = registry.references[command.name]
         return NavigationLink {
-            CommandGuide(command: command, reference: ref, togglePin: { toggle(command) },
-                         pinned: self.pinned.contains { $0.name == command.name })
+            guide(command)
         } label: {
             VStack(alignment: .leading, spacing: 5) {
                 HStack {

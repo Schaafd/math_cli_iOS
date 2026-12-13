@@ -8,6 +8,147 @@ import XCTest
 
 @MainActor
 final class ProTests: XCTestCase {
+    // The app's StorageRoot owns its store throughout rendering. Keep this
+    // in-memory store alive until the hosted graph and its tasks are done.
+    private var retainedContainer: ModelContainer?
+
+    func testTrialAccessUsesOriginalPurchaseAndStopsAtExactly168Hours() {
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        let end = start.addingTimeInterval(604_800)
+        XCTAssertEqual(ProPlan.resolve(paid: false, trial: nil, now: start), .free)
+        XCTAssertEqual(ProPlan.resolve(paid: false, trial: start, now: start), .trial(until: end))
+        XCTAssertTrue(ProPlan.resolve(paid: false, trial: start, now: end.addingTimeInterval(-1)).unlocksPro)
+        XCTAssertEqual(ProPlan.resolve(paid: false, trial: start, now: end), .expired)
+        XCTAssertFalse(ProPlan.resolve(paid: false, trial: start, now: start.addingTimeInterval(-10)).unlocksPro)
+        XCTAssertEqual(ProPlan.resolve(paid: true, trial: start, now: end), .lifetime)
+        XCTAssertFalse(ProPlan.resolve(paid: false, trial: nil, now: start, revoked: true).unlocksPro)
+        XCTAssertEqual(ProPlan.resolve(paid: false, trial: start, now: start, revoked: true), .expired)
+    }
+
+    func testFreeTrialIsSeparateRestorableAndCannotBecomeLifetimeAccess() async throws {
+        let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "MathCLI", withExtension: "storekit"))
+        let session = try SKTestSession(contentsOf: url)
+        session.resetToDefaultState()
+        session.clearTransactions()
+        session.disableDialogs = true
+        defer { session.clearTransactions(); session.resetToDefaultState() }
+        let store = ProStore()
+        await store.refresh()
+        for _ in 0..<15 {
+            await store.loadProduct()
+            if store.trialProduct != nil && store.product != nil { break }
+            try await Task.sleep(for: .milliseconds(200))
+        }
+        let trial = try XCTUnwrap(store.trialProduct)
+        XCTAssertEqual(trial.id, ProStore.trialID)
+        XCTAssertEqual(trial.type, .nonConsumable)
+        XCTAssertEqual(trial.price, 0)
+        XCTAssertGreaterThan(try XCTUnwrap(store.product?.price), 0)
+        try await captureTrialScreen(store, name: "50-trial-offer")
+        await store.startTrial { _ in .userCancelled }
+        XCTAssertEqual(store.plan, .free)
+        await store.startTrial { _ in .pending }
+        XCTAssertFalse(store.access.pro)
+        let record = try await session.buyProduct(identifier: trial.id, options: [])
+        let result = try await verifiedPurchase(record.id, paid: false)
+        let transaction = try result.payloadValue
+        let end = transaction.originalPurchaseDate.addingTimeInterval(604_800)
+        await store.startTrial { product in
+            XCTAssertEqual(product.id, ProStore.trialID)
+            return .success(result)
+        }
+        XCTAssertEqual(store.plan, .trial(until: end))
+        XCTAssertFalse(store.canStartTrial)
+        let restored = ProStore()
+        await restored.restore()
+        XCTAssertEqual(restored.plan, .trial(until: end))
+        XCTAssertTrue(restored.access.pro)
+        XCTAssertTrue(restored.access.allows(.geometry))
+        XCTAssertTrue(restored.access.mayAddRecipe(currentCount: 5))
+        await restored.loadProduct()
+        try await captureTrialScreen(restored, name: "51-trial-active")
+        try await captureTrialGraph(restored)
+        await restored.startTrial { _ in XCTFail("Cannot restart an active trial"); return .userCancelled }
+        let paid = try await session.buyProduct(identifier: ProStore.productID, options: [])
+        let verification = try await verifiedPurchase(paid.id)
+        await restored.loadProduct()
+        await restored.purchase { _ in .success(verification) }
+        XCTAssertEqual(restored.plan, .lifetime)
+        try session.refundTransaction(identifier: UInt(paid.id))
+        for _ in 0..<80 {
+            await restored.refresh()
+            if restored.plan != .lifetime { break }
+            try await Task.sleep(for: .milliseconds(200))
+        }
+        XCTAssertEqual(restored.plan, .trial(until: end))
+        try session.refundTransaction(identifier: UInt(record.id))
+        try await waitForEntitlement(false, in: restored)
+        XCTAssertFalse(restored.access.pro)
+    }
+
+    private func captureTrialGraph(_ store: ProStore) async throws {
+        let configuration = ModelConfiguration(isStoredInMemoryOnly: true)
+        let container = try ModelContainer(for: Session.self, HistoryEntry.self, configurations: configuration)
+        retainedContainer = container
+        let model = CalculatorViewModel(sessions: SessionManager(modelContext: container.mainContext))
+        let notebook = try XCTUnwrap(model.sessions.currentSession)
+        var draft = GraphDraft(curves: [])
+        let orbit = CurveSpec(expression: "3*cos(t)", mode: .parametric, secondary: "3*sin(t)", color: 1)
+        let rose = CurveSpec(expression: "3*cos(5θ)", mode: .polar, color: 0)
+        XCTAssertTrue(draft.upsert(orbit, pro: store.access.pro))
+        XCTAssertTrue(draft.upsert(rose, pro: store.access.pro))
+        let size = CGSize(width: 390, height: 844)
+        draft.applyBounds(GraphWindow(xMin: -3.6, xMax: 3.6, yMin: -3.6, yMax: 3.6), aspect: 1)
+        notebook.graphDraft = try JSONEncoder().encode(draft)
+        let finish = MathCLITheme.default.palette(.light)
+        let graph = GraphWorkspace(session: notebook)
+            .modelContainer(container)
+            .environment(model).environment(model.sessions).environment(store)
+            .environment(\.palette, finish)
+            .environment(\.colorScheme, .light)
+            .environment(\.horizontalSizeClass, .compact)
+            .frame(width: size.width, height: size.height)
+        try await attachLayout(graph, size: size, name: "60-rose-and-orbit", scale: 3) { image in
+            guard let frame = image.cgImage else { return false }
+            return Self.hasBothCurves(frame)
+        }
+        let saved = try XCTUnwrap(GraphDraft.decode(try XCTUnwrap(notebook.graphDraft)))
+        XCTAssertEqual(saved.curves, draft.curves)
+        XCTAssertEqual(saved.selected, draft.selected)
+        XCTAssertEqual(saved.equalAxes, true)
+    }
+
+    /// Check the rendered graph, not the equation badges or the sampler's
+    /// input. Only the two curves have mint and orange ink inside the plot.
+    private static func hasBothCurves(_ frame: CGImage) -> Bool {
+        let width = 390, height = 844
+        guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
+                                      bytesPerRow: width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                      bitmapInfo: CGBitmapInfo.byteOrder32Big.rawValue |
+                                        CGImageAlphaInfo.premultipliedLast.rawValue),
+              let bytes = context.data?.assumingMemoryBound(to: UInt8.self) else { return false }
+        context.draw(frame, in: CGRect(x: 0, y: 0, width: width, height: height))
+        var rose = 0, orbit = 0
+        for offset in stride(from: 100 * width * 4, to: 430 * width * 4, by: 4) {
+            let red = bytes[offset], green = bytes[offset + 1], blue = bytes[offset + 2]
+            if red < 155 && green > 188 && blue > 165 { rose += 1 }
+            if red > 194 && green > 120 && green < 212 && blue < 138 { orbit += 1 }
+        }
+        return rose > 160 && orbit > 160
+    }
+
+    private func captureTrialScreen(_ store: ProStore, name: String) async throws {
+        let size = CGSize(width: 390, height: 844)
+        let finish = MathCLITheme.default.palette(.light)
+        let view = NavigationStack { UpgradeView(welcome: true).navigationBarTitleDisplayMode(.inline) }
+            .environment(store)
+            .environment(\.palette, finish)
+            .environment(\.colorScheme, .light)
+            .tint(finish.tint)
+            .frame(width: size.width, height: size.height)
+        try await attachLayout(view, size: size, name: name, scale: 3)
+    }
+
     func testAccessPolicyAndSavedWorkAfterRevocation() throws {
         let free = FeatureAccess(pro: false), pro = FeatureAccess(pro: true)
         let suite = "MathCLI.Tests." + UUID().uuidString
@@ -178,11 +319,11 @@ final class ProTests: XCTestCase {
         XCTAssertFalse(reopened.access.pro)
     }
 
-    private func verifiedPurchase(_ id: UInt64) async throws -> VerificationResult<StoreKit.Transaction> {
+    private func verifiedPurchase(_ id: UInt64, paid: Bool = true) async throws -> VerificationResult<StoreKit.Transaction> {
         for attempt in 0..<150 {
             for await result in StoreKit.Transaction.currentEntitlements {
                 guard case let .verified(transaction) = result, transaction.id == id else { continue }
-                XCTAssertTrue(ProStore.grantsAccess(transaction))
+                XCTAssertEqual(ProStore.grantsAccess(transaction), paid)
                 return result
             }
             if attempt == 25 {

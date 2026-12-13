@@ -1,13 +1,15 @@
 # Math CLI Free and Pro
 
-Keep the math portable. An expression from the terminal should run on a free phone, including when it came from a paid calculator template. Sell the convenience of a curated form, a larger personal recipe library and additional finishes in a single permanent upgrade.
+Keep the math portable. An expression from the terminal should run on a free phone, including when it came from a paid calculator template. Sell the convenience of advanced graphing, a curated form, a larger personal recipe library and additional finishes in a single permanent upgrade.
 
 ## What the purchase changes
 
 | Capability | Free | Math CLI Pro |
 | --- | --- | --- |
 | Native commands and typed expressions | All 307 commands | Same |
-| Graphs, sample inspection and export | All | Same |
+| Scientific keys, plot commands, sample inspection and export | All | Same |
+| Live graph workspace | Two Cartesian curves, trace, numerical analysis and tables | Six curves including polar and parametric |
+| Siri, Shortcuts and Spotlight | All | Same |
 | Notebooks, history, bookmarks, variables and functions | All, including shared values | Same |
 | iCloud Drive, paper styles, image, PDF and formatted text sharing | All | Same |
 | Files, scripts, accessibility and Duo | All | Same |
@@ -28,11 +30,19 @@ Personal recipes are saved forms with numeric fields. A regular `def` function, 
 | Themes alone | Simple to explain. Pairing them with time-saving tools gives Pro a practical benefit. |
 | Subscription | The current product works locally. Revisit recurring pricing only if there is a continuing service people actually want. |
 
-The local US StoreKit fixture uses **$9.99 once** as a pricing hypothesis. The app always displays the localized `Product.displayPrice`. No live price is set in this project and no transaction from an Xcode test charges an account. See [Apple’s StoreKit testing guide](https://developer.apple.com/documentation/storekit/testing-in-app-purchases-in-xcode).
+The US StoreKit fixture uses **$9.99 once** for lifetime access. The purchase screen always displays StoreKit’s localized `Product.displayPrice`. The price in App Store Connect controls the storefront. See [Apple’s StoreKit testing guide](https://developer.apple.com/documentation/storekit/testing-in-app-purchases-in-xcode).
+
+## Seven days of full access
+
+A separate $0 non-consumable named **7-day Trial** (`com.codingzen.MathCLI.pro.trial7`) follows [Apple’s non-subscription trial guidance](https://developer.apple.com/app-store/review/guidelines/#in-app-purchase). Both products must load and the trial must be free before the start button appears. Users may dismiss the offer, work offline and return from Settings. Neither the first launch nor signing in to sync starts the trial.
+
+A verified redemption unlocks Pro for 168 hours from the original purchase date. The app rechecks while open, on foreground entry and when purchases change. An existing lifetime purchase wins. Expiration never initiates a purchase. Previously saved recipes, graph definitions, history and free tools remain available. Premium curves stay saved and can be copied or removed. Editing and plotting them require Pro.
+
+On a second iPhone or iPad, use the same App Store account and **Restore Purchases**. Restoration keeps the original end date. Signing out of sync doesn’t revoke purchases. Sign in with Apple authorizes sync only. Never copy a paid flag or receipt into a notebook. The Mac companion and Python CLI have no paid gates.
 
 ## What enforces access
 
-[ProStore](../MathCLI/Features/Settings/ProStore.swift) owns the product ID `com.codingzen.MathCLI.pro`. It asks StoreKit for a non-consumable and checks verified [current entitlements](https://developer.apple.com/documentation/storekit/transaction/currententitlements) at launch and on foreground entry. A [transaction listener](https://developer.apple.com/documentation/storekit/transaction/updates) observes grants and revocations. Direct purchases require a verified, matching, unrevoked transaction before unlocking. Only an explicit **Restore Purchases** calls [AppStore.sync](https://developer.apple.com/documentation/storekit/appstore/sync%28%29).
+[ProStore](../MathCLI/Features/Settings/ProStore.swift) owns the lifetime product ID `com.codingzen.MathCLI.pro` and the trial ID above. It asks StoreKit for both non-consumables and checks verified [current entitlements](https://developer.apple.com/documentation/storekit/transaction/currententitlements) at launch and on foreground entry. A [transaction listener](https://developer.apple.com/documentation/storekit/transaction/updates) observes grants and revocations. Direct purchases require a verified, matching, unrevoked transaction before unlocking. Only an explicit **Restore Purchases** calls [AppStore.sync](https://developer.apple.com/documentation/storekit/appstore/sync%28%29).
 
 The same `FeatureAccess` policy applies to controls and actions.
 
@@ -46,9 +56,9 @@ There is no unlock flag in preferences or exported files. This is a local StoreK
 
 ## Before selling Pro
 
-1. Confirm the app record and bundle ID `com.codingzen.MathCLI`. Register the exact non-consumable product ID in App Store Connect. Choose the live price, territories, localized metadata and review materials there. Decide separately on Family Sharing.
+1. Confirm the app record and bundle ID `com.codingzen.MathCLI`. Verify both non-consumables, free and paid prices, territories, localized metadata and review materials in App Store Connect. Decide separately on Family Sharing.
 2. Run the local test suite using [the fixture](../MathCLI/Resources/MathCLI.storekit). Inspect the free and paid layouts. Check cancellation, delayed approval, restoration, refunds and behavior offline. The release build check rejects a bundled local fixture.
-3. Disable the local StoreKit configuration for a real sandbox scheme. In a signed build, use [Apple’s sandbox](https://developer.apple.com/documentation/storekit/testing-in-app-purchases-with-sandbox) to verify the actual listing, localized prices, purchase sheet, relaunch, reinstall, restore on another device and revocation. TestFlight and sandbox verification are separate from local simulator tests.
+3. Disable the local StoreKit configuration for a real sandbox scheme. In a signed build, use an eligible sandbox account without Pro to check the trial. Use [Apple’s sandbox](https://developer.apple.com/documentation/storekit/testing-in-app-purchases-with-sandbox) to verify the actual listing, localized prices, purchase sheet, relaunch, reinstall, restore on another device and revocation. TestFlight and sandbox verification are separate from local simulator tests.
 4. For review, point to **Settings → Compare Free and Pro** and **Library → Recipes**. Review the privacy declaration, app availability, purchase agreements and support information before submitting.
 
 This repository contains no App Store Connect credentials. Building or pushing it does not create products, change storefront prices or submit an app.
