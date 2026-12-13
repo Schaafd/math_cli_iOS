@@ -184,10 +184,19 @@ final class DriveAndPaperTests: XCTestCase {
             XCTAssertTrue(lines.allSatisfy { !$0.answer && !$0.text.contains("private") })
             XCTAssertEqual(lines.filter { $0.index > 0 }.count, rows.count)
             XCTAssertTrue(lines.first?.text.contains("π × 1²") == true)
-            let bytes = try await PaperImage(image: paper.image(page: 0)).exported(as: .png)
+            let image = try PaperImage(image: paper.image(page: 0))
+            let bytes: Data, pdf: Data
+            if #available(iOS 18.2, *) {
+                bytes = try await image.exported(as: .png)
+                pdf = try await PaperPDF(document: paper).exported(as: .pdf)
+            } else {
+                // Older systems can still share these representations using
+                // ShareLink, but have no direct Transferable export API.
+                bytes = try image.png()
+                pdf = try paper.pdf()
+            }
             let source = try XCTUnwrap(CGImageSourceCreateWithData(bytes as CFData, nil))
             XCTAssertEqual(CGImageSourceGetCount(source), 1)
-            let pdf = try await PaperPDF(document: paper).exported(as: .pdf)
             let provider = try XCTUnwrap(CGDataProvider(data: pdf as CFData))
             XCTAssertEqual(CGPDFDocument(provider)?.numberOfPages, paper.pages.count)
             XCTAssertThrowsError(try paper.image(page: paper.pages.count))
