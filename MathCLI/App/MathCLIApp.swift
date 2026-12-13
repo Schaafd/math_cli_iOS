@@ -80,6 +80,7 @@ private struct StorageRoot: View {
         }
         .task { if !unitTestHost { await store.listen() } }
         .task { if !unitTestHost { await store.refresh() } }
+        .task(id: store.endDate) { if !unitTestHost { await store.watchExpiry() } }
         .onChange(of: phase) { _, newPhase in
             if newPhase == .active {
                 if !unitTestHost { Task { await store.refresh() } }
@@ -110,6 +111,8 @@ struct ContentView: View {
     @Environment(ProStore.self) private var store
     @AppStorage("theme") private var selectedTheme = MathCLITheme.default.rawValue
     @AppStorage("enableHaptics") private var haptics = true
+    @AppStorage("sawProWelcome") private var sawWelcome = false
+    @State private var welcome = false
 
     private var theme: MathCLITheme {
         store.access.effectiveTheme(MathCLITheme(rawValue: selectedTheme) ?? .default)
@@ -123,6 +126,40 @@ struct ContentView: View {
         @Bindable var model = model
         @Bindable var history = model.history
         CalculatorView()
+            .fullScreenCover(isPresented: $model.graphing) {
+                if let session = model.sessions.currentSession {
+                    GraphWorkspace(session: session)
+                        .environment(\.palette, palette)
+                        .preferredColorScheme(contrast == .increased ? .dark : theme.preferredColorScheme)
+                }
+            }
+            .task(id: store.checked) {
+                // Show an optional offer only when both real products have
+                // loaded. Never interrupt a calculation or block offline use.
+                guard store.checked, !sawWelcome, !WorkspaceDefaults.hostingTests, !WorkspaceDefaults.testingUI else { return }
+                if store.plan != .free { sawWelcome = true; return }
+                await store.loadProduct()
+                guard !Task.isCancelled, store.canStartTrial, model.sheet == nil, !model.graphing,
+                      model.input.isEmpty, model.keyPress == 0, model.success == 0 else { return }
+                welcome = true
+            }
+            .sheet(isPresented: $welcome) {
+                NavigationStack {
+                    UpgradeView(welcome: true)
+                        .navigationBarTitleDisplayMode(.inline)
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) {
+                                Button { welcome = false } label: { Image(systemName: "xmark") }
+                                    .accessibilityLabel("Close")
+                            }
+                        }
+                }
+                .onAppear { sawWelcome = true }
+                .environment(\.palette, palette)
+                .tint(palette.tint)
+                .preferredColorScheme(contrast == .increased ? .dark : theme.preferredColorScheme)
+                .presentationDragIndicator(.visible)
+            }
             .sheet(item: $model.sheet) { destination in
                 NavigationStack {
                     Group {

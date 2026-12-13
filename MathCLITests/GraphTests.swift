@@ -1,0 +1,155 @@
+import XCTest
+@testable import MathCLI
+
+@MainActor
+final class GraphTests: XCTestCase {
+    private func curve(_ text: String) throws -> GraphCurve {
+        try GraphCurve(CurveSpec(expression: text))
+    }
+
+    func testCompilationUsesTheNotebookWithoutExecutingCommands() throws {
+        let defaults = UserDefaults(suiteName: "MathCLI.graph." + UUID().uuidString)!
+        let variables = VariableStore(defaults: defaults)
+        let functions = FunctionRegistry(defaults: defaults)
+        let session = UUID()
+        variables.setSession(session)
+        functions.setSession(session)
+        defer { variables.removeSession(session); functions.removeSession(session) }
+        let engine = OperationExecutor(variableStore: variables, functionRegistry: functions)
+        _ = try engine.execute(command: "offset = 4")
+        _ = try engine.execute(command: "def scale z = multiply $z 3")
+        _ = try engine.execute(command: "def wave n = scale(n)+$offset")
+        _ = try engine.execute(command: "42")
+        let spec = CurveSpec(expression: "y = wave(x) + 2x + a + b")
+        let live = try GraphCurve(spec, a: 2, b: -1, engine: engine, functions: functions)
+        XCTAssertEqual(try XCTUnwrap(live.point(3)).y, 20, accuracy: 1e-12)
+        XCTAssertEqual(engine.lastResult.scalar, 42)
+        XCTAssertNil(variables.get(name: "z"))
+        functions.define(name: "loop", parameters: ["x"], body: "loop(x)")
+        functions.define(name: "oops", parameters: ["x"], body: "clear_vars")
+        for text in ["loop(x)", "oops(x)", "x = 1", "x | multiply 3", "run file", "sin(1,2)", "delete(x)"] {
+            XCTAssertThrowsError(try GraphCurve(CurveSpec(expression: text), engine: engine, functions: functions), text)
+        }
+        XCTAssertEqual(variables.get(name: "offset")?.scalar, 4)
+        XCTAssertEqual(engine.lastResult.scalar, 42)
+    }
+
+    func testEquationGrammarMatchesTheCalculatorForRealValues() throws {
+        let engine = OperationExecutor()
+        for text in ["2x^2-3x+4", "sin(x) + cos(2*x)", "log(x, 10)", "ln(x)+log10(x)",
+                     "sqrt(x) + cbrt(-x)", "abs(x-2)", "x^3 % 4", "exp(-x)", "asin(tanh(x))",
+                     "atan2(x,-2)", "to_degrees(x)", "floor(x) + ceil(x)", "pi*x/2", "5!/(1+x)"] {
+            let graph = try curve(text)
+            let parsed = try Formula.parse(text)
+            for x in [0.01, 0.5, 1.0, 1.5, 2.0, 3.75] {
+                let expected = try engine.numeric(parsed, bindings: ["x": x])
+                XCTAssertEqual(try XCTUnwrap(graph.point(x), text).y, expected, accuracy: 1e-10, text)
+            }
+        }
+        let absolute = try curve("x(x+1)")
+        XCTAssertEqual(try XCTUnwrap(absolute.point(2)).y, 6, accuracy: 1e-12)
+    }
+
+    func testCartesianPolarAndParametricCurves() throws {
+        let rose = try GraphCurve(CurveSpec(expression: "2*cos(3θ)", mode: .polar))
+        XCTAssertEqual(try XCTUnwrap(rose.point(0)).x, 2, accuracy: 1e-12)
+        let circle = try GraphCurve(CurveSpec(expression: "3*cos(t)", mode: .parametric, secondary: "3*sin(t)"))
+        let top = try XCTUnwrap(circle.point(Double.pi / 2))
+        XCTAssertEqual(top.x, 0, accuracy: 1e-12)
+        XCTAssertEqual(top.y, 3, accuracy: 1e-12)
+        XCTAssertNil(try curve("sqrt(x)").point(-1))
+        XCTAssertNil(try curve("1/x").point(0))
+        XCTAssertNil(try curve("exp(x)").point(1000))
+    }
+
+    func testNoSegmentsOrRootsCrossAnAsymptote() throws {
+        let window = GraphWindow(xMin: -4, xMax: 4, yMin: -5, yMax: 5)
+        for text in ["1/x", "1/(x-0.123)", "1/(x-0.123)^2"] {
+            let graph = try curve(text)
+            let samples = graph.samples(in: window, count: 357)
+            let pole = text == "1/x" ? 0 : 0.123
+            XCTAssertGreaterThan(samples.count, 60)
+            for (p, q) in zip(samples, samples.dropFirst()) where p.x < pole && q.x > pole {
+                XCTAssertNotEqual(p.segment, q.segment, text)
+            }
+            XCTAssertTrue(graph.roots(in: window).isEmpty, text)
+        }
+        let tangent = try curve("tan(x)")
+        let roots = tangent.roots(in: window)
+        XCTAssertEqual(roots.count, 3)
+        for (point, x) in zip(roots, [-Double.pi, 0, Double.pi]) {
+            XCTAssertEqual(point.x, x, accuracy: 1e-8)
+        }
+    }
+
+    func testIntersectionsRepeatedRootsExtremaSlopeAndArea() throws {
+        let window = GraphWindow(xMin: -4, xMax: 4, yMin: -5, yMax: 5)
+        let parabola = try curve("x^2-1")
+        let line = try curve("2x-1")
+        let points = parabola.roots(in: window, other: line)
+        XCTAssertEqual(points.count, 2)
+        XCTAssertEqual(try XCTUnwrap(points.first).x, 0, accuracy: 1e-9)
+        XCTAssertEqual(try XCTUnwrap(points.last).x, 2, accuracy: 1e-9)
+        let touching = try curve("(x-0.12345)^2")
+        XCTAssertEqual(try XCTUnwrap(touching.roots(in: window).first).x, 0.12345, accuracy: 1e-7)
+        XCTAssertTrue(try curve("0").roots(in: window).isEmpty)
+        XCTAssertTrue(parabola.roots(in: window, other: parabola).isEmpty)
+        XCTAssertEqual(try XCTUnwrap(parabola.extrema(in: window).first).point.y, -1, accuracy: 1e-8)
+        XCTAssertEqual(try XCTUnwrap(parabola.slope(at: -3)), -6, accuracy: 1e-7)
+        XCTAssertNil(try curve("abs(x)").slope(at: 0))
+        XCTAssertEqual(try XCTUnwrap(try curve("sin(x)").integral(0, Double.pi)), 2, accuracy: 1e-8)
+        XCTAssertEqual(try XCTUnwrap(parabola.integral(2, 0)), -2.0/3, accuracy: 1e-8)
+        XCTAssertNil(try curve("1/(x-0.123)").integral(-1, 1))
+        XCTAssertNil(try curve("sqrt(x)").integral(-1, 1))
+    }
+
+    func testBoundsRejectInvalidNumbersAndPinchKeepsItsAnchor() throws {
+        let original = GraphWindow(xMin: -4, xMax: 4, yMin: -2, yMax: 6)
+        let zoomed = original.zoom(by: 2, anchorX: 0.25, anchorY: 0.75)
+        XCTAssertEqual(zoomed.xMin, -3, accuracy: 1e-12)
+        XCTAssertEqual(zoomed.yMax, 3, accuracy: 1e-12)
+        XCTAssertEqual(zoomed.width, 4)
+        XCTAssertEqual(zoomed.height, 4)
+        XCTAssertEqual(original.zoom(by: .nan), original)
+        XCTAssertFalse(GraphWindow(xMin: 1, xMax: 1, yMin: 0, yMax: 1).valid)
+        XCTAssertFalse(GraphWindow(xMin: -1, xMax: 1, yMin: -.infinity, yMax: 1).valid)
+        for scale in [1e-5, 1.0, 1e5] {
+            let ticks = GraphWindow.ticks(from: -scale, to: scale, target: 5)
+            XCTAssertTrue(ticks.contains(0))
+            XCTAssertTrue((3...10).contains(ticks.count))
+        }
+    }
+
+    func testSavedGraphSurvivesExpiryWithFreeCurvesStillEditable() throws {
+        var draft = GraphDraft()
+        let second = CurveSpec(expression: "x^2-1", color: 1)
+        let third = CurveSpec(expression: "3*cos(2θ)", mode: .polar, color: 2)
+        XCTAssertTrue(draft.upsert(second, pro: false))
+        XCTAssertFalse(draft.upsert(third, pro: false))
+        XCTAssertTrue(draft.upsert(third, pro: true))
+        draft.window = .initial.zoom(by: 3)
+        let data = try JSONEncoder().encode(draft)
+        let reopened = try XCTUnwrap(GraphDraft.decode(data))
+        XCTAssertEqual(reopened, draft)
+        XCTAssertTrue(reopened.allows(second, pro: false))
+        XCTAssertFalse(reopened.allows(third, pro: false))
+        XCTAssertTrue(reopened.allows(third, pro: true))
+        XCTAssertEqual(reopened.curves.count, 3)
+        draft.curves.append(second)
+        XCTAssertNil(GraphDraft.decode(try JSONEncoder().encode(draft)))
+    }
+
+    func testTableAndPlotSnapshotsKeepRealGapsAndExcludeUserTextFromCSV() throws {
+        let graph = try curve("1/x")
+        let samples = graph.samples(in: .initial, count: 240)
+        let plot = try XCTUnwrap(graph.snapshot(samples))
+        XCTAssertTrue(plot.valid)
+        XCTAssertTrue(Set(plot.points.map(\.segment)).count > 1)
+        let rows = graph.table(start: -1, step: 1, count: 3)
+        XCTAssertEqual(rows.count, 3)
+        XCTAssertNil(rows[1].point)
+        let csv = GraphRow.csv(rows)
+        XCTAssertEqual(csv, "parameter,x,y\r\n-1.0,-1.0,-1.0\r\n0.0,,\r\n1.0,1.0,1.0\r\n")
+        XCTAssertTrue(graph.table(start: 1, step: 0, count: 10).isEmpty)
+    }
+}

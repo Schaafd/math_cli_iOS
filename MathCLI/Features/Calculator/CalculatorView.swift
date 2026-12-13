@@ -10,6 +10,7 @@ struct CalculatorView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @AppStorage("workspaceMode") private var mode = WorkspaceMode.automatic.rawValue
     @AppStorage("calculatorPanelHeight") private var padHeight = 0.0
+    @AppStorage("calculatorInputPanel") private var selectedPanel = CalculatorInputPanel.calculator.rawValue
     @AppStorage("enableSuggestions") private var suggestions = true
     @AppStorage("decimalPlaces") private var places = 10
     @AppStorage("calculatorTextFont") private var font = MathCLITextFont.rounded.rawValue
@@ -93,9 +94,12 @@ struct CalculatorView: View {
         #if DEBUG
         if let testDivisions { folds = testDivisions }
         #endif
+        let autoScience = selectedPanel == CalculatorInputPanel.scientific.rawValue && padHeight == 0 &&
+            proxy.size.width < 620 && proxy.size.height >= 620
         return WorkspaceGeometry.resolve(size: proxy.size, regular: sizeClass == .regular,
                                          mode: WorkspaceMode(rawValue: mode) ?? .automatic,
-                                         typing: typing, divisions: folds, preferredHeight: padHeight)
+                                         typing: typing, divisions: folds,
+                                         preferredHeight: autoScience ? min(522, max(428, proxy.size.height * 0.60)) : padHeight)
     }
 
     private func screen(size: CGSize, separateControls: Bool) -> some View {
@@ -112,7 +116,11 @@ struct CalculatorView: View {
             return value.displayed(places: places)
         }
         return VStack(spacing: 0) {
-            if !hideHeader { header(inset: inset, narrow: size.width < 225).padding(.top, compact ? 0 : 4) }
+            if !hideHeader {
+                InstrumentControls {
+                    header(inset: inset, narrow: size.width < 267).padding(.top, compact ? 0 : 4)
+                }
+            }
             if showsPipeline {
                 PipelinePreview(steps: model.previewSteps, places: places)
                     .padding(.horizontal, inset)
@@ -165,19 +173,32 @@ struct CalculatorView: View {
                     }
                 }
                 .frame(minWidth: 44, minHeight: 44)
+                .padding(.horizontal, narrow ? 0 : 10)
                 .fullControlArea()
             }
+            .controlGlass(responsive: true)
             .accessibilityLabel("Notebooks")
             .accessibilityValue(sessions.currentSession?.name ?? "")
             .accessibilityIdentifier("Notebooks")
             Spacer(minLength: 0)
             if narrow {
                 Menu {
+                    Button { model.graphing = true } label: { Label("Graphing calculator", systemImage: "chart.xyaxis.line") }
                     Button { model.sheet = .history } label: { Label("History", systemImage: "clock.arrow.circlepath") }
                     Button { model.sheet = .settings } label: { Label("Settings", systemImage: "slider.horizontal.3") }
                 } label: { Image(systemName: "ellipsis.circle").frame(width: 44, height: 44).fullControlArea() }
-                    .accessibilityLabel("History and settings")
+                    .controlGlass(responsive: true)
+                    .accessibilityLabel("Graph, history and settings")
             } else {
+                Button { typing = false; model.graphing = true } label: {
+                    Image(systemName: "chart.xyaxis.line").font(.body.weight(.semibold))
+                        .foregroundStyle(palette.glow)
+                        .frame(width: 44, height: 44).fullControlArea()
+                }
+                .controlGlass(responsive: true)
+                .accessibilityIdentifier("GraphButton")
+                .accessibilityLabel("Graphing calculator")
+                .keyboardShortcut("g", modifiers: .command)
                 historyAndSettings
             }
         }
@@ -203,8 +224,7 @@ struct CalculatorView: View {
             .accessibilityIdentifier("Settings")
         }
         .font(.system(.body, weight: .medium))
-        .background(.white.opacity(0.085), in: Capsule())
-        .overlay(Capsule().strokeBorder(.white.opacity(0.11)))
+        .controlGlass()
         .fixedSize()
     }
 
@@ -289,8 +309,7 @@ struct CalculatorView: View {
             }
             .font(.system(size: 17, weight: .medium))
             .buttonStyle(.plain)
-            .background(.white.opacity(0.08), in: Capsule())
-            .overlay(Capsule().strokeBorder(.white.opacity(0.13)))
+            .controlGlass()
             .fixedSize()
             ZStack(alignment: .trailing) {
                 promptField

@@ -54,7 +54,11 @@ extension OperationResult {
 enum KeypadEdit {
     private static let operators = "+-−*/×÷^%"
     private static let endings = ")π!"
-    private static let functions = ["sqrt", "ln", "log", "sin", "cos", "tan", "abs", "exp", "asin", "acos", "atan"]
+    private static let constants = ["ans", "pi", "e", "tau", "golden_ratio", "sqrt2", "sqrt3", "ln2",
+                                    "ln10", "speed_of_light", "avogadro", "planck", "boltzmann"]
+    private static let paired = ["sin(to_radians(", "cos(to_radians(", "tan(to_radians(",
+                                 "to_degrees(asin(", "to_degrees(acos(", "to_degrees(atan(",
+                                 "to_degrees(atan2(", "(10^(", "(2^("]
 
     /// “7 -3” has a subtraction, but “multiply 7 -3” has a negative
     /// argument. Only inspect the current expression on this ambiguous path.
@@ -118,11 +122,17 @@ enum KeypadEdit {
         let last = text.last ?? " "
         if key == "AC" { return "" }
         if key == "delete" {
-            let tokens = functions.map { $0 + "(" } + ["ans"]
-            for token in tokens where text.hasSuffix(token) {
+            for token in paired + constants where text.hasSuffix(token) {
                 let start = text.dropLast(token.count)
-                if let previous = start.last, previous.isLetter || previous == "_" { continue }
+                if let previous = start.last, previous.isLetter || previous == "_" || previous == "$" ||
+                    (previous.isNumber && token == "e") { continue }
                 return String(start)
+            }
+            if last == "(" {
+                let name = String(text.dropLast().reversed().prefix { $0.isLetter || $0.isNumber || $0 == "_" }.reversed())
+                if OperationRegistry.shared.getOperation(name: name) != nil || name == "cbrt" {
+                    return String(text.dropLast(name.count + 1))
+                }
             }
             return String(text.dropLast())
         }
@@ -131,9 +141,18 @@ enum KeypadEdit {
         }
         let word = text.reversed().prefix { $0.isLetter || $0.isNumber || $0 == "_" }
         let symbol = !word.isEmpty && (text.dropLast(word.count).last == "$" ||
-            ["ans", "pi", "e"].contains(String(word.reversed())))
+            constants.contains(String(word.reversed())))
         let imaginary = "jJ".contains(last) && text.dropLast().last.map { $0.isNumber || $0 == "." } == true
         let endsValue = last.isNumber || endings.contains(last) || imaginary || symbol || last == "."
+        if key == "," { return endsValue ? text + "," : text }
+        if key == "EE" {
+            if text.isEmpty && continueAnswer { return "ans×10^" }
+            return endsValue ? text + "×10^" : text + "10^"
+        }
+        if key == "ⁿ√" {
+            if text.isEmpty && continueAnswer { return "ans^(1÷" }
+            return endsValue ? text + "^(1÷" : text
+        }
         if key == "()" {
             let depth = text.reduce(0) { $0 + ($1 == "(" ? 1 : ($1 == ")" ? -1 : 0)) }
             if endsValue && depth > 0 { return text + ")" }
@@ -154,7 +173,7 @@ enum KeypadEdit {
             }
             return text + key
         }
-        if key == "x²" || key == "!" || key == "%" {
+        if ["x²", "x³", "1/x", "!", "%"].contains(key) {
             if text.isEmpty && continueAnswer { text = "ans" }
             else if !endsValue { return text }
             let start = operandStart(in: text)
@@ -168,6 +187,8 @@ enum KeypadEdit {
             let signed = operand.first.map { "-−".contains($0) } ?? false
             let base = signed ? "(\(operand))" : String(operand)
             if key == "x²" { return "\(prefix)(\(base)^2)" }
+            if key == "x³" { return "\(prefix)(\(base)^3)" }
+            if key == "1/x" { return "\(prefix)(1÷\(base))" }
             return "\(prefix)\(base)!"
         }
         if key == "." {
@@ -181,8 +202,13 @@ enum KeypadEdit {
             if text == "0" { return key }
             return text + key
         }
-        if key.hasSuffix("("), text.isEmpty && continueAnswer { return key + "ans)" }
-        if key == "π" || key == "ans" || key.hasSuffix("(") {
+        if key.hasSuffix("("), text.isEmpty && continueAnswer {
+            if ["log(", "atan2(", "to_degrees(atan2(", "combinations(", "permutations(", "mod(",
+                "gcd(", "lcm(", "mean(", "sum(", "product(", "std_dev(", "variance(", "median(",
+                "min(", "max(", "range("].contains(key) { return key + "ans," }
+            return key + "ans" + String(repeating: ")", count: key.filter { $0 == "(" }.count)
+        }
+        if key == "π" || constants.contains(key) || key.hasSuffix("(") {
             return text + (endsValue ? "×" : "") + key
         }
         return text + key
@@ -195,6 +221,7 @@ final class CalculatorViewModel {
     let sessions: SessionManager
     let engine = OperationExecutor()
     var sheet: WorkspaceSheet?
+    var graphing = false
     var error: String?
     private(set) var previewSteps: [OperationExecutor.PreviewStep] = []
     var preview: OperationResult? { previewSteps.last?.result }
@@ -261,6 +288,34 @@ final class CalculatorViewModel {
             let hasAnswer = input.isEmpty && last != nil && engine.lastResult.isNumericAnswer
             edit(KeypadEdit.insert(key, into: input, continueAnswer: hasAnswer))
         }
+    }
+
+    func memory(_ key: String) {
+        guard let session = sessions.currentSession else { return }
+        let old = session.calculatorMemory
+        keyPress &+= 1
+        error = nil
+        switch key {
+        case "MC": session.calculatorMemory = nil
+        case "MR":
+            guard let old else { error = "Memory is empty. Store a number with MS."; return }
+            let token = "(" + OperationResult.number(old).argument + ")"
+            let prefix = KeypadEdit.insert("ans", into: input, continueAnswer: false).dropLast(3)
+            edit(String(prefix) + token)
+            return
+        case "MS", "M+", "M−":
+            let source = input.trimmingCharacters(in: .whitespacesAndNewlines)
+            let value = source.isEmpty ? engine.lastResult : engine.preview(KeypadEdit.completed(source))
+            guard let n = value?.scalar else {
+                error = "Enter a real number or calculate the result before storing it."
+                return
+            }
+            let total = key == "MS" ? n : (old ?? 0) + (key == "M+" ? n : -n)
+            guard total.isFinite else { error = "This number is too large for memory."; return }
+            session.calculatorMemory = total
+        default: return
+        }
+        history.saveHistory()
     }
 
     func clearDisplay() {

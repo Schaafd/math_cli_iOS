@@ -8,6 +8,10 @@ final class Session {
     var createdAt: Date
     var isActive: Bool
     var draft: String?
+    // Local working state, like the calculator draft. Never part of a
+    // terminal command, replicated notebook or StoreKit entitlement.
+    var calculatorMemory: Double?
+    var graphDraft: Data?
     var clearedThrough: Date?
     var clearedSequence: Int?
     @Attribute(.externalStorage) var syncData: Data?
@@ -168,6 +172,8 @@ final class SessionManager {
         session.isActive = false
         session.name = ""
         session.draft = nil
+        session.calculatorMemory = nil
+        session.graphDraft = nil
         session.namedValuesData = nil
         session.answerData = nil
         session.definitionsData = nil

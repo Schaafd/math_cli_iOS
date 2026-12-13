@@ -416,6 +416,37 @@ final class DisplayTests: XCTestCase {
         XCTAssertEqual(OperationResult.matrix([[1, 2], [3, 4]]).summary(places: 2), "Matrix · 2 × 2")
     }
 
+    func testMemoryIsLocalSupportsEditingAndRejectsInvalidDrafts() throws {
+        let manager = try makeManager()
+        let model = CalculatorViewModel(sessions: manager)
+        let first = try XCTUnwrap(manager.currentSession)
+        model.edit("3×(1+2)")
+        model.memory("MS")
+        XCTAssertEqual(first.calculatorMemory, 9)
+        XCTAssertEqual(model.input, "3×(1+2)")
+        XCTAssertTrue(model.history.entries.isEmpty)
+        model.edit("2")
+        model.memory("M−")
+        XCTAssertEqual(first.calculatorMemory, 7)
+        model.edit("1÷0")
+        model.memory("M+")
+        XCTAssertNotNil(model.error)
+        XCTAssertEqual(first.calculatorMemory, 7)
+        model.edit("2+")
+        model.memory("MR")
+        model.submit()
+        XCTAssertEqual(model.last?.result, "9")
+        model.memory("M+")
+        XCTAssertEqual(first.calculatorMemory, 16)
+        let other = manager.createSession(name: "Other")
+        manager.switchToSession(other)
+        XCTAssertNil(manager.currentSession?.calculatorMemory)
+        manager.switchToSession(first)
+        XCTAssertEqual(manager.currentSession?.calculatorMemory, 16)
+        model.memory("MC")
+        XCTAssertNil(first.calculatorMemory)
+    }
+
     func testKeypadAndErrorRecovery() throws {
         let manager = try makeManager()
         let vm = CalculatorViewModel(sessions: manager)
@@ -490,7 +521,7 @@ extension XCTestCase {
     /// Capture the production SwiftUI hierarchy at a specific window size.
     /// A hosted attachment is distinct from an XCUIScreen simulator capture.
     @MainActor
-    func attachLayout<Content: View>(_ view: Content, size: CGSize, name: String) async throws {
+    func attachLayout<Content: View>(_ view: Content, size: CGSize, name: String, scale: CGFloat = 2) async throws {
         let host = UIHostingController(rootView: view)
         host.safeAreaRegions = []
         host.view.frame = CGRect(origin: .zero, size: size)
@@ -498,7 +529,7 @@ extension XCTestCase {
         host.view.layoutIfNeeded()
         try await Task.sleep(for: .milliseconds(160))
         let format = UIGraphicsImageRendererFormat()
-        format.scale = 2
+        format.scale = scale
         let image = UIGraphicsImageRenderer(size: size, format: format).image { _ in
             host.view.drawHierarchy(in: host.view.bounds, afterScreenUpdates: true)
         }

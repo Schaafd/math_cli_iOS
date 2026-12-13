@@ -8,6 +8,85 @@ import XCTest
 
 @MainActor
 final class ProTests: XCTestCase {
+    func testTrialAccessUsesOriginalPurchaseAndStopsAtExactly168Hours() {
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        let end = start.addingTimeInterval(604_800)
+        XCTAssertEqual(ProPlan.resolve(paid: false, trial: nil, now: start), .free)
+        XCTAssertEqual(ProPlan.resolve(paid: false, trial: start, now: start), .trial(until: end))
+        XCTAssertTrue(ProPlan.resolve(paid: false, trial: start, now: end.addingTimeInterval(-1)).unlocksPro)
+        XCTAssertEqual(ProPlan.resolve(paid: false, trial: start, now: end), .expired)
+        XCTAssertFalse(ProPlan.resolve(paid: false, trial: start, now: start.addingTimeInterval(-10)).unlocksPro)
+        XCTAssertEqual(ProPlan.resolve(paid: true, trial: start, now: end), .lifetime)
+        XCTAssertFalse(ProPlan.resolve(paid: false, trial: nil, now: start, revoked: true).unlocksPro)
+        XCTAssertEqual(ProPlan.resolve(paid: false, trial: start, now: start, revoked: true), .expired)
+    }
+
+    func testFreeTrialIsSeparateRestorableAndCannotBecomeLifetimeAccess() async throws {
+        let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "MathCLI", withExtension: "storekit"))
+        let session = try SKTestSession(contentsOf: url)
+        session.resetToDefaultState()
+        session.clearTransactions()
+        session.disableDialogs = true
+        defer { session.clearTransactions(); session.resetToDefaultState() }
+        let store = ProStore()
+        await store.refresh()
+        for _ in 0..<15 {
+            await store.loadProduct()
+            if store.trialProduct != nil && store.product != nil { break }
+            try await Task.sleep(for: .milliseconds(200))
+        }
+        let trial = try XCTUnwrap(store.trialProduct)
+        XCTAssertEqual(trial.id, ProStore.trialID)
+        XCTAssertEqual(trial.type, .nonConsumable)
+        XCTAssertEqual(trial.price, 0)
+        XCTAssertGreaterThan(try XCTUnwrap(store.product?.price), 0)
+        try await captureTrialScreen(store, name: "50-trial-offer")
+        await store.startTrial { _ in .userCancelled }
+        XCTAssertEqual(store.plan, .free)
+        await store.startTrial { _ in .pending }
+        XCTAssertFalse(store.access.pro)
+        let record = try await session.buyProduct(identifier: trial.id, options: [])
+        let result = try await verifiedPurchase(record.id, paid: false)
+        let transaction = try result.payloadValue
+        let end = transaction.originalPurchaseDate.addingTimeInterval(604_800)
+        let restored = ProStore()
+        await restored.restore()
+        XCTAssertEqual(restored.plan, .trial(until: end))
+        XCTAssertTrue(restored.access.pro)
+        XCTAssertTrue(restored.access.allows(.geometry))
+        XCTAssertTrue(restored.access.mayAddRecipe(currentCount: 5))
+        await restored.loadProduct()
+        try await captureTrialScreen(restored, name: "51-trial-active")
+        await restored.startTrial { _ in XCTFail("Cannot restart an active trial"); return .userCancelled }
+        let paid = try await session.buyProduct(identifier: ProStore.productID, options: [])
+        let verification = try await verifiedPurchase(paid.id)
+        await restored.loadProduct()
+        await restored.purchase { _ in .success(verification) }
+        XCTAssertEqual(restored.plan, .lifetime)
+        try session.refundTransaction(identifier: UInt(paid.id))
+        for _ in 0..<80 {
+            await restored.refresh()
+            if restored.plan != .lifetime { break }
+            try await Task.sleep(for: .milliseconds(200))
+        }
+        XCTAssertEqual(restored.plan, .trial(until: end))
+        try session.refundTransaction(identifier: UInt(record.id))
+        try await waitForEntitlement(false, in: restored)
+        XCTAssertFalse(restored.access.pro)
+    }
+
+    private func captureTrialScreen(_ store: ProStore, name: String) async throws {
+        let size = CGSize(width: 390, height: 844)
+        let finish = MathCLITheme.default.palette(.light)
+        let view = NavigationStack { UpgradeView(welcome: true).navigationBarTitleDisplayMode(.inline) }
+            .environment(store)
+            .environment(\.palette, finish)
+            .environment(\.colorScheme, .light)
+            .tint(finish.tint)
+            .frame(width: size.width, height: size.height)
+        try await attachLayout(view, size: size, name: name, scale: 3)
+    }
+
     func testAccessPolicyAndSavedWorkAfterRevocation() throws {
         let free = FeatureAccess(pro: false), pro = FeatureAccess(pro: true)
         let suite = "MathCLI.Tests." + UUID().uuidString
@@ -178,11 +257,11 @@ final class ProTests: XCTestCase {
         XCTAssertFalse(reopened.access.pro)
     }
 
-    private func verifiedPurchase(_ id: UInt64) async throws -> VerificationResult<StoreKit.Transaction> {
+    private func verifiedPurchase(_ id: UInt64, paid: Bool = true) async throws -> VerificationResult<StoreKit.Transaction> {
         for attempt in 0..<150 {
             for await result in StoreKit.Transaction.currentEntitlements {
                 guard case let .verified(transaction) = result, transaction.id == id else { continue }
-                XCTAssertTrue(ProStore.grantsAccess(transaction))
+                XCTAssertEqual(ProStore.grantsAccess(transaction), paid)
                 return result
             }
             if attempt == 25 {

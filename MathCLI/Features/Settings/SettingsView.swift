@@ -10,6 +10,8 @@ struct SettingsView: View {
     @AppStorage("calculatorTextColor") private var color = MathCLITextColor.theme.rawValue
     @AppStorage("decimalPlaces") private var places = 10
     @AppStorage("enableHaptics") private var haptics = true
+    @AppStorage("liquidGlass") private var liquidGlass = true
+    @AppStorage("scienceDegrees") private var degrees = false
     @AppStorage("enableSuggestions") private var suggestions = true
     @AppStorage("historyLimit") private var historyLimit = 1000
     @AppStorage("calculatorPanelHeight") private var padHeight = 0.0
@@ -30,7 +32,7 @@ struct SettingsView: View {
                             .background(palette.screen, in: RoundedRectangle(cornerRadius: 14))
                         VStack(alignment: .leading, spacing: 4) {
                             Text(store.access.pro ? "Math CLI Pro" : "Math CLI Free").font(.headline)
-                            Text(store.access.pro ? "One-time purchase" : "Compare Free and Pro").font(.subheadline).foregroundStyle(palette.quiet)
+                            Text(store.statusLine).font(.subheadline).foregroundStyle(palette.quiet)
                         }
                     }
                     .padding(.vertical, 5)
@@ -57,6 +59,10 @@ struct SettingsView: View {
                         ForEach(MathCLITextColor.allCases) { item in Text(item.displayName).tag(item.rawValue) }
                     }
                     .accessibilityIdentifier("ReadoutColor")
+                if #available(iOS 26.0, *) {
+                    Toggle("Liquid Glass controls", isOn: $liquidGlass)
+                        .accessibilityIdentifier("LiquidGlass")
+                }
                 }
                 Stepper("Decimal places  \(places)", value: $places, in: 0...15)
                     .accessibilityIdentifier("DecimalPlaces")
@@ -80,8 +86,12 @@ struct SettingsView: View {
             Section {
                 Toggle("Suggest commands", isOn: $suggestions)
                 Toggle("Haptic feedback", isOn: $haptics)
+                Picker("Scientific keys", selection: $degrees) {
+                    Text("Radians").tag(false)
+                    Text("Degrees").tag(true)
+                }
             } header: { Text("Calculator") } footer: {
-                Text("Trigonometric functions use radians.")
+                Text("Tap ƒx, then the layer name for more keys. Degree keys insert explicit conversions. Typed functions and graphs use radians unless converted.")
                     .foregroundStyle(palette.quiet)
             }
             Section {
@@ -260,76 +270,168 @@ struct LockLabel: View {
 
 struct UpgradeView: View {
     @Environment(\.purchase) private var purchase
+    @Environment(\.dismiss) private var dismiss
     @Environment(ProStore.self) private var store
     @Environment(\.palette) private var palette
-    private let extras = [
-        ("square.stack.3d.up", "10 more guided calculators", "Geometry, data analysis and motion with editable inputs."),
-        ("function", "Unlimited saved recipes", "Keep your own reusable formulas with named fields."),
-        ("swatchpalette", "Three exclusive themes", "Graphite, Iris and Ochre.")
-    ]
+    @Environment(\.dynamicTypeSize) private var typeSize
+    var welcome = false
+
+    private var headline: String {
+        switch store.plan {
+        case .lifetime: "Pro is yours"
+        case .trial: "Your Pro trial"
+        case .expired: "Your trial ended"
+        case .free: "Math CLI Pro"
+        }
+    }
+
+    private var caption: String {
+        switch store.plan {
+        case .lifetime: "Lifetime access"
+        case .trial: store.statusLine
+        case .expired: "Your work is still here."
+        case .free: store.canStartTrial ? "7 days free" : "One purchase. No subscription."
+        }
+    }
+
+    private var hero: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            MathMark().frame(width: 38, height: 34)
+            Text(headline)
+                .font(.system(.largeTitle, design: .rounded, weight: .bold))
+                .accessibilityIdentifier("PlanHeading")
+            Text(caption).font(.headline).foregroundStyle(palette.glow)
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .foregroundStyle(.white)
+        .background(alignment: .trailing) {
+            if !typeSize.isAccessibilitySize && !palette.contrast {
+                Canvas { canvas, size in
+                    let scale = min(size.height, size.width * 0.53) * 0.57
+                    for ring in 0...7 {
+                        var path = Path()
+                        for i in 0...420 {
+                            let t = Double(i) / 420 * 2 * Double.pi
+                            let r = (0.54 + 0.4 * cos(5 * t)) * scale * (1 - 0.055 * Double(ring))
+                            let a = t + 0.042 * Double(ring)
+                            let p = CGPoint(x: size.width * 0.85 + r * cos(a), y: size.height * 0.45 + r * sin(a))
+                            if i == 0 { path.move(to: p) } else { path.addLine(to: p) }
+                        }
+                        canvas.stroke(path, with: .color(ring == 0 ? palette.highlight : palette.glow.opacity(0.65)),
+                                      lineWidth: ring == 0 ? 1.8 : 1)
+                    }
+                }
+                .mask(LinearGradient(stops: [.init(color: .clear, location: 0.58), .init(color: .black, location: 0.88)],
+                                     startPoint: .leading, endPoint: .trailing))
+                .accessibilityHidden(true)
+            }
+        }
+        .background(palette.screen)
+        .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+    }
+
+    private func perk(_ icon: String, _ title: String, _ body: String) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: icon).font(.title3.weight(.medium)).foregroundStyle(palette.tint)
+                .frame(width: 32, height: 28).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.body.weight(.semibold))
+                Text(body).font(.subheadline).foregroundStyle(.primary.opacity(0.78))
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 15) {
-                VStack(alignment: .leading, spacing: 12) {
-                    MathMark().frame(width: 46, height: 38)
-                    Text(store.access.pro ? "Pro is active" : "Math CLI Pro")
-                        .font(.system(.largeTitle, design: .rounded, weight: .bold))
-                        .accessibilityIdentifier("PlanHeading")
-                    Text("One purchase. No subscription.")
-                        .font(.headline).foregroundStyle(palette.glow)
+            VStack(alignment: .leading, spacing: 16) {
+                hero
+                perk("chart.xyaxis.line", "Graph up to six curves", "Add polar and parametric equations to your plots.")
+                perk("square.stack.3d.up", "Ten guided calculators", "Geometry, data analysis and motion.")
+                perk("function", "Unlimited recipes and three themes", "Save more formulas. Choose Graphite, Iris or Ochre.")
+                if store.plan != .lifetime {
+                    Divider()
+                    disclosure
+                    actions
                 }
-                .padding(18)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .foregroundStyle(.white)
-                .background(palette.screen, in: RoundedRectangle(cornerRadius: 26))
+                if welcome {
+                    Button(store.access.pro ? "Start calculating" : "Continue free") { dismiss() }
+                        .font(.headline).frame(maxWidth: .infinity, minHeight: 44)
+                        .accessibilityIdentifier("ContinueFree")
+                }
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Included free").font(.headline)
-                    Text("All \(OperationRegistry.shared.count) commands, graphs, notebooks, variables, functions, file exchange and Duo. Eight themes, the Everyday pack and three saved recipes.")
-                        .foregroundStyle(.primary.opacity(0.72))
+                    Text("Always free").font(.headline)
+                    Text("All \(OperationRegistry.shared.count) commands, the scientific keypad, two Cartesian curves, analysis, notebooks, syncing and sharing. Keep eight themes, Everyday calculators and three recipe slots.")
+                    Text("Saved recipes and notebooks stay accessible even after a trial ends.")
                 }
-                Divider()
-                Text("Pro adds").font(.headline)
-                ForEach(extras, id: \.0) { row in
-                    HStack(alignment: .top, spacing: 15) {
-                        Image(systemName: row.0).font(.title3).foregroundStyle(palette.tint).frame(width: 30)
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(row.1).font(.body.weight(.semibold))
-                            Text(row.2).foregroundStyle(.primary.opacity(0.72)).font(.subheadline)
-                        }
+                .font(.subheadline).foregroundStyle(.primary.opacity(0.76))
+            }
+            .padding(.horizontal, 18)
+            .padding(.vertical, 12)
+            .frame(maxWidth: 580)
+        }
+        .navigationTitle(welcome ? "Welcome" : (store.access.pro ? "Your plan" : "Free and Pro"))
+        .task {
+            if !store.checked { await store.refresh() }
+            await store.loadProduct()
+        }
+    }
+
+    @ViewBuilder private var disclosure: some View {
+        if store.plan == .expired {
+            Text("Continue with Free or unlock all Pro features for life. No subscription.").font(.subheadline)
+        } else if let price = store.product?.displayPrice, store.canStartTrial || store.endDate != nil {
+            Text("No automatic charge. When the trial ends, the Pro tools above lock. Keep them for \(price) once, or stay on Free.")
+                .font(.subheadline)
+                .accessibilityIdentifier("TrialTerms")
+        } else if store.endDate != nil {
+            Text("No automatic charge. At the end of your trial the Pro tools above lock.").font(.subheadline)
+        }
+    }
+
+    private var actions: some View {
+        VStack(spacing: 8) {
+            if store.loading && store.product == nil { ProgressView("Checking the App Store") }
+            if store.canStartTrial {
+                Button {
+                    Task { await store.startTrial { try await purchase($0) } }
+                } label: {
+                    Text("Start 7-day trial").font(.headline)
+                        .frame(maxWidth: .infinity, minHeight: 38)
+                }
+                .instrumentAction()
+                .tint(palette.tint)
+                .foregroundStyle(palette.night ? .black : .white)
+                .accessibilityIdentifier("StartTrial")
+            }
+            if let product = store.product {
+                let label = "Unlock Pro · \(product.displayPrice) once"
+                if store.canStartTrial {
+                    Button(label, action: buy).font(.body.weight(.semibold))
+                        .frame(minHeight: 44).accessibilityIdentifier("PurchasePro")
+                } else {
+                    Button(action: buy) {
+                        Text(label).font(.headline).frame(maxWidth: .infinity, minHeight: 38)
                     }
-                }
-                if !store.access.pro {
-                    VStack(spacing: 12) {
-                        if store.loading { ProgressView("Checking price") }
-                        else if let product = store.product {
-                            Button {
-                                Task { await store.purchase { try await purchase($0) } }
-                            } label: {
-                                Text("Unlock Pro · \(product.displayPrice)")
-                                    .frame(maxWidth: .infinity).padding(.vertical, 7)
-                            }
-                            .font(.headline)
-                            .buttonStyle(.borderedProminent)
-                            .tint(palette.tint)
-                            .foregroundStyle(palette.night ? .black : .white)
-                            .accessibilityIdentifier("PurchasePro")
-                        }
-                        if let message = store.message {
-                            Text(message).multilineTextAlignment(.center).font(.footnote).foregroundStyle(.primary.opacity(0.72))
-                        }
-                        if store.product == nil && !store.loading {
-                            Button("Retry App Store") { Task { await store.loadProduct() } }.frame(minHeight: 44)
-                        }
-                        if store.busy { ProgressView() }
-                        Button("Restore Purchases") { Task { await store.restore() } }
-                            .frame(minHeight: 44).accessibilityIdentifier("Restore")
-                    }.disabled(store.busy).frame(maxWidth: .infinity)
+                    .instrumentAction().tint(palette.tint).foregroundStyle(palette.night ? .black : .white)
+                    .accessibilityIdentifier("PurchasePro")
                 }
             }
-            .padding(18).frame(maxWidth: 580)
+            if let message = store.message {
+                Text(message).multilineTextAlignment(.center).font(.footnote).foregroundStyle(.primary.opacity(0.76))
+            }
+            if !store.loading && (store.product == nil || (store.plan == .free && store.trialProduct == nil)) {
+                Button(store.product == nil ? "Retry App Store" : "Trial unavailable · Retry") {
+                    Task { await store.loadProduct() }
+                }.frame(minHeight: 44)
+            }
+            if store.busy { ProgressView() }
+            Button("Restore Purchases") { Task { await store.restore() } }
+                .font(.subheadline.weight(.medium)).frame(minHeight: 44).accessibilityIdentifier("Restore")
         }
-        .navigationTitle(store.access.pro ? "Your plan" : "Free and Pro")
-        .task { await store.loadProduct() }
+        .disabled(store.busy || !store.checked).frame(maxWidth: .infinity)
     }
+
+    private func buy() { Task { await store.purchase { try await purchase($0) } } }
 }
