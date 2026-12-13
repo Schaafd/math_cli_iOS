@@ -63,6 +63,7 @@ struct MathCLISessionSnapshot: Codable {
     var definitions: [String: UserFunction]?
     var draft: String?
     var clearedThroughSeconds: Double?
+    var clearedCount: Int?
 
     @MainActor
     init(session: Session) {
@@ -74,9 +75,11 @@ struct MathCLISessionSnapshot: Codable {
         self.name = session.name
         self.createdAt = session.createdAt
         self.isActive = session.isActive
-        self.commands = session.entries
-            .sorted { $0.timestamp < $1.timestamp }
-            .map { MathCLIHistoryEntrySnapshot(entry: $0) }
+        let ordered = session.orderedEntries
+        if session.clearedSequence != nil || session.clearedThrough != nil {
+            self.clearedCount = ordered.prefix { !session.shows($0) }.count
+        }
+        self.commands = ordered.map { MathCLIHistoryEntrySnapshot(entry: $0) }
     }
 }
 
@@ -140,7 +143,7 @@ func makeMathCLIMarkdownDocument(from sessions: [Session]) -> MathCLITextDocumen
         markdown += "- Created: \(dateFormatter.string(from: session.createdAt))\n"
         markdown += "- Active: \(session.isActive ? "yes" : "no")\n\n"
 
-        let entries = session.entries.sorted { $0.timestamp < $1.timestamp }
+        let entries = session.orderedEntries
         if entries.isEmpty {
             markdown += "_No commands recorded._\n\n"
             continue
@@ -176,7 +179,7 @@ enum NotebookTransfer {
             values.merge(VariableStore.shared.sharedValues) { local, _ in local }
             functions.merge(FunctionRegistry.shared.sharedDefinitions) { local, _ in local }
         }
-        let lines = session.entries.sorted { $0.timestamp < $1.timestamp }.map { entry in
+        let lines = session.orderedEntries.map { entry in
             TerminalDocument.Line(command: entry.command, value: entry.value ?? .legacy(entry.result),
                                   timestamp: entry.timestamp, bookmarked: entry.isBookmarked,
                                   bookmarkName: entry.bookmarkName)
@@ -230,6 +233,14 @@ enum NotebookTransfer {
                 return HistoryEntry(command: item.command, result: item.result, timestamp: date,
                                     isBookmarked: item.isBookmarked, bookmarkName: item.bookmarkName, payload: payload)
             }
+            if let count = source.clearedCount {
+                guard (0...entries.count).contains(count) else {
+                    throw OperationError.importError("Invalid cleared history position")
+                }
+                session.clearedSequence = count
+            } else if let cutoff = session.clearedThrough {
+                session.clearedSequence = entries.prefix { $0.timestamp <= cutoff }.count
+            }
             return NotebookCopy(session: session, values: values, definitions: definitions, entries: entries)
         }
         if active != 0 {
@@ -278,7 +289,8 @@ enum NotebookTransfer {
             copy.session.name = SessionManager.unique(copy.session.name, among: names)
             names.insert(copy.session.name.lowercased())
             context.insert(copy.session)
-            for row in copy.entries {
+            for (index, row) in copy.entries.enumerated() {
+                row.sequenceNumber = index + 1
                 row.session = copy.session
                 context.insert(row)
             }

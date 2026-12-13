@@ -9,6 +9,7 @@ final class Session {
     var isActive: Bool
     var draft: String?
     var clearedThrough: Date?
+    var clearedSequence: Int?
 
     // Optional fields allow the original persistent schema to migrate
     // without changing a notebook's identity, history or legacy defaults.
@@ -27,7 +28,24 @@ final class Session {
     }
 }
 
-extension Session: NotebookMemory {}
+extension Session: NotebookMemory {
+    /// Old rows without a sequence retain their original date ordering and
+    /// sort before newly added calculations. Do not rewrite an old store.
+    var orderedEntries: [HistoryEntry] {
+        entries.sorted {
+            let a = $0.sequenceNumber ?? 0, b = $1.sequenceNumber ?? 0
+            if a != b { return a < b }
+            if $0.timestamp != $1.timestamp { return $0.timestamp < $1.timestamp }
+            return $0.id.uuidString < $1.id.uuidString
+        }
+    }
+
+    func shows(_ entry: HistoryEntry) -> Bool {
+        if let clearedSequence { return (entry.sequenceNumber ?? 0) > clearedSequence }
+        guard entry.sequenceNumber == nil, let clearedThrough else { return true }
+        return entry.timestamp > clearedThrough
+    }
+}
 
 @MainActor
 @Observable

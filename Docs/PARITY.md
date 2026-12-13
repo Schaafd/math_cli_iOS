@@ -43,6 +43,8 @@ Transfer the JSON using Files. Tap the notebook name → **Import notebook** on 
 | Notebook archive · JSON | Phone-specific backup of one or more notebooks. Preserves the selected notebook, open and closed state, drafts, clear-display position, bookmarks, typed values, definitions and saved graph samples. |
 | Tables and scripts | Save open tables separately with `save_data`. Transfer script files explicitly. Opening a notebook does not execute a script. |
 
+An imported session keeps the file’s execution order. A script can emit several results at the same time, and wall clocks can move backwards. The app preserves the original timestamps for display and records the execution order separately. The same order drives the calculator tape, history, archives and return to the terminal.
+
 A notebook archive covers notebook contents. Global preferences, personal recipe collections, shared bindings, live table handles and StoreKit rights are separate. Export shared values explicitly when needed. Moving files is manual. There is no background sync or conflict resolution across devices.
 
 ## Expected differences

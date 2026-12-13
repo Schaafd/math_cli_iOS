@@ -200,12 +200,11 @@ final class CalculatorViewModel {
     var history: HistoryManager { sessions.history }
     var input: String { sessions.draft }
     var visible: [HistoryEntry] {
-        let cut = sessions.currentSession?.clearedThrough ?? .distantPast
-        return Array(history.entries.prefix(60).prefix { $0.timestamp > cut })
+        guard let session = sessions.currentSession else { return [] }
+        return Array(history.entries.prefix(60).prefix { session.shows($0) })
     }
     var last: HistoryEntry? {
-        guard let entry = history.entries.first,
-              entry.timestamp > (sessions.currentSession?.clearedThrough ?? .distantPast) else { return nil }
+        guard let entry = history.entries.first, sessions.currentSession?.shows(entry) == true else { return nil }
         return entry
     }
 
@@ -244,6 +243,7 @@ final class CalculatorViewModel {
     func clearDisplay() {
         edit("")
         sessions.currentSession?.clearedThrough = max(history.entries.first?.timestamp ?? .distantPast, Date())
+        sessions.currentSession?.clearedSequence = history.entries.first?.sequenceNumber ?? 0
         history.saveHistory()
     }
 
@@ -389,9 +389,6 @@ final class CalculatorViewModel {
             }
             edit("")
             history.maxEntries = (defaults.object(forKey: "historyLimit") as? Int).map { max(0, $0) } ?? 1000
-            if let cut = sessions.currentSession?.clearedThrough, cut >= Date() {
-                sessions.currentSession?.clearedThrough = Date().addingTimeInterval(-0.001)
-            }
             let result: String
             if case .string(let string) = value { result = string }
             else { result = value.description }

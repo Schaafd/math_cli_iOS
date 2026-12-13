@@ -180,6 +180,41 @@ final class ExchangeTests: XCTestCase {
         XCTAssertNil(try TerminalDocument.decode(cleared).values["ans"])
     }
 
+    func testImportRespectsExecutionOrderAcrossClockChangesAndTiedTimestamps() throws {
+        let sessions = try manager()
+        let original = try XCTUnwrap(sessions.currentSession)
+        let model = CalculatorViewModel(sessions: sessions)
+        // CLI history is ordered by execution. A clock correction, an hour
+        // repeated at the end of daylight saving or a fast script can produce
+        // decreasing or identical wall times.
+        let input = Data(#"""
+        {"name":"Travel","variables":{"ans":3},"functions":{},"history":[
+            {"command":"1","timestamp":"2090-11-03T01:59:59","result":1},
+            {"command":"ans + 1","timestamp":"2090-11-03T01:00:00","result":2},
+            {"command":"ans + 1","timestamp":"2090-11-03T01:00:00","result":3}
+        ]}
+        """#.utf8)
+        try NotebookTransfer.restore(input, to: sessions)
+        let imported = try XCTUnwrap(sessions.currentSession)
+        XCTAssertEqual(model.visible.map(\.result), ["3", "2", "1"])
+        model.clearDisplay()
+        model.edit("ans + 1")
+        model.submit()
+        XCTAssertEqual(model.visible.map(\.result), ["4"])
+        sessions.switchToSession(original)
+        sessions.switchToSession(imported)
+        XCTAssertEqual(model.visible.map(\.result), ["4"])
+        XCTAssertEqual(model.history.entries.map(\.result), ["4", "3", "2", "1"])
+        let output = try NotebookTransfer.terminal(imported).encoded()
+        let lines = try XCTUnwrap(TerminalDocument.decode(output).history)
+        XCTAssertEqual(lines.compactMap { $0.value.scalar }, [1, 2, 3, 4])
+        XCTAssertTrue(lines[0].timestamp > lines[1].timestamp)
+        let archive = try makeMathCLIJSONDocument(from: [imported])
+        try NotebookTransfer.restore(Data(archive.text.utf8), to: sessions)
+        XCTAssertEqual(model.visible.map(\.result), ["4"])
+        XCTAssertEqual(model.history.entries.map(\.result), ["4", "3", "2", "1"])
+    }
+
     func testNamedSessionAndLegacyFileCompatibility() throws {
         let named = Data(#"{"name":"Original","workspace":{"variables":{"n":3},"functions":{},"answer":4},"commands":[]}"#.utf8)
         let record = try TerminalDocument.decode(named)

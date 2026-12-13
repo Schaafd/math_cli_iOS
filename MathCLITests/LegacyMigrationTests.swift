@@ -94,6 +94,8 @@ final class LegacyMigrationTests: XCTestCase {
             model.edit("def twice x = multiply $x 2")
             model.submit()
             let unchanged = try XCTUnwrap(first.namedValuesData)
+            for entry in manager.history.entries { entry.timestamp = Date(timeIntervalSince1970: 4_000_000_000) }
+            model.clearDisplay()
             model.edit("twice $radius")
             model.submit()
             XCTAssertNil(model.error)
@@ -125,6 +127,9 @@ final class LegacyMigrationTests: XCTestCase {
         XCTAssertEqual(try engine.execute(command: "ans + 1").scalar, 25)
         XCTAssertEqual(try engine.execute(command: "twice $radius").scalar, 24)
         XCTAssertEqual(manager.history.entries.first?.result, "24")
+        XCTAssertEqual(manager.history.entries.compactMap(\.sequenceNumber), [3, 2, 1])
+        let model = CalculatorViewModel(sessions: manager)
+        XCTAssertEqual(model.visible.map(\.result), ["24"])
     }
 
     func testNotebookMemoryMigrationRecoveryAndExplicitClear() throws {

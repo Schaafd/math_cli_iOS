@@ -7,6 +7,9 @@ final class HistoryEntry {
     var command: String
     var result: String
     var timestamp: Date
+    // SwiftData inverse collections are unordered. Imported wall times can
+    // tie or go backwards, so keep the calculation order independently.
+    var sequenceNumber: Int?
     var isBookmarked: Bool
     var bookmarkName: String?
     var session: Session?
@@ -67,12 +70,15 @@ final class HistoryManager {
 
     func setCurrentSession(_ session: Session?) {
         currentSession = session
-        entries = session?.entries.sorted { $0.timestamp > $1.timestamp } ?? []
+        entries = session.map { Array($0.orderedEntries.reversed()) } ?? []
     }
 
     func addEntry(command: String, result: String, value: OperationResult? = nil) {
         let data = value.flatMap { try? JSONEncoder().encode($0) }
         let entry = HistoryEntry(command: command, result: result, session: currentSession, payload: data)
+        // If the user removed entries after clearing the display, the next
+        // calculation still has to land beyond that clear marker.
+        entry.sequenceNumber = max(entries.first?.sequenceNumber ?? 0, currentSession?.clearedSequence ?? 0) + 1
         // Assigning session sets the inverse relationship. Appending to both
         // sides as well would create duplicate rows during the same launch.
         modelContext.insert(entry)
