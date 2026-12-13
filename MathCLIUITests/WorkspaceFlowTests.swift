@@ -141,3 +141,75 @@ final class WorkspaceFlowTests: XCTestCase {
         XCTAssertTrue(app.buttons["LatestResult"].label.contains("2"))
     }
 }
+
+final class ShareFlowTests: XCTestCase {
+    @MainActor
+    func testHistoryToPaperAndText() throws {
+        let app = launchCalculator()
+        for key in ["7", "+", "9", "×", "2"] { hit(app, "Key." + key) }
+        hit(app, "ExecuteButton")
+        XCTAssertTrue(app.buttons["LatestResult"].waitForExistence(timeout: 8))
+        hit(app, "Key.×")
+        hit(app, "Key.4")
+        hit(app, "ExecuteButton")
+        hit(app, "History")
+        hit(app, "ShareHistory")
+        XCTAssertTrue(app.buttons["SharePDF"].waitForExistence(timeout: 10))
+        capture("41-napkin")
+        hit(app, "PaperPreview")
+        hit(app, "ZoomIn")
+        hit(app, "ResetZoom")
+        capture("45-proof")
+        try app.performAccessibilityAudit(for: [.contrast]) { issue in
+            print("Accessibility audit: \(issue.detailedDescription) — \(issue.element?.debugDescription ?? "No matching element")")
+            return false
+        }
+        hit(app, "CloseProof")
+        hit(app, "ChooseRows")
+        hit(app, "SelectAllRows")
+        XCTAssertFalse(app.buttons["UseRows"].isEnabled)
+        hit(app, "SelectAllRows")
+        hit(app, "UseRows")
+        for name in ["Receipt", "Printer", "Blueprint"] {
+            hit(app, "Paper." + name)
+            XCTAssertTrue(app.buttons["SharePNG"].waitForExistence(timeout: 10))
+            capture("42-" + name)
+        }
+        let text = app.segmentedControls.firstMatch.buttons["Text"]
+        XCTAssertTrue(text.waitForExistence(timeout: 6))
+        text.tap()
+        hit(app, "CopyFormatted")
+        XCTAssertTrue(app.buttons["ShareText"].exists)
+        capture("43-typeset")
+        let latex = app.segmentedControls.buttons["LaTeX"].firstMatch
+        XCTAssertTrue(latex.waitForExistence(timeout: 5))
+        latex.tap()
+        let output = app.descendants(matching: .any)["TextPreview"].firstMatch
+        let visible = NSPredicate(format: "label CONTAINS %@", "\\times")
+        wait(for: [expectation(for: visible, evaluatedWith: output)], timeout: 8)
+        capture("46-latex")
+    }
+
+    @MainActor
+    func testFormatADraftWithoutSubmittingIt() {
+        let app = launchCalculator()
+        hit(app, "Key.7")
+        hit(app, "Key.+")
+        hit(app, "History")
+        hit(app, "ShareDraft")
+        XCTAssertTrue(app.buttons["SharePNG"].waitForExistence(timeout: 8))
+        XCTAssertFalse(app.switches["IncludeAnswers"].exists)
+        XCTAssertFalse(app.buttons["ChooseRows"].exists)
+        capture("47-draft")
+    }
+
+    @MainActor
+    func testSyncIsOptInAndFolderSelectionIsExplicit() {
+        let app = launchCalculator()
+        hit(app, "Notebooks")
+        hit(app, "DriveSettings")
+        XCTAssertTrue(app.buttons["PickSyncFolder"].waitForExistence(timeout: 6))
+        XCTAssertFalse(app.buttons["SyncNow"].exists)
+        capture("44-drive")
+    }
+}

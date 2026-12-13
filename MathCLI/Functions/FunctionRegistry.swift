@@ -67,8 +67,8 @@ final class FunctionRegistry {
         return Self.read(defaults.array(forKey: key(id)) ?? defaults.dictionary(forKey: legacyKey)?[id.uuidString] as? [Any])
     }
 
-    func setSession(_ id: UUID, memory: (any NotebookMemory)? = nil) {
-        guard session != id || memory !== self.memory else { return }
+    func setSession(_ id: UUID, memory: (any NotebookMemory)? = nil, reloading: Bool = false) {
+        guard reloading || session != id || memory !== self.memory else { return }
         session = nil
         local = functions(for: id, memory: memory)
         self.memory = memory

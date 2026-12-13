@@ -88,8 +88,52 @@ struct TerminalProbe {
         print("2,410 evaluations of the sampled formula in \(elapsed)")
     }
 
+    private static func sync(_ folder: URL) throws {
+        let files = DriveFiles(folder: folder)
+        let copies = try files.read()
+        guard copies.count == 1, let source = copies.values.first?.values.first else {
+            throw NotebookReplica.Problem.invalid
+        }
+        var packet = source
+        packet.writer = UUID().syncID
+        for other in copies.values.first?.values ?? [:].values { try packet.merge(other) }
+        var ids = packet.rowIDs
+        var document = try packet.document(ids: ids)
+        let initial = try packet.projection(document, ids: ids)
+        let base = NotebookReplica.State(packet: packet, projection: initial)
+        try packet.edit(initial, since: base.seen)
+        guard packet == base.packet, document.values["ans"]?.scalar == 24,
+              document.definitions["double"] != nil, document.history?.count == 3 else {
+            throw NotebookReplica.Problem.invalid
+        }
+        let notebook = Notebook()
+        try notebook.prepareMemory(values: document.values, definitions: document.definitions)
+        VariableStore.shared.setSession(notebook.id, memory: notebook)
+        FunctionRegistry.shared.setSession(notebook.id, memory: notebook)
+        let answer = try OperationExecutor().execute(command: "ans + 1")
+        document.values["ans"] = answer
+        document.name = "Garden plans"
+        document.history?[0].bookmarked = true
+        document.history?[0].bookmarkName = "Width"
+        document.history?.append(.init(command: "ans + 1", value: answer, timestamp: Date()))
+        ids.append(UUID().syncID)
+        try packet.edit(packet.projection(document, ids: ids), since: base.seen)
+        try files.write([packet])
+        let after = try files.read()
+        guard after[packet.book]?[packet.writer] == packet else { throw NotebookReplica.Problem.invalid }
+    }
+
     static func main() throws {
         defer { WorkspaceDefaults.discardProbe() }
+        if CommandLine.arguments[1] == "--sync" {
+            return try sync(URL(fileURLWithPath: CommandLine.arguments[2], isDirectory: true))
+        }
+        if CommandLine.arguments[1] == "--format" {
+            let expressions = try JSONDecoder().decode([String].self, from: FileHandle.standardInput.readDataToEndOfFile())
+            let formatted = expressions.map { expression in EquationFormat.allCases.map { $0.equation(expression) } }
+            try FileHandle.standardOutput.write(contentsOf: JSONEncoder().encode(formatted))
+            return
+        }
         if CommandLine.arguments[1] == "--search" {
             let registry = OperationRegistry.shared
             guard registry.references.count == registry.count else {

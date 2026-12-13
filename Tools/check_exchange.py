@@ -106,6 +106,40 @@ def check(folder: Path) -> None:
     assert isinstance(matrix, np.ndarray) and matrix.shape == (2, 2)
     np.testing.assert_array_equal(matrix, [[1, 2], [3, 4]])
     print("Passed CLI → iPhone engine → CLI with history, ans, variable, function, factors, matrix, indexed table and series")
+    from utils import drive
+    from utils.equations import format_equation
+    from utils.history import HistoryManager
+
+    expressions = ["pi * 12^2", "sqrt(16) + 3**-2", "x^1.2", "pi2 + sin(tau)", "sqrt((x+1)^2)",
+                   "speed_m / seconds", "prime_factors 36", 'save_data data "a/b"', "x != 3", "a^2 + b^2 = c^2",
+                   "x ^ 2", "x ** -3", "a^-(1+2)", "2^3^2", "x^(a+b)^3", "a^pi", "x^sqrt(9)",
+                   'sin(x)^cos(x)', '"x ^ 2"', "√ + #_{}", "42\x1b", "2 ^ -3 + 1", "x ^", "(x^2)^3",
+                   "a^" * 45 + "2", "script", "run_script\tfile/path", r'"a\\b & ~%$"',
+                   "x^−2", "x ** − 2", "x⁻¹²", "a² + b² = c²", '"a²" + x⁴', "4^+ 6",
+                   "π * r²", "x⁺³y⁻²"]
+    formatted = subprocess.run([probe, "--format"], check=True, env=environment, input=json.dumps(expressions),
+                               capture_output=True, text=True)
+    assert json.loads(formatted.stdout) == [[format_equation(x, style) for style in
+                                           ["pretty", "plain", "latex", "markdown"]] for x in expressions]
+    drive_folder = folder / "Test Drive"
+    drive_folder.mkdir()
+    mac = SessionManager(folder / "sync-terminal")
+    mac.create_session("Garden")
+    recent = HistoryManager(history_file=mac.config_dir / "history.json")
+    interactive = MathCommandEngine(manager, manager.get_operations_metadata(), session_manager=mac, history=recent)
+    for command in ["width = 12", "def double x = multiply $x 2", "double $width"]:
+        interactive.execute(command)
+    drive.action(mac, recent, ["on", str(drive_folder)])
+    subprocess.run([probe, "--sync", drive_folder], check=True, env=environment)
+    drive.action(mac, recent, ["now"])
+    interactive.restore_answer()
+    assert mac.current_session["name"] == "Garden plans"
+    assert len(recent.history) == len(mac.get_current_commands()) == 4
+    assert recent.get_bookmark("Width")["result"] == 12
+    assert interactive.execute("ans + 1").result == 26
+    assert interactive.execute("double $width").result == 24
+    drive.action(mac, recent, ["off"])
+    print(f"Passed folder sync from Python to Swift and back, with history, bookmarks, rename, ans and {4 * len(expressions)} format checks")
     numbers = MathCommandEngine(manager, manager.get_operations_metadata(), record_history=False)
     covered = {"export_session", "import_session"}
     for suite in (

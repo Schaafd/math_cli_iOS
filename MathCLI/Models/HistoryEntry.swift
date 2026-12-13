@@ -60,6 +60,7 @@ final class HistoryManager {
     private(set) var currentSession: Session?
     private let modelContext: ModelContext
     var saveError: String?
+    @ObservationIgnored var didSave: (() -> Void)?
     var maxEntries: Int
 
     init(modelContext: ModelContext, session: Session? = nil, maxEntries: Int = 1000) {
@@ -83,7 +84,8 @@ final class HistoryManager {
         // sides as well would create duplicate rows during the same launch.
         modelContext.insert(entry)
         entries.insert(entry, at: 0)
-        if maxEntries > 0 && entries.count > maxEntries {
+        // A device's retention preference must never erase a longer remote tape.
+        if currentSession?.syncData == nil && maxEntries > 0 && entries.count > maxEntries {
             var normal = 0
             entries.removeAll { candidate in
                 guard !candidate.isBookmarked else { return false }
@@ -140,7 +142,10 @@ final class HistoryManager {
     @discardableResult
     func saveHistory() -> Bool {
         do {
-            if modelContext.hasChanges { try modelContext.save() }
+            if modelContext.hasChanges {
+                try modelContext.save()
+                didSave?()
+            }
             saveError = nil
             return true
         } catch {

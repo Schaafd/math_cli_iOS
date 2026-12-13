@@ -95,8 +95,8 @@ final class VariableStore {
         return saved
     }
 
-    func setSession(_ id: UUID, memory: (any NotebookMemory)? = nil) {
-        guard id != session || memory !== self.memory else { return }
+    func setSession(_ id: UUID, memory: (any NotebookMemory)? = nil, reloading: Bool = false) {
+        guard reloading || id != session || memory !== self.memory else { return }
         flush()
         session = nil
         variables = values(for: id, memory: memory)

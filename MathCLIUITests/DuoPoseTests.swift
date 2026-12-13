@@ -14,16 +14,46 @@ final class DuoPoseTests: XCTestCase {
 
     @MainActor
     private func verifyDisplay(_ app: XCUIApplication, wide: Bool, draft: String, name: String,
+                               returningTo cover: CGSize? = nil,
                                file: StaticString = #filePath, line: UInt = #line) {
         let window = app.windows.firstMatch
         let field = app.textFields["CalculatorInput"]
         XCTAssertTrue(field.waitForExistence(timeout: 10), file: file, line: line)
-        // Check the active window as well as the text. Sending a simulated
-        // angle alone is not evidence that the OS changed displays.
+        // The text field remains visible during the transition. XCTest can
+        // briefly report the old size class and a scaled-down window. Wait for
+        // two matching readings on the target panel. On refold we also require
+        // the original cover dimensions, allowing for subpoint rounding.
+        func sameSize(_ lhs: CGSize, _ rhs: CGSize) -> Bool {
+            abs(lhs.width - rhs.width) < 0.5 && abs(lhs.height - rhs.height) < 0.5
+        }
+        let deadline = Date().addingTimeInterval(30)
+        var previous: CGSize?
+        var settled = false
+        repeat {
+            let size = window.frame.size
+            let onPanel = window.horizontalSizeClass == (wide ? .regular : .compact)
+            let restored = cover.map { sameSize($0, size) } ?? true
+            if onPanel && restored && min(size.width, size.height) >= 320 {
+                if let previous, sameSize(previous, size) {
+                    settled = true
+                    break
+                }
+                previous = size
+            } else {
+                previous = nil
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.4))
+        } while Date() < deadline
+        XCTAssertTrue(settled, "Display did not settle at \(name) \(window.frame)", file: file, line: line)
         XCTAssertEqual(window.horizontalSizeClass == .regular, wide,
                        "Unexpected display at \(name) \(window.frame)", file: file, line: line)
         XCTAssertEqual(field.value as? String, draft, file: file, line: line)
-        XCTAssertTrue(app.buttons["ExecuteButton"].isHittable, file: file, line: line)
+        // UIKit can update the size class before the new display accepts
+        // touches. Require a live hit target before capturing that display.
+        let execute = app.buttons["ExecuteButton"]
+        let ready = expectation(for: NSPredicate(format: "isHittable == true"), evaluatedWith: execute)
+        wait(for: [ready], timeout: 10)
+        XCTAssertTrue(execute.isHittable, file: file, line: line)
 
         captureWindow(window, name: name, wide: wide, file: file, line: line)
     }
@@ -64,6 +94,7 @@ final class DuoPoseTests: XCTestCase {
         let app = launchCalculator()
         hit(app, "Key.7")
         verifyDisplay(app, wide: false, draft: "7", name: "31-closed")
+        let cover = app.windows.firstMatch.frame.size
         try pose(180)
         verifyDisplay(app, wide: true, draft: "7", name: "32-unfolded")
         hit(app, "Key.+")
@@ -113,7 +144,7 @@ final class DuoPoseTests: XCTestCase {
         try SimulatorHinge.setOrientation(.portrait)
         RunLoop.current.run(until: Date().addingTimeInterval(1))
         try pose(0)
-        verifyDisplay(app, wide: false, draft: "7+9×2", name: "35-refolded")
+        verifyDisplay(app, wide: false, draft: "7+9×2", name: "35-refolded", returningTo: cover)
         hit(app, "ExecuteButton")
         let answer = app.buttons["LatestResult"]
         XCTAssertTrue(answer.waitForExistence(timeout: 7))

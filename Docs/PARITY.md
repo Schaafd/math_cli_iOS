@@ -1,6 +1,6 @@
 # Terminal compatibility
 
-The reference is [Schaafd/math_cli at cd7d62e](https://github.com/Schaafd/math_cli/tree/cd7d62e3cef0541d40d7d591ec73b267cf793b6b). The iPhone app implements the calculation language natively. The catalog is shared as generated metadata. There is no Python process on the phone.
+The reference is [Schaafd/math_cli at 921731d](https://github.com/Schaafd/math_cli/tree/921731d57d9d0ff609a5fdd8433b989b0523397e). The iPhone app implements the calculation language natively. The catalog is shared as generated metadata. There is no Python process on the phone.
 
 ## What is tested
 
@@ -18,6 +18,7 @@ The reference is [Schaafd/math_cli at cd7d62e](https://github.com/Schaafd/math_c
 | Algebra and matrices | 50 comparisons exercise symbolic expressions, derivatives, integrals, limits, Taylor series, real eigenvalues and eigenvectors. Equivalent eigenvectors can differ in sign or order. |
 | Graphs | Nine charts render in the CLI. Native plot kinds, samples and applicable fits are checked against their data. Each platform draws its own chart. |
 | Notebook operations | 31 connected steps check variables, functions, files, local script scope, error recovery and verbose output. |
+| Sync and sharing | A terminal session crosses a coordinated folder to Swift, continues there, and returns with a new bookmark, name and answer. Each simulator also sends a native Drive replica to Python. 36 examples in four formats give 144 comparisons, including signed and nested exponents. |
 | File exchange | A Python session is exported, read and extended by the native engine, then imported by the Python CLI. Ten history entries, typed prime factors, a variable, a function, the previous answer, a NumPy matrix, an indexed pandas table and a Series are checked. |
 | Simulator return | Each simulator opens a [session from the CLI](../MathCLITests/Fixtures/Bridge.json) in the app model, continues from 24 to 25 and exports it. Python reopens each file and checks that the next answer is 26. It also checks ten history entries, two functions, prime factors and a matrix. The default Files export is checked for the exact set of local values. A separate command export verifies inclusion of shared values. |
 | iOS persistence | Separate tests exercise SwiftData migration, legacy defaults, native and terminal notebook restoration, bookmarks, drafts, history retention and opening malformed input. |
@@ -49,7 +50,7 @@ Transfer the JSON using Files. Tap the notebook name → **Import notebook** on 
 
 An imported session keeps the file’s execution order. A script can emit several results at the same time, and wall clocks can move backwards. The app preserves the original timestamps for display and records the execution order separately. The same order drives the calculator tape, history, archives and return to the terminal.
 
-A notebook archive covers notebook contents. Global preferences, personal recipe collections, shared bindings, live table handles and StoreKit rights are separate. Export shared values explicitly when needed. Moving files is manual. There is no background sync or conflict resolution across devices.
+A notebook archive covers notebook contents. Global preferences, personal recipe collections, shared bindings, live table handles and StoreKit rights are separate. Export shared values explicitly when needed. File imports create independent copies. [Opt-in folder sync](IOS_APP_GUIDE.md#sync-over-icloud-drive) uses stable IDs, per-field logical clocks and separate files for each writer. It checks the folder while the app is active. The provider handles network delivery. Tests exercise disposable folders and do not establish delivery through a particular Apple account.
 
 ## Expected differences
 

@@ -14,6 +14,10 @@
 | Inspect a curve | `plot sin -6 6` → tap the curve → Explore graph |
 | Try matrix math | `det 2 1 2 3 4` → −2 |
 | Analyze a table | Library → Memory → Load example data, then `groupby measures city sum` |
+| Connect to the terminal | Mac → `math sync on` then notebook name → iCloud Drive → Choose iCloud Drive folder → Math CLI |
+| Check for new work | iCloud Drive → Sync now or `math sync now` in Terminal |
+| Share one result or an unsolved draft | Tap a result → Format & share or History → Format draft equation |
+| Share selected calculations | History → Share history → tap the count, select rows and pick Paper or Text |
 | Move a notebook | Tap the notebook name → Import notebook or Export current notebook |
 | Name a value | Tap a result → Save as variable, then reuse it in Library → Memory |
 | Use an imaginary number | `abs(3+4j)` → 5 |

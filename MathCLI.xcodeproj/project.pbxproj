@@ -11,8 +11,15 @@
 		6205CE7B076125E965790718 /* CommandCompanion.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDCE8FFAA69CBD9098C64E9F /* CommandCompanion.swift */; };
 		F39FAD86D64E2DD19295986F /* MathCLI.storekit in Resources */ = {isa = PBXBuildFile; fileRef = C934F9E042CB106E34F2E207 /* MathCLI.storekit */; };
 		0ACDC22293A9E42907EC28BC /* TerminalExchange.swift in Sources */ = {isa = PBXBuildFile; fileRef = 66F964C0CE364E6920D1D7C4 /* TerminalExchange.swift */; };
+		2081DD83F72A40AA7EA694CB /* EquationFormat.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9E556BB1A8CA0106D417B9E /* EquationFormat.swift */; };
+		80D557570F6FDB6D1EB14404 /* DriveFiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = 965195F3F730DD2DF5579B81 /* DriveFiles.swift */; };
+		D2200460D7118FB98EB7FB1C /* NotebookReplica.swift in Sources */ = {isa = PBXBuildFile; fileRef = 79A703C4E87143EAA0CC26E5 /* NotebookReplica.swift */; };
 		2A579F395218A3740D02B534 /* ProStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 48BAAFEF3DE5609BC04D1120 /* ProStore.swift */; };
 		E7DA54B2058C9F30E40A6B22 /* NotebookTransfer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C711AE9A59F062414B8FF98 /* NotebookTransfer.swift */; };
+		716219368E7C0F66282CCAFA /* ShareStudio.swift in Sources */ = {isa = PBXBuildFile; fileRef = 993BFFF4852BFDAFA641FCB7 /* ShareStudio.swift */; };
+		D54AFB35ED847F5470CC515E /* Paper.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2AA297123D0729FB8037F40 /* Paper.swift */; };
+		57CC77D90F68A5E6C7678438 /* DriveSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8676794FC78C9721B1EA0F7 /* DriveSettings.swift */; };
+		8FE66F01F194138A0DD51D13 /* NotebookDrive.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8EA8A4140291A0F0ADC77575 /* NotebookDrive.swift */; };
 		E92A7AB8E8853EF4E3856349 /* WorkspaceGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9DB88A15DF9C15A28C2DC047 /* WorkspaceGeometry.swift */; };
 		D98D4BC147AAE91D4778F821 /* ResultChart.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8A33F18AC95A9565D1A4B62 /* ResultChart.swift */; };
 		15329BF76155C21D80BBD267 /* Recipes.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAAB8740638C2643C1C18512 /* Recipes.swift */; };
@@ -86,8 +93,15 @@
 		CDCE8FFAA69CBD9098C64E9F /* CommandCompanion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommandCompanion.swift; sourceTree = "<group>"; };
 		C934F9E042CB106E34F2E207 /* MathCLI.storekit */ = {isa = PBXFileReference; lastKnownFileType = text; path = Resources/MathCLI.storekit; sourceTree = "<group>"; };
 		66F964C0CE364E6920D1D7C4 /* TerminalExchange.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalExchange.swift; sourceTree = "<group>"; };
+		B9E556BB1A8CA0106D417B9E /* EquationFormat.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EquationFormat.swift; sourceTree = "<group>"; };
+		965195F3F730DD2DF5579B81 /* DriveFiles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DriveFiles.swift; sourceTree = "<group>"; };
+		79A703C4E87143EAA0CC26E5 /* NotebookReplica.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotebookReplica.swift; sourceTree = "<group>"; };
 		48BAAFEF3DE5609BC04D1120 /* ProStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProStore.swift; sourceTree = "<group>"; };
 		9C711AE9A59F062414B8FF98 /* NotebookTransfer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotebookTransfer.swift; sourceTree = "<group>"; };
+		993BFFF4852BFDAFA641FCB7 /* ShareStudio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareStudio.swift; sourceTree = "<group>"; };
+		F2AA297123D0729FB8037F40 /* Paper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Paper.swift; sourceTree = "<group>"; };
+		A8676794FC78C9721B1EA0F7 /* DriveSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DriveSettings.swift; sourceTree = "<group>"; };
+		8EA8A4140291A0F0ADC77575 /* NotebookDrive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotebookDrive.swift; sourceTree = "<group>"; };
 		9DB88A15DF9C15A28C2DC047 /* WorkspaceGeometry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkspaceGeometry.swift; sourceTree = "<group>"; };
 		B8A33F18AC95A9565D1A4B62 /* ResultChart.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ResultChart.swift; sourceTree = "<group>"; };
 		DAAB8740638C2643C1C18512 /* Recipes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Recipes.swift; sourceTree = "<group>"; };
@@ -239,6 +253,9 @@
 			isa = PBXGroup;
 			children = (
 				66F964C0CE364E6920D1D7C4 /* TerminalExchange.swift */,
+				B9E556BB1A8CA0106D417B9E /* EquationFormat.swift */,
+				965195F3F730DD2DF5579B81 /* DriveFiles.swift */,
+				79A703C4E87143EAA0CC26E5 /* NotebookReplica.swift */,
 				3E8F98DD48F06591C49D6AC0 /* TableLibrary.swift */,
 				083FBDDB50BDF115ACCF3633 /* Algebra.swift */,
 				2A9C4C98779E892070892F15 /* MatrixInput.swift */,
@@ -487,6 +504,10 @@
 			isa = PBXGroup;
 			children = (
 				9C711AE9A59F062414B8FF98 /* NotebookTransfer.swift */,
+				993BFFF4852BFDAFA641FCB7 /* ShareStudio.swift */,
+				F2AA297123D0729FB8037F40 /* Paper.swift */,
+				A8676794FC78C9721B1EA0F7 /* DriveSettings.swift */,
+				8EA8A4140291A0F0ADC77575 /* NotebookDrive.swift */,
 				EBB62DBB2EB7CAD900DCAECA /* HistoryView.swift */,
 				EB877A492EC041C7003BF8AD /* Session.swift */,
 			);
@@ -659,8 +680,15 @@
 				390D12867BDD32799185D6B0 /* PlotInspector.swift in Sources */,
 				6205CE7B076125E965790718 /* CommandCompanion.swift in Sources */,
 				0ACDC22293A9E42907EC28BC /* TerminalExchange.swift in Sources */,
+				2081DD83F72A40AA7EA694CB /* EquationFormat.swift in Sources */,
+				80D557570F6FDB6D1EB14404 /* DriveFiles.swift in Sources */,
+				D2200460D7118FB98EB7FB1C /* NotebookReplica.swift in Sources */,
 				2A579F395218A3740D02B534 /* ProStore.swift in Sources */,
 				E7DA54B2058C9F30E40A6B22 /* NotebookTransfer.swift in Sources */,
+				716219368E7C0F66282CCAFA /* ShareStudio.swift in Sources */,
+				D54AFB35ED847F5470CC515E /* Paper.swift in Sources */,
+				57CC77D90F68A5E6C7678438 /* DriveSettings.swift in Sources */,
+				8FE66F01F194138A0DD51D13 /* NotebookDrive.swift in Sources */,
 				E92A7AB8E8853EF4E3856349 /* WorkspaceGeometry.swift in Sources */,
 				D98D4BC147AAE91D4778F821 /* ResultChart.swift in Sources */,
 				15329BF76155C21D80BBD267 /* Recipes.swift in Sources */,

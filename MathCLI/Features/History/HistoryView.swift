@@ -26,6 +26,15 @@ struct NotebookList: View {
                 } label: { Label("New notebook", systemImage: "plus.circle.fill") }
                     .accessibilityIdentifier("NewNotebook")
             }
+            Section {
+                NavigationLink {
+                    DriveSettings(drive: sessions.drive)
+                } label: {
+                    Label {
+                        LabeledContent("iCloud Drive", value: sessions.drive.issue != nil ? "Check sync" : sessions.drive.connected ? "On" : "Set up")
+                    } icon: { Image(systemName: sessions.drive.issue == nil ? "icloud" : "exclamationmark.icloud") }
+                }.accessibilityIdentifier("DriveSettings")
+            }
             Section("Open") {
                 ForEach(sessions.sessions.filter(\.isActive)) { item in row(item) }
             }
@@ -69,7 +78,7 @@ struct NotebookList: View {
         .confirmationDialog("Delete this notebook?", isPresented: Binding(
             get: { deleting != nil }, set: { _ in deleting = nil }), titleVisibility: .visible, presenting: deleting) { item in
             Button("Delete \(item.name)", role: .destructive) { sessions.deleteSession(item) }
-        } message: { _ in Text("Its history, bookmarks, local variables and functions will be deleted permanently.") }
+        } message: { _ in Text(sessions.drive.connected ? "This also deletes its history and memory on connected devices." : "Its history, bookmarks, local variables and functions will be deleted permanently.") }
         .fileExporter(isPresented: $exporting, document: document, contentType: format, defaultFilename: fileName) { result in
             if case .failure(let error) = result { issue = error.localizedDescription }
             document = nil
@@ -149,7 +158,8 @@ struct HistoryView: View {
     @Environment(\.palette) private var palette
     @State private var query = ""
     @State private var bookmarksOnly = false
-    @State private var deleting: HistoryEntry?
+    @State private var deleting: UUID?
+    @State private var sharing: [SharedCalculation]?
 
     var body: some View {
         let history = model.history
@@ -164,6 +174,23 @@ struct HistoryView: View {
                 .listRowBackground(Color.clear)
                 .listRowInsets(EdgeInsets())
             }
+            if !results.isEmpty || !model.input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                Section {
+                    if !results.isEmpty {
+                        Button {
+                            sharing = results.reversed().map { SharedCalculation($0) }
+                        } label: {
+                            Label(bookmarksOnly ? "Share bookmarks" : (query.isEmpty ? "Share history" : "Share search results"),
+                                  systemImage: "square.and.arrow.up")
+                        }.accessibilityIdentifier("ShareHistory")
+                    }
+                    if !model.input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        Button { sharing = [SharedCalculation(expression: model.input)] } label: {
+                            Label("Format draft equation", systemImage: "textformat")
+                        }.accessibilityIdentifier("ShareDraft")
+                    }
+                }
+            }
             if results.isEmpty {
                 ContentUnavailableView {
                     Label(bookmarksOnly ? "No bookmarks" : "No calculations", systemImage: bookmarksOnly ? "bookmark" : "clock")
@@ -173,7 +200,8 @@ struct HistoryView: View {
             } else {
                 Section(model.sessions.currentSession?.name ?? "History") {
                     ForEach(results) { entry in
-                        NavigationLink { ResultDetail(entry: entry) } label: {
+                        let id = entry.id
+                        NavigationLink { CalculationRoute(id: id) } label: {
                             VStack(alignment: .leading, spacing: 7) {
                                 HStack {
                                     if entry.isBookmarked { Image(systemName: "bookmark.fill").foregroundStyle(palette.tint) }
@@ -193,7 +221,7 @@ struct HistoryView: View {
                             }.tint(palette.tint)
                         }
                         .swipeActions {
-                            Button(role: .destructive) { deleting = entry } label: { Label("Delete", systemImage: "trash") }
+                            Button(role: .destructive) { deleting = id } label: { Label("Delete", systemImage: "trash") }
                         }
                     }
                 }
@@ -201,9 +229,30 @@ struct HistoryView: View {
         }
         .searchable(text: $query, prompt: "Search calculations and results")
         .navigationTitle("History")
+        .navigationDestination(item: $sharing) { rows in ShareStudio(rows: rows) }
         .confirmationDialog("Delete calculation?", isPresented: Binding(get: { deleting != nil }, set: { _ in deleting = nil }),
-                            titleVisibility: .visible, presenting: deleting) { item in
-            Button("Delete calculation", role: .destructive) { history.deleteEntry(item) }
+                            titleVisibility: .visible, presenting: deleting) { id in
+            Button("Delete calculation", role: .destructive) {
+                if let item = history.entries.first(where: { $0.id == id }) { history.deleteEntry(item) }
+            }
+        } message: { _ in
+            if model.sessions.drive.connected { Text("This also removes it on your other connected devices.") }
+        }
+    }
+}
+
+/// A calculation can disappear during a background folder check. Keep a
+/// stable ID in the navigation stack rather than a deleted SwiftData model.
+struct CalculationRoute: View {
+    @Environment(CalculatorViewModel.self) private var model
+    let id: UUID
+
+    var body: some View {
+        if let entry = model.history.entries.first(where: { $0.id == id }) {
+            ResultDetail(entry: entry)
+        } else {
+            ContentUnavailableView("Calculation removed", systemImage: "clock",
+                                   description: Text("This calculation is no longer in your notebook."))
         }
     }
 }
@@ -268,7 +317,9 @@ struct ResultDetail: View {
                     copied = true
                 } label: { Label(copied ? "Copied" : "Copy result", systemImage: copied ? "checkmark" : "doc.on.doc") }
                     .accessibilityIdentifier("CopyResult")
-                ShareLink(item: "\(entry.command)\n\(entry.copyText)")
+                NavigationLink { ShareStudio(rows: [SharedCalculation(entry)]) } label: {
+                    Label("Format & share", systemImage: "square.and.arrow.up")
+                }.accessibilityIdentifier("ShareCalculation")
             }
             Section {
                 Button { model.use(entry.command) } label: { Label("Edit calculation", systemImage: "pencil") }

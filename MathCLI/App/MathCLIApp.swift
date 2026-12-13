@@ -44,6 +44,11 @@ private struct StorageRoot: View {
                     .environment(model)
                     .environment(model.sessions)
                     .environment(store)
+                    .task(id: phase == .active && model.sessions.drive.connected) {
+                        if !temporary && phase == .active && !unitTestHost {
+                            await model.sessions.drive.watch()
+                        }
+                    }
                     .safeAreaInset(edge: .top, spacing: 0) {
                         if temporary {
                             Text("Temporary notebook · Export before closing")
@@ -87,6 +92,7 @@ private struct StorageRoot: View {
             let config = ModelConfiguration(isStoredInMemoryOnly: inMemory)
             let data = try ModelContainer(for: Session.self, HistoryEntry.self, configurations: config)
             let sessions = SessionManager(modelContext: data.mainContext)
+            sessions.drive.available = !inMemory || testing
             model = CalculatorViewModel(sessions: sessions)
             container = data
             temporary = inMemory && !testing
@@ -128,7 +134,8 @@ struct ContentView: View {
                         case .memory: MemoryView().navigationTitle("Memory")
                         case .recipes: RecipesView().navigationTitle("Recipes")
                         case .pro: UpgradeView()
-                        case .detail(let entry): ResultDetail(entry: entry)
+                        case .detail(let id): CalculationRoute(id: id)
+                        case .share(let rows): ShareStudio(rows: rows)
                         }
                     }
                     .navigationBarTitleDisplayMode(.inline)

@@ -1,6 +1,6 @@
 # Math CLI for iPhone and iPad
 
-Start on the keypad, type an expression or use the same 307 named commands as [Math CLI in the terminal](https://github.com/Schaafd/math_cli/tree/cd7d62e3cef0541d40d7d591ec73b267cf793b6b). Every entry goes through the same native Swift evaluator. History, variables, the previous answer and custom functions belong to the current notebook.
+Start on the keypad, type an expression or use the same 307 named commands as [Math CLI in the terminal](https://github.com/Schaafd/math_cli/tree/921731d57d9d0ff609a5fdd8433b989b0523397e). Every entry goes through the same native Swift evaluator. History, variables, the previous answer and custom functions belong to the current notebook.
 
 ## Try it
 
@@ -18,7 +18,15 @@ Tap a result to copy it, edit the calculation, bookmark it, name a variable or s
 
 **Library** contains searchable commands, memory and guided recipes. Hold Library for shortcuts. Tap the notebook name to switch projects or move work to another device.
 
-## Move a calculation between the terminal and the phone
+## Pick up on another device
+
+On a Mac with iCloud Drive, run `math sync on`. Tap the notebook name on iPhone or iPad, open **iCloud Drive → Choose iCloud Drive folder** and select **iCloud Drive → Math CLI**. This is optional. It connects all notebooks and their history, including deletions. Only use a private folder. See [setup, privacy and conflicts](Docs/IOS_APP_GUIDE.md#sync-over-icloud-drive).
+
+## Share a calculation
+
+Tap a result → **Format & share**, or open **History → Share history** to choose rows in order. Pick a coffee-stained napkin, a shop receipt, green-bar printer paper or a blueprint. Send the visible page as PNG or the entire selection as PDF. Choose **Text** for original syntax, typeset math, LaTeX or Markdown.
+
+## Manually transfer a copy
 
 1. Type `export_session bridge.json` in the terminal or start with [a sample session](MathCLITests/Fixtures/Bridge.json). Move the JSON file to Files on the phone.
 2. Tap the notebook name, choose **Import notebook** and select the file. Import creates a separate notebook. It never replays saved commands.
@@ -32,6 +40,7 @@ This is an explicit file transfer. Use **Notebook archive · JSON** for an iPhon
 | --- | --- | --- |
 | All commands, graphs, scripts, imports, exports and Duo layouts | Included | Included |
 | Notebooks, history, bookmarks, variables and custom functions | Included | Included |
+| iCloud Drive sync, equation formatting and all four paper styles | Included | Included |
 | Guided calculators | Everyday, 3 formulas | All 4 packs, 13 formulas |
 | Personal recipes | 3 | Unlimited |
 | Themes | 8 | 11 |
