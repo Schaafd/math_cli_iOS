@@ -12,7 +12,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
-from numeric_parity import CATALOG, compare, compare_expressions, compare_rounding
+from numeric_parity import CATALOG, compare, compare_expressions, compare_rounding, compare_statistics
 from table_parity import compare_tables
 from workflow_parity import compare_graphs, compare_math, compare_notebook
 
@@ -109,7 +109,8 @@ def check(folder: Path) -> None:
     numbers = MathCommandEngine(manager, manager.get_operations_metadata(), record_history=False)
     covered = {"export_session", "import_session"}
     for suite in (
-        compare, compare_expressions, compare_rounding, compare_tables, compare_math, compare_graphs, compare_notebook,
+        compare, compare_expressions, compare_rounding, compare_statistics,
+        compare_tables, compare_math, compare_graphs, compare_notebook,
     ):
         commands = suite(numbers, probe, environment)
         covered.update(command.split()[0] for command in commands)

@@ -53,8 +53,7 @@ struct DescribeDataOperation: MathOperation {
         let median = try ExtendedStatistics.percentile(50, sorted: sorted)
         let q3 = try ExtendedStatistics.percentile(75, sorted: sorted)
 
-        let variance = values.map { pow($0 - mean, 2) }.reduce(0, +) / Double(count)
-        let stdDev = sqrt(variance)
+        let stdDev = sqrt(CenteredSample(values).variance(sample: false))
 
         let summary = """
         Count: \(count)
@@ -90,29 +89,7 @@ struct CorrelationMatrixOperation: MathOperation {
             throw OperationError.invalidValue("Correlation requires at least 2 values")
         }
 
-        let n = Double(arr1.count)
-        let mean1 = arr1.reduce(0, +) / n
-        let mean2 = arr2.reduce(0, +) / n
-
-        var covariance: Double = 0
-        var variance1: Double = 0
-        var variance2: Double = 0
-
-        for i in 0..<arr1.count {
-            let diff1 = arr1[i] - mean1
-            let diff2 = arr2[i] - mean2
-            covariance += diff1 * diff2
-            variance1 += diff1 * diff1
-            variance2 += diff2 * diff2
-        }
-
-        let denominator = sqrt(variance1 * variance2)
-        guard denominator > 0 else {
-            throw OperationError.invalidValue("Correlation requires non-constant arrays")
-        }
-
-        let correlation = covariance / denominator
-        return .number(correlation)
+        return try ExtendedStatistics.evaluate("correlation", [Double(arr1.count)] + arr1 + arr2)
     }
 }
 

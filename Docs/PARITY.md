@@ -1,6 +1,6 @@
 # Terminal compatibility
 
-The reference is [Schaafd/math_cli at b76c1c9](https://github.com/Schaafd/math_cli/tree/b76c1c98f4bd67eee5b348c25e09d8c0940a9592). The iPhone app implements the calculation language natively. The catalog is shared as generated metadata. There is no Python process on the phone.
+The reference is [Schaafd/math_cli at cd7d62e](https://github.com/Schaafd/math_cli/tree/cd7d62e3cef0541d40d7d591ec73b267cf793b6b). The iPhone app implements the calculation language natively. The catalog is shared as generated metadata. There is no Python process on the phone.
 
 ## What is tested
 
@@ -13,6 +13,7 @@ The reference is [Schaafd/math_cli at b76c1c9](https://github.com/Schaafd/math_c
 | Differential comparisons | 3,702 generated inputs across 259 commands. This includes 759 inputs rejected by both implementations. A shared rejection checks the outcome, not the wording of an error. |
 | Expressions | 154 steps cover operator precedence, roots, factorials, lists, tuples, nested calls, complex values and extra arguments to `gcd` and `lcm`. Both calculators reject 27 of these inputs. |
 | Rounding | 97 exact comparisons include decimals near ties, rounding to tens or hundreds, large values and the smallest representable fractions. |
+| Statistics | 396 cases with 57 shared rejections cover small differences around a large baseline, opposing pairs, constant series, underflow and large changes of scale. |
 | Table operations | 56 checks across 23 commands compare native results with pandas, including numeric grouping, missing combinations, filtering, correlations, pivot tables and CSV export. The CSV comparison checks exact values without requiring a specific numeric type. Samples must be distinct rows drawn from the source. |
 | Algebra and matrices | 50 comparisons exercise symbolic expressions, derivatives, integrals, limits, Taylor series, real eigenvalues and eigenvectors. Equivalent eigenvectors can differ in sign or order. |
 | Graphs | Nine charts render in the CLI. Native plot kinds, samples and applicable fits are checked against their data. Each platform draws its own chart. |

@@ -47,6 +47,66 @@ struct SampleSum {
     }
 }
 
+/// A power-of-two change of units preserves the original significant bits.
+/// Keep all products in those units so a finite variance or correlation
+/// never depends on an overflowing sum of squares.
+struct CenteredSample {
+    let exponent: Int
+    private let mean: Double
+    let deviations: [Double]
+    let squares: Double
+    private let residual: Double
+
+    init(_ values: some Collection<Double>) {
+        let peak = values.reduce(0.0) { max($0, abs($1)) }
+        let shift = peak > 0 ? peak.exponent : 0
+        var scaled = values.map { scalbn($0, -shift) }
+        let count = Double(scaled.count)
+        var total = SampleSum()
+        for value in scaled { total.add(value) }
+        let center = total.total / count
+        // The exact mean can fall between adjacent values. Subtract its
+        // high part from the original sum, retaining multiplication error.
+        // Subtracting from individual samples first would lose small terms.
+        let high = center * count
+        total.add(-high)
+        total.add(high.addingProduct(-center, count))
+        let remainder = total.total / count
+        var sum = SampleSum()
+        for i in scaled.indices {
+            scaled[i] = (scaled[i] - center) - remainder
+            sum.add(scaled[i] * scaled[i])
+        }
+        exponent = shift
+        mean = center
+        residual = remainder
+        deviations = scaled
+        squares = sum.total
+    }
+
+    func variance(sample: Bool) -> Double {
+        let count = deviations.count - (sample ? 1 : 0)
+        return scalbn(squares / Double(count), 2 * exponent)
+    }
+
+    func standardScore(_ value: Double) -> Double {
+        let delta = (scalbn(value, -exponent) - mean) - residual
+        return delta / sqrt(squares / Double(deviations.count - 1))
+    }
+
+    func intercept(for x: Self, scaledSlope: Double) -> Double {
+        let high = mean.addingProduct(-scaledSlope, x.mean)
+        let low = residual.addingProduct(-scaledSlope, x.residual)
+        return scalbn(high + low, exponent)
+    }
+
+    func crossProduct(with other: Self) -> Double {
+        var sum = SampleSum()
+        for (x, y) in zip(deviations, other.deviations) { sum.add(x * y) }
+        return sum.total
+    }
+}
+
 enum ExtendedStatistics {
     static func register(in registry: OperationRegistry) {
         for name in ["percentile", "quartiles", "iqr", "skewness", "kurtosis", "zscore", "ttest",
@@ -93,19 +153,18 @@ enum ExtendedStatistics {
         case "skewness", "kurtosis":
             let order = name == "skewness" ? 3 : 4
             guard values.count >= order else { throw OperationError.invalidValue("Use at least \(order) values") }
-            let n = Double(values.count), mean = values.reduce(0, +) / Double(values.count)
-            let deviation = sqrt(values.reduce(0) { $0 + pow($1 - mean, 2) } / n)
+            let n = Double(values.count), centered = CenteredSample(values)
+            let deviation = sqrt(centered.squares / n)
             guard deviation > 0 else { throw OperationError.invalidValue("Values must vary") }
-            let moment = values.reduce(0.0) { $0 + pow(($1 - mean) / deviation, Double(order)) } / n
+            let moment = SampleSum.sum(centered.deviations.map { pow($0 / deviation, Double(order)) }) / n
             return .number(moment - (order == 4 ? 3.0 : 0))
         case "zscore", "ttest":
             let sample = values.dropFirst()
             let n = Double(sample.count)
             guard n >= 2 else { throw OperationError.invalidValue("Supply a reference value and two or more measurements") }
-            let mean = sample.reduce(0, +) / n
-            let sd = sqrt(sample.reduce(0) { $0 + pow($1 - mean, 2) } / (n - 1))
-            guard sd > 0 else { throw OperationError.invalidValue("The sample must vary") }
-            let z = (first - mean) / sd
+            let centered = CenteredSample(sample)
+            guard centered.squares > 0 else { throw OperationError.invalidValue("The sample must vary") }
+            let z = centered.standardScore(first)
             if name == "zscore" { return .number(z) }
             let t = -z * sqrt(n)
             return .array([t, try probability(t: t, degrees: n - 1)])
@@ -114,23 +173,20 @@ enum ExtendedStatistics {
                   values.count == count * 2 + 1 else {
                 throw OperationError.invalidValue("Start with the number of pairs, followed by all x and all y values")
             }
-            let x = values.dropFirst().prefix(count), y = values.suffix(count), n = Double(count)
-            let mx = x.reduce(0, +) / n, my = y.reduce(0, +) / n
-            var xx = 0.0, yy = 0.0, xy = 0.0
-            for (a, b) in zip(x, y) {
-                xx += (a - mx) * (a - mx)
-                yy += (b - my) * (b - my)
-                xy += (a - mx) * (b - my)
-            }
-            if name == "covariance" { return .number(xy / (n - 1)) }
+            let x = CenteredSample(values.dropFirst().prefix(count))
+            let y = CenteredSample(values.suffix(count))
+            let xx = x.squares, yy = y.squares, xy = x.crossProduct(with: y)
+            let n = Double(count)
+            if name == "covariance" { return .number(scalbn(xy / (n - 1), x.exponent + y.exponent)) }
             guard xx > 0 && yy > 0 else { throw OperationError.invalidValue("Both series must vary") }
-            let r = max(-1, min(1, xy / sqrt(xx * yy)))
+            let r = count == 2 ? copysign(1, xy) : max(-1, min(1, xy / sqrt(xx * yy)))
             if name == "correlation" { return .number(r) }
-            let slope = xy / xx, intercept = my - slope * mx
+            let slope = scalbn(xy / xx, y.exponent - x.exponent)
+            let intercept = y.intercept(for: x, scaledSlope: xy / xx)
             if count == 2 { return .array([slope, intercept, r, 0, 0]) }
             let degrees = n - 2
             let t = r * sqrt(degrees / ((1 - r + 1e-20) * (1 + r + 1e-20)))
-            let error = sqrt(max(0, (1 - r * r) * yy / xx / degrees))
+            let error = scalbn(sqrt(max(0, (1 - r * r) * yy / xx / degrees)), y.exponent - x.exponent)
             return .array([slope, intercept, r, try probability(t: t, degrees: degrees), error])
         }
     }

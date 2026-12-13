@@ -139,9 +139,7 @@ struct VarianceOperation: MathOperation {
             throw OperationError.invalidValue("Variance requires at least two values")
         }
 
-        let mean = SampleSum.mean(values)
-        let squaredDiffs = values.map { pow($0 - mean, 2) }
-        return .number(squaredDiffs.reduce(0, +) / Double(values.count - 1))
+        return .number(CenteredSample(values).variance(sample: true))
     }
 }
 
@@ -160,9 +158,7 @@ struct PopVarianceOperation: MathOperation {
             throw OperationError.invalidValue("Population variance requires at least one value")
         }
 
-        let mean = SampleSum.mean(values)
-        let squaredDiffs = values.map { pow($0 - mean, 2) }
-        return .number(squaredDiffs.reduce(0, +) / Double(values.count))
+        return .number(CenteredSample(values).variance(sample: false))
     }
 }
 

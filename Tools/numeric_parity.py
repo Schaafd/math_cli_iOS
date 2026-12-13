@@ -204,6 +204,32 @@ def _compare_results(engine, probe, environment, commands):
     return rejected
 
 
+def compare_statistics(engine, probe, environment):
+    """Stress offsets, changes of unit, cancellation and constant series."""
+    samples = (
+        "1 2", "1 2 4 8", "1000000000000.01 1000000000000.02 1000000000000.03",
+        "1e16 10000000000000002", "1e15 1000000000000001 1000000000000003",
+        "1e40 1 1e40 1", "-1e144 1e144 1e-12 1", "1e-132 2e-132 3e-132", "-1e154 1e154",
+        "5e-324 5e-324", "3e-18 0 0 0 1e-18", "-12 60 -4 12 -9",
+        "1e18 -1e18 1 1 2", "1.0 1.0 1.0", "1.5 1.5 1.5 1.5",
+    )
+    commands = []
+    for values in samples:
+        for operation in (
+            "mean", "sum", "product", "min", "max", "median", "mode", "variance", "pop_variance",
+            "std_dev", "pop_std_dev", "geometric_mean", "harmonic_mean", "skewness", "kurtosis",
+            "range", "iqr", "quartiles", "zscore 1.2", "ttest 2.3", "percentile 25",
+        ):
+            commands.append(f"{operation} {values}")
+        tokens = values.split()
+        for other in dict.fromkeys((values, " ".join(reversed(tokens)))):
+            for operation in ("correlation", "linear_regression", "covariance"):
+                commands.append(f"{operation} {len(tokens)} {values} {other}")
+    rejected = _compare_results(engine, probe, environment, commands)
+    print(f"Matched {len(commands)} statistics cases, including {rejected} shared rejections")
+    return commands
+
+
 def compare_rounding(engine, probe, environment):
     """Check exact decisions at and one representable value either side of a tie."""
     commands = [

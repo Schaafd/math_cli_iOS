@@ -1,6 +1,6 @@
 # Math CLI for iPhone and iPad
 
-Start on the keypad, type an expression or use the same 307 named commands as [Math CLI in the terminal](https://github.com/Schaafd/math_cli/tree/b76c1c98f4bd67eee5b348c25e09d8c0940a9592). Every entry goes through the same native Swift evaluator. History, variables, the previous answer and custom functions belong to the current notebook.
+Start on the keypad, type an expression or use the same 307 named commands as [Math CLI in the terminal](https://github.com/Schaafd/math_cli/tree/cd7d62e3cef0541d40d7d591ec73b267cf793b6b). Every entry goes through the same native Swift evaluator. History, variables, the previous answer and custom functions belong to the current notebook.
 
 ## Try it
 

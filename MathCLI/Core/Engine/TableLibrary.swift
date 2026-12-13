@@ -275,11 +275,11 @@ final class TableLibrary {
             for i in indices {
                 let numbers = try table.numbers(i)
                 guard let lo = numbers.min(), let hi = numbers.max(), lo != hi else { continue }
-                let mean = SampleSum.mean(numbers)
-                let sd = sqrt(numbers.reduce(0.0) { $0 + pow($1 - mean, 2) } / Double(numbers.count - 1))
+                let sample = method == "zscore" ? CenteredSample(numbers) : nil
+                let scale = (hi - lo).isFinite ? 1.0 : 2.0
                 for j in table.data.indices {
                     if let raw = table.data[j][i], let x = Double(raw) {
-                        let value = method == "minmax" ? (x - lo) / (hi - lo) : (x - mean) / sd
+                        let value = sample?.standardScore(x) ?? (x / scale - lo / scale) / (hi / scale - lo / scale)
                         guard value.isFinite else { throw OperationError.invalidValue("Use a smaller data range") }
                         table.data[j][i] = String(value)
                     }
@@ -320,8 +320,7 @@ final class TableLibrary {
         case "mean": result = SampleSum.mean(values)
         case "std", "var":
             if values.count < 2 { return nil }
-            let mean = SampleSum.mean(values)
-            let variance = values.reduce(0) { $0 + pow($1 - mean, 2) } / Double(values.count - 1)
+            let variance = CenteredSample(values).variance(sample: true)
             result = function == "var" ? variance : sqrt(variance)
         case "25%","75%","50%","median":
             result = try ExtendedStatistics.percentile(function == "25%" ? 25 : (function == "75%" ? 75 : 50),

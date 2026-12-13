@@ -228,6 +228,26 @@ final class TerminalParityTests: XCTestCase {
     }
 
     @MainActor
+    func testVarianceAndCorrelationAreStableAcrossOffsetsAndUnits() throws {
+        let engine = newEngine()
+        func result(_ input: String) throws -> Double {
+            try XCTUnwrap(engine.execute(command: input).scalar, input)
+        }
+        // The midpoint lies between representable numbers. Rounding it
+        // before centering would double the variance.
+        XCTAssertEqual(try result("variance 1e16 10000000000000002"), 2)
+        XCTAssertEqual(try result("zscore 1.2 1e18 -1e18 1 1 2") * 1e18, 0.4 * sqrt(2), accuracy: 1e-14)
+        XCTAssertEqual(try result("pop_variance 1e16 10000000000000002"), 1)
+        XCTAssertEqual(try result("std_dev 1e16 10000000000000002"), sqrt(2))
+        XCTAssertEqual(try result("pop_variance -1e154 1e154"), 1e308)
+        XCTAssertEqual(try result("correlation 2 -1e154 1e154 1e154 -1e154"), -1)
+        XCTAssertEqual(try result("correlation 3 1e-144 2e-144 3e-144 3e-144 1e-144 2e-144"), -0.5, accuracy: 1e-14)
+        XCTAssertEqual(try result("correlation_matrix [1e99,2e99,3e99] [3e99,1e99,2e99]"), -0.5, accuracy: 1e-14)
+        XCTAssertEqual(try result("covariance 3 1e120 2e120 3e120 3e-120 1e-120 2e-120"), -0.5, accuracy: 1e-14)
+        XCTAssertThrowsError(try result("correlation 3 1 1 1 1 2 3"))
+    }
+
+    @MainActor
     func testDomainBoundariesAndTiedModes() throws {
         let engine = newEngine()
         func scalar(_ command: String) throws -> Double {
