@@ -59,6 +59,24 @@ def guide(catalog):
     (DEST / "Docs/COMMANDS.md").write_text("\n".join(lines), encoding="utf-8")
 
 
+def export_example(manager):
+    """A real terminal notebook for the app's model and SwiftData tests."""
+    from cli.command_engine import MathCommandEngine
+    from utils.sessions import SessionManager
+
+    sessions = SessionManager(config_dir=Path.cwd() / "example-sessions")
+    sessions.create_session("Bridge")
+    engine = MathCommandEngine(manager, manager.get_operations_metadata(), session_manager=sessions)
+    for line in ("radius = 12", "def double x = multiply $x 2", "double $radius", "export_session Bridge.json"):
+        engine.execute(line)
+    document = json.loads(Path("Bridge.json").read_text())
+    # Only wall-clock timestamps vary between fixture generations.
+    document["exported_at"] = "2025-01-01T12:00:05.000000"
+    for i, row in enumerate(document["history"]):
+        row["timestamp"] = f"2025-01-01T12:00:0{i}.000000"
+    write(DEST / "MathCLITests/Fixtures/Bridge.json", document)
+
+
 def generate(cli):
     from cli.command_engine import MathCommandEngine
     from cli.command_parser import format_operation_usage
@@ -100,6 +118,7 @@ def generate(cli):
         DEST / "MathCLITests/Fixtures/Terminal.json",
         {"source": revision, "samples": examples, "cases": workflows},
     )
+    export_example(manager)
 
 
 if __name__ == "__main__":

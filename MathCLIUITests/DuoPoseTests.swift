@@ -17,13 +17,24 @@ final class DuoPoseTests: XCTestCase {
         let window = app.windows.firstMatch
         let field = app.textFields["CalculatorInput"]
         XCTAssertTrue(field.waitForExistence(timeout: 10), file: file, line: line)
-        capture(name)
         // Check the active window as well as the text. Sending a simulated
         // angle alone is not evidence that the OS changed displays.
         XCTAssertEqual(window.horizontalSizeClass == .regular, wide,
                        "Unexpected display at \(name) \(window.frame)", file: file, line: line)
         XCTAssertEqual(field.value as? String, draft, file: file, line: line)
         XCTAssertTrue(app.buttons["ExecuteButton"].isHittable, file: file, line: line)
+
+        // XCUIScreen.main stays on the exterior when the inner panel is lit.
+        // Capture the resolved window so the image follows the calculator.
+        let shot = window.screenshot()
+        let attachment = XCTAttachment(screenshot: shot)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        if wide, let pixels = shot.image.cgImage {
+            XCTAssertGreaterThan(min(pixels.width, pixels.height), 1_800,
+                                 "Captured the outer display at \(name)", file: file, line: line)
+        }
     }
 
     @MainActor

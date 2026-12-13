@@ -20,7 +20,7 @@ Tap a number to copy the full result, edit the calculation, bookmark it or save 
 
 ## Move a calculation between the terminal and the phone
 
-1. Type `export_session bridge.json` in the terminal. Move the JSON file to Files on the phone.
+1. Type `export_session bridge.json` in the terminal or start with [a sample session](MathCLITests/Fixtures/Bridge.json). Move the JSON file to Files on the phone.
 2. Tap the notebook name, choose **Import notebook** and select the file. Import creates a separate notebook. It never replays saved commands.
 3. Continue calculating, then choose **Export current notebook → Terminal session · JSON**. Move that file back and run `import_session bridge.json` in the terminal.
 

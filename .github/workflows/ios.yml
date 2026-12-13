@@ -39,6 +39,8 @@ jobs:
             exit 1
           fi
   parity:
+    outputs:
+      reference: ${{ steps.reference.outputs.sha }}
     runs-on: xcode-27
     timeout-minutes: 15
     steps:
@@ -64,7 +66,7 @@ jobs:
         run: |
           python -m pip install -q -e "./terminal[all]"
           python Tools/refresh_parity.py terminal
-          git diff --exit-code -- MathCLI/Resources/Commands.json MathCLITests/Fixtures/Terminal.json Docs/COMMANDS.md
+          git diff --exit-code -- MathCLI/Resources/Commands.json MathCLITests/Fixtures/Terminal.json MathCLITests/Fixtures/Bridge.json Docs/COMMANDS.md
           python Tools/check_exchange.py terminal
   simulator:
     runs-on: xcode-27
@@ -158,3 +160,29 @@ jobs:
           path: ${{ runner.temp }}/Captures/
           retention-days: 7
           if-no-files-found: ignore
+  return-to-terminal:
+    needs: [parity, simulator]
+    if: ${{ !cancelled() && needs.parity.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          repository: Schaafd/math_cli
+          ref: ${{ needs.parity.outputs.reference }}
+          path: terminal
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: layouts-*
+          path: ${{ runner.temp }}/layouts
+      - name: Reopen all simulator exports in the pinned terminal
+        run: |
+          python -m pip install -q -e "./terminal[all]"
+          python Tools/check_return.py terminal "$RUNNER_TEMP/layouts"

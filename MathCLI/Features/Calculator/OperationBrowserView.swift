@@ -8,6 +8,7 @@ struct OperationBrowserView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var page = Page.commands
     @State private var query = ""
+    @FocusState private var searching: Bool
     @State private var category: OperationCategory?
     @AppStorage("pinnedCommands") private var saved = ""
     private let registry = OperationRegistry.shared
@@ -55,7 +56,9 @@ struct OperationBrowserView: View {
                     Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
                     TextField("Search \(registry.count) commands", text: $query)
                         .autocorrectionDisabled().textInputAutocapitalization(.never)
+                        .focused($searching)
                         .submitLabel(.search)
+                        .onSubmit { searching = false }
                         .accessibilityIdentifier("SearchCommands")
                     if !query.isEmpty {
                         Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
@@ -91,12 +94,12 @@ struct OperationBrowserView: View {
                     if query.isEmpty && category == nil {
                         if !favorites.isEmpty {
                             Section("Pinned") {
-                                ForEach(favorites) { command in commandRow(command, pinned: true) }
+                                ForEach(favorites) { command in commandRow(command, pinned: true, featured: true) }
                             }
                         } else {
                             Section("Start here") {
                                 ForEach(["mean", "plot", "set"].compactMap { registry.getOperation(name: $0) }) { command in
-                                    commandRow(command, pinned: false)
+                                    commandRow(command, pinned: false, featured: true)
                                 }
                             }
                         }
@@ -114,7 +117,7 @@ struct OperationBrowserView: View {
         }
     }
 
-    private func commandRow(_ command: CalculatorOperation, pinned: Bool) -> some View {
+    private func commandRow(_ command: CalculatorOperation, pinned: Bool, featured: Bool = false) -> some View {
         let ref = registry.references[command.name]
         return NavigationLink {
             CommandGuide(command: command, reference: ref, togglePin: { toggle(command) },
@@ -135,7 +138,7 @@ struct OperationBrowserView: View {
             }
             .padding(.vertical, 5)
         }
-        .accessibilityIdentifier("Command." + command.name)
+        .accessibilityIdentifier((featured ? "Featured." : "Command.") + command.name)
         .swipeActions {
             Button { toggle(command) } label: {
                 Label(pinned ? "Unpin" : "Pin", systemImage: pinned ? "pin.slash" : "pin")

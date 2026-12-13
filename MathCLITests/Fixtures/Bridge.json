@@ -1,0 +1,35 @@
+{
+  "exported_at": "2025-01-01T12:00:05.000000",
+  "version": "1.0",
+  "variables": {
+    "radius": 12,
+    "ans": 24
+  },
+  "functions": {
+    "double": {
+      "parameters": [
+        "x"
+      ],
+      "body": "multiply $x 2",
+      "description": null
+    }
+  },
+  "name": "Bridge",
+  "history": [
+    {
+      "command": "radius = 12",
+      "result": 12,
+      "timestamp": "2025-01-01T12:00:00.000000"
+    },
+    {
+      "command": "def double x = multiply $x 2",
+      "result": "✓ Defined function: double($x) = multiply $x 2",
+      "timestamp": "2025-01-01T12:00:01.000000"
+    },
+    {
+      "command": "double $radius",
+      "result": 24,
+      "timestamp": "2025-01-01T12:00:02.000000"
+    }
+  ]
+}

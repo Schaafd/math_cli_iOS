@@ -46,7 +46,9 @@ final class MathCLIUITests: XCTestCase {
         let search = app.textFields["SearchCommands"]
         XCTAssertTrue(search.waitForExistence(timeout: 5))
         search.tap()
-        search.typeText("sqrt")
+        search.typeText("sqrt\n")
+        let complete = expectation(for: NSPredicate(format: "value == %@", "sqrt"), evaluatedWith: search)
+        wait(for: [complete], timeout: 10)
         hit(app, "Command.sqrt")
         hit(app, "PinCommand")
         hit(app, "UseExample")
@@ -56,7 +58,7 @@ final class MathCLIUITests: XCTestCase {
         XCTAssertTrue(app.buttons["LatestResult"].waitForExistence(timeout: 6))
         hit(app, "OpenLibrary")
         XCTAssertTrue(app.staticTexts["Pinned"].firstMatch.waitForExistence(timeout: 5))
-        hit(app, "Command.sqrt")
+        hit(app, "Featured.sqrt")
         hit(app, "ContinueCommand")
         XCTAssertEqual(app.textFields["CalculatorInput"].value as? String, "sqrt ans")
     }

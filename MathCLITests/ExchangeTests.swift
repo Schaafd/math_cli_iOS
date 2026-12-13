@@ -14,6 +14,58 @@ final class ExchangeTests: XCTestCase {
         return SessionManager(modelContext: container.mainContext)
     }
 
+    func testRoundTripThroughCalculatorAndBackToPython() throws {
+        let manager = try manager()
+        let original = try XCTUnwrap(manager.currentSession)
+        let model = CalculatorViewModel(sessions: manager)
+        let example = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "Bridge", withExtension: "json"))
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let input = folder.appendingPathComponent("From terminal.json")
+        let output = folder.appendingPathComponent("From phone.json")
+        try FileManager.default.copyItem(at: example, to: input)
+
+        func submit(_ command: String) throws {
+            model.edit(command)
+            model.submit()
+            if let error = model.error ?? manager.history.saveError {
+                throw OperationError.executionError("\(command) · \(error)")
+            }
+        }
+        try submit("import_session \"\(input.path)\"")
+        let imported = try XCTUnwrap(manager.currentSession)
+        XCTAssertNotEqual(original.id, imported.id)
+        XCTAssertEqual(imported.name, "Bridge")
+        XCTAssertEqual(manager.history.entries.count, 3)
+        XCTAssertEqual(model.engine.lastResult.scalar, 24)
+        try submit("ans + 1")
+        XCTAssertEqual(model.last?.result, "25")
+        try submit("def increment x = add $x 1")
+        try submit("increment $radius")
+        XCTAssertEqual(model.last?.result, "13")
+        try submit("matrix 2 2 1 2 3 4 | set m")
+        try submit("prime_factors 45")
+        try submit("double $radius")
+        try submit("ans + 1")
+        manager.history.toggleBookmark(try XCTUnwrap(model.last))
+        manager.switchToSession(original)
+        XCTAssertFalse(FunctionRegistry.shared.exists(name: "increment"))
+        manager.switchToSession(imported)
+        XCTAssertEqual(model.engine.lastResult.scalar, 25)
+        XCTAssertEqual(manager.history.getBookmarks().count, 1)
+        try submit("export_session \"\(output.path)\"")
+        let data = try Data(contentsOf: output)
+        let result = try TerminalDocument.decode(data)
+        XCTAssertEqual(result.history?.count, 10)
+        XCTAssertEqual(result.history?.last?.bookmarked, true)
+        XCTAssertEqual(result.values["ans"]?.scalar, 25)
+        let file = XCTAttachment(data: data, uniformTypeIdentifier: "public.json")
+        file.name = "ReturnToTerminal"
+        file.lifetime = .keepAlways
+        add(file)
+    }
+
     func testTerminalJSONImportsAsNewNotebookWithoutRunningSavedCommands() throws {
         let manager = try manager()
         let first = try XCTUnwrap(manager.currentSession)

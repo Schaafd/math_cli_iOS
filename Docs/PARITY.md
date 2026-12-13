@@ -15,13 +15,14 @@ The reference is [Schaafd/math_cli at b76c1c9](https://github.com/Schaafd/math_c
 | Graphs | Nine charts render in the CLI. Native plot kinds, samples and applicable fits are checked against their data. Each platform draws its own chart. |
 | Notebook operations | 31 connected steps check variables, functions, files, local script scope, error recovery and verbose output. |
 | File exchange | A Python session is exported, read and extended by the native engine, then imported by the Python CLI. Ten history entries, typed prime factors, a variable, a function, the previous answer, a NumPy matrix, an indexed pandas table and a Series are checked. |
+| Simulator return | Each simulator opens a [session from the CLI](../MathCLITests/Fixtures/Bridge.json) in the app model, continues from 24 to 25 and exports it. Python reopens each file and checks that the next answer is 26. It also checks ten history entries, two functions, prime factors and a matrix. |
 | iOS persistence | Separate tests exercise SwiftData migration, legacy defaults, native and terminal notebook restoration, bookmarks, drafts, history retention and opening malformed input. |
 
 The combined behavioral suites cover all 307 registered names. The comparison fails if any name is missing. The counts overlap. Running an example establishes that its command works for that input. It does not establish numerical equivalence for every possible argument or every optional Python dependency. The differential suite compares integers exactly, other numbers using a relative tolerance of `1e-8` and results expected to be zero using an absolute tolerance of `1e-12`. The checked-in reference tests have their own tolerances.
 
 ## Round trip
 
-On the terminal, run the following in a named session.
+Download [Bridge.json](../MathCLITests/Fixtures/Bridge.json) or run the following in a named terminal session.
 
 ~~~text
 radius = 12
@@ -30,7 +31,7 @@ double $radius
 export_session bridge.json
 ~~~
 
-Transfer the JSON using Files. Tap the notebook name → **Import notebook** on the phone. Enter `ans + 1` and expect **25**. Export **Terminal session · JSON**, copy the result to the terminal and run `import_session bridge.json`. Check `double $radius`. It should still return **24**.
+Transfer the JSON using Files. Tap the notebook name → **Import notebook** on the phone. Enter `ans + 1` and expect **25**. Export **Terminal session · JSON**, copy the result to the terminal and run `import_session bridge.json`. Enter `ans + 1` for **26**. Check `double $radius` for **24**.
 
 | Format or action | Behavior |
 | --- | --- |
