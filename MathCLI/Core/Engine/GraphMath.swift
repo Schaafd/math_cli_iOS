@@ -83,12 +83,44 @@ nonisolated extension GraphCurve {
         spec.mode == .cartesian ? window.xMin...window.xMax : spec.lower...spec.upper
     }
 
+    /// A periodic function can return the same value at every pixel and
+    /// even at every midpoint. Check a few intervals off the regular grid.
+    /// If the chord repeatedly misses the curve, use a finer grid that
+    /// doesn't line up with the original one. Keep work bounded per frame.
+    private func resolution(in window: GraphWindow, count: Int) -> Int {
+        let n = max(32, min(4096, count))
+        let range = domain(window)
+        let step = (range.upperBound - range.lowerBound) / Double(n)
+        let fraction = (3 - sqrt(5.0)) / 2
+        func misses(_ a: Double, _ v: Double, _ b: Double, span: Double) -> Bool {
+            let error = abs(a.addingProduct(b - a, fraction) - v)
+            // Near a smooth peak the endpoints can be almost equal. Ignore
+            // differences too small for either the visible or numeric scale.
+            let scale = min(span, max(abs(a), abs(v), abs(b)))
+            return error > max(abs(b - a) * 0.3, 0.0005 * scale, 32 * max(a.ulp, v.ulp, b.ulp))
+        }
+        var mismatches = 0
+        for i in 0..<12 {
+            let t = range.lowerBound.addingProduct(Double((2 * i + 1) * n / 24), step)
+            guard let a = point(t), let b = point(t + step),
+                  let v = point(t.addingProduct(step, fraction)) else { continue }
+            if misses(a.y, v.y, b.y, span: window.height) ||
+                (spec.mode != .cartesian && misses(a.x, v.x, b.x, span: window.width)) {
+                mismatches += 1
+                // 4n+1 is coprime to n. Use the largest prime below the
+                // 4096 limit for larger plots, avoiding the same grid.
+                if mismatches == 2 { return n == 4093 ? 4096 : min(4093, n * 4 + 1) }
+            }
+        }
+        return n
+    }
+
     /// Keep undefined values and high-curvature jumps in separate paths.
     /// Testing the midpoint distinguishes a steep straight line from a pole.
     func samples(in window: GraphWindow, count: Int) -> [GraphPoint] {
         guard window.valid else { return [] }
         let range = domain(window)
-        let steps = max(32, min(4096, count))
+        let steps = resolution(in: window, count: count)
         let step = (range.upperBound - range.lowerBound) / Double(steps)
         var points = [GraphPoint]()
         points.reserveCapacity(steps + 1)
@@ -98,23 +130,45 @@ nonisolated extension GraphCurve {
             let t = i == steps ? range.upperBound : range.lowerBound.addingProduct(Double(i), step)
             guard var p = point(t) else { segment += 1; continue }
             if let last = points.last, last.segment == segment {
-                let yJump = abs(p.y - last.y) / window.height
-                let xJump = abs(p.x - last.x) / window.width
                 if (last.y > window.yMax && p.y > window.yMax) ||
-                   (last.y < window.yMin && p.y < window.yMin) {
+                   (last.y < window.yMin && p.y < window.yMin) ||
+                   crossesJump(from: last, to: p, in: window) {
                     segment += 1
-                } else if max(xJump, yJump) > 0.065 {
-                    if let mid = point((last.parameter + p.parameter) / 2) {
-                        let dx = abs((last.x + p.x) / 2 - mid.x) / window.width
-                        let dy = abs((last.y + p.y) / 2 - mid.y) / window.height
-                        if max(dx, dy) > 0.025 { segment += 1 }
-                    } else { segment += 1 }
                 }
             }
             p.segment = segment
             points.append(p)
         }
         return points
+    }
+
+    /// A step can be much smaller than the window. At a jump, almost all
+    /// of the change remains on one side even as we narrow the interval.
+    /// A steep line or continuous corner settles as the interval shrinks.
+    private func crossesJump(from first: GraphPoint, to last: GraphPoint, in window: GraphWindow) -> Bool {
+        func distance(_ a: GraphPoint, _ b: GraphPoint) -> Double {
+            let dy = abs(a.y - b.y) / window.height
+            return spec.mode == .cartesian ? dy : max(dy, abs(a.x - b.x) / window.width)
+        }
+        let jump = distance(first, last)
+        guard jump > 0.002 else { return false }
+        guard jump.isFinite else { return true }
+        var left = first, right = last, span = jump
+        for i in 0..<3 {
+            guard let mid = point(left.parameter + (right.parameter - left.parameter) / 2) else { return true }
+            if i == 0 {
+                let dx = abs((left.x + right.x) / 2 - mid.x) / window.width
+                let dy = abs((left.y + right.y) / 2 - mid.y) / window.height
+                if max(dx, dy) <= min(jump * 0.35, 0.025) { return false }
+            }
+            let before = distance(left, mid), after = distance(mid, right)
+            // A crest between two nearly equal samples can be much taller
+            // than the end-to-end change. Test convergence against its span.
+            if i == 0 { span = max(span, before, after) }
+            if max(before, after) < 0.65 * span { return false }
+            if before > after { right = mid } else { left = mid }
+        }
+        return true
     }
 
     /// Numerical derivative. Reject a corner or discontinuity when the
@@ -153,7 +207,9 @@ nonisolated extension GraphCurve {
             let u = lo + d, v = hi - d
             if u == lo || v == hi { break }
             guard let left = value(u), let right = value(v) else { return nil }
-            if left < right { hi = v } else { lo = u }
+            if left == right { lo = u; hi = v }
+            else if left < right { hi = v }
+            else { lo = u }
         }
         return (lo + hi) * 0.5
     }
@@ -166,7 +222,7 @@ nonisolated extension GraphCurve {
             guard let z = other.point(x)?.y, (y - z).isFinite else { return nil }
             return y - z
         }
-        let n = 768
+        let n = max(resolution(in: window, count: 768), other?.resolution(in: window, count: 768) ?? 0)
         let step = window.width / Double(n)
         let grid = (0...n).map { $0 == n ? window.xMax : window.xMin.addingProduct(Double($0), step) }
         let values = grid.map(difference)
@@ -221,7 +277,8 @@ nonisolated extension GraphCurve {
 
     func extrema(in window: GraphWindow) -> [GraphExtremum] {
         guard window.valid, spec.mode == .cartesian else { return [] }
-        let n = 768, step = window.width / 768
+        let n = resolution(in: window, count: 768)
+        let step = window.width / Double(n)
         let points = (0...n).map { point(window.xMin + step * Double($0)) }
         var results: [GraphExtremum] = []
         for i in 1..<n {
@@ -231,7 +288,13 @@ nonisolated extension GraphCurve {
             let maximum = q.y > p.y && q.y >= r.y
             guard minimum || maximum,
                   let x = extremum(from: p.x, to: r.x, value: { point($0).map { minimum ? $0.y : -$0.y } }),
-                  let hit = point(x), let left = point(x - step / 500)?.y, let right = point(x + step / 500)?.y,
+                  let hit = point(x) else { continue }
+            // Require a measurable turn on *both* sides. One flat neighbor
+            // can be a step, or two samples straddling a real vertex. Test
+            // the refined value against the bracket to distinguish them.
+            let sides = minimum ? min(p.y, r.y) - hit.y : hit.y - max(p.y, r.y)
+            guard sides > 8 * max(p.y.ulp, hit.y.ulp, r.y.ulp),
+                  let left = point(x - step / 500)?.y, let right = point(x + step / 500)?.y,
                   abs(left - right) <= 0.05 * max(1, abs(hit.y)), abs(hit.y) <= 100 * max(1, abs(q.y)),
                   minimum ? (hit.y <= left && hit.y <= right) : (hit.y >= left && hit.y >= right) else { continue }
             results.append(GraphExtremum(point: hit, minimum: minimum))

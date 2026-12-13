@@ -521,17 +521,51 @@ extension XCTestCase {
     /// Capture the production SwiftUI hierarchy at a specific window size.
     /// A hosted attachment is distinct from an XCUIScreen simulator capture.
     @MainActor
-    func attachLayout<Content: View>(_ view: Content, size: CGSize, name: String, scale: CGFloat = 2) async throws {
+    func attachLayout<Content: View>(_ view: Content, size: CGSize, name: String, scale: CGFloat = 2,
+                                     ready: ((UIImage) -> Bool)? = nil) async throws {
         let host = UIHostingController(rootView: view)
         host.safeAreaRegions = []
+        // A detached host can lay out static content without starting
+        // SwiftUI's .task. Give async views a real appearance lifecycle,
+        // preserving the requested viewport even in a larger iPad scene.
+        var window: UIWindow?
+        if ready != nil {
+            let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+            let scene = try XCTUnwrap(scenes.first { $0.activationState == .foregroundActive } ?? scenes.first)
+            let fixture = UIWindow(windowScene: scene)
+            let parent = UIViewController()
+            fixture.rootViewController = parent
+            parent.addChild(host)
+            parent.view.addSubview(host.view)
+            host.didMove(toParent: parent)
+            fixture.isHidden = false
+            window = fixture
+        }
+        defer {
+            window?.isHidden = true
+            window?.rootViewController = nil
+        }
         host.view.frame = CGRect(origin: .zero, size: size)
         host.view.setNeedsLayout()
         host.view.layoutIfNeeded()
         try await Task.sleep(for: .milliseconds(160))
         let format = UIGraphicsImageRendererFormat()
         format.scale = scale
-        let image = UIGraphicsImageRenderer(size: size, format: format).image { _ in
-            host.view.drawHierarchy(in: host.view.bounds, afterScreenUpdates: true)
+        let renderer = UIGraphicsImageRenderer(size: size, format: format)
+        func capture() -> UIImage {
+            host.view.layoutIfNeeded()
+            return renderer.image { _ in
+                host.view.drawHierarchy(in: host.view.bounds, afterScreenUpdates: true)
+            }
+        }
+        var image = capture()
+        if let ready {
+            let deadline = ContinuousClock.now + .seconds(8)
+            while !ready(image) && ContinuousClock.now < deadline {
+                try await Task.sleep(for: .milliseconds(100))
+                image = capture()
+            }
+            XCTAssertTrue(ready(image), "\(name) did not render the expected content")
         }
         let attachment = XCTAttachment(image: image)
         attachment.name = name

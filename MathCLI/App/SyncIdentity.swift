@@ -71,14 +71,17 @@ final class SyncIdentity {
     }
 
     private let credentials: any SyncCredentials
+    private let defaults: UserDefaults
+    private let pendingRemoval = "MathCLI.SyncPendingSignOut"
     private var generation = 0
     private var activeUser: String?
     private(set) var checking = false
     private(set) var issue: String?
     var signedIn: Bool { activeUser != nil }
 
-    init(credentials: (any SyncCredentials)? = nil) {
+    init(credentials: (any SyncCredentials)? = nil, defaults: UserDefaults = .standard) {
         self.credentials = credentials ?? AppleCredentials()
+        self.defaults = defaults
     }
 
     func authorize(_ user: String) async throws {
@@ -86,11 +89,13 @@ final class SyncIdentity {
         generation &+= 1
         let ticket = generation
         checking = true
+        activeUser = nil
         defer { if generation == ticket { checking = false } }
         guard try await credentials.verify(user), generation == ticket, !Task.isCancelled else {
             throw Problem.signInRequired
         }
         try credentials.store(user)
+        defaults.removeObject(forKey: pendingRemoval)
         activeUser = user
         issue = nil
     }
@@ -98,19 +103,30 @@ final class SyncIdentity {
     /// A failed check pauses I/O. Only a confirmed invalid credential or an
     /// explicit sign-out removes the keychain entry. Never grant offline access
     /// to sync based on a previous preference or a valid folder bookmark.
-    func refresh() async {
+    @discardableResult
+    func refresh() async -> Bool {
+        guard !checking, !Task.isCancelled else { return false }
+        if defaults.bool(forKey: pendingRemoval) {
+            // The Keychain may have been locked at sign-out. Never use that
+            // credential again, even if the app was relaunched meanwhile.
+            signOut()
+            return false
+        }
+        generation &+= 1
         let ticket = generation
         do {
-            guard let id = try credentials.load() else { activeUser = nil; issue = nil; return }
+            guard let id = try credentials.load() else { activeUser = nil; issue = nil; return false }
             let allowed = try await credentials.verify(id)
-            guard generation == ticket, !Task.isCancelled else { return }
-            guard allowed else { signOut(); return }
+            guard generation == ticket, !Task.isCancelled else { return false }
+            guard allowed else { signOut(); return false }
             activeUser = id
             issue = nil
+            return true
         } catch {
-            guard generation == ticket, !Task.isCancelled else { return }
+            guard generation == ticket, !Task.isCancelled else { return false }
             activeUser = nil
             issue = (error as? Problem ?? .unavailable).localizedDescription
+            return false
         }
     }
 
@@ -118,7 +134,13 @@ final class SyncIdentity {
         generation &+= 1
         activeUser = nil
         checking = false
-        do { try credentials.store(nil); issue = nil }
-        catch { issue = Problem.keychain.localizedDescription }
+        do {
+            try credentials.store(nil)
+            defaults.removeObject(forKey: pendingRemoval)
+            issue = nil
+        } catch {
+            defaults.set(true, forKey: pendingRemoval)
+            issue = Problem.keychain.localizedDescription
+        }
     }
 }

@@ -3,8 +3,16 @@ import XCTest
 
 @MainActor
 final class ScientificTests: XCTestCase {
+    // Scientific calculations share an answer within one test but never
+    // inherit or mutate a notebook left open by another SwiftData fixture.
+    private static func scratch() -> OperationExecutor {
+        let defaults = UserDefaults(suiteName: "MathCLI.Science." + UUID().uuidString)!
+        return OperationExecutor(variableStore: VariableStore(defaults: defaults),
+                                 functionRegistry: FunctionRegistry(defaults: defaults))
+    }
+
     func testEveryLayerBuildsExecutableExpressions() throws {
-        let engine = OperationExecutor()
+        let engine = Self.scratch()
         let multiple = ["atan2": "3,4", "logᵦ": "8,2", "nCr": "5,2", "nPr": "5,2",
                         "mod": "7,2", "gcd": "10,5", "lcm": "6,8", "s": "2,4,6", "s²": "2,4,6",
                         "Σ": "2,4,6", "Π": "2,4,6", "mean": "2,4,6", "med": "2,4,6",
@@ -37,7 +45,7 @@ final class ScientificTests: XCTestCase {
     }
 
     func testMemoryUsesACompleteOperandAndPreservesFullPrecision() throws {
-        let engine = OperationExecutor()
+        let engine = Self.scratch()
         let saved = try KeypadEdit.memory("MS", current: nil, input: "1÷3", engine: engine)
         XCTAssertEqual(try XCTUnwrap(saved), 1.0 / 3, accuracy: 1e-15)
         let text = try KeypadEdit.recall(saved, into: "3")
@@ -50,7 +58,7 @@ final class ScientificTests: XCTestCase {
     }
 
     func testAnglesAreExplicitInReusableExpressions() throws {
-        let engine = OperationExecutor()
+        let engine = Self.scratch()
         let sine = ScientificLayer.token("sin", degrees: true)
         let stored = KeypadEdit.completed(sine + "30")
         XCTAssertEqual(try XCTUnwrap(engine.execute(command: stored).scalar), 0.5, accuracy: 1e-12)
@@ -65,7 +73,7 @@ final class ScientificTests: XCTestCase {
     }
 
     func testPowersReciprocalsConstantsAndMultiArgumentKeys() throws {
-        let engine = OperationExecutor()
+        let engine = Self.scratch()
         let cases: [([String], Double)] = [
             (["2", "×", "3", "x³"], 54.0),
             (["4", "÷", "2", "1/x"], 8),

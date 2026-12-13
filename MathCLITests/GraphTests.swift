@@ -137,6 +137,58 @@ final class GraphTests: XCTestCase {
         }
     }
 
+    func testStepsDoNotBecomeTurningPointsOrDiagonalStrokes() throws {
+        let window = GraphWindow(xMin: -6, xMax: 6, yMin: -20, yMax: 20)
+        for formula in ["floor(x)", "ceil(x)", "round(x)", "trunc(x)", "-floor(x)"] {
+            let steps = try curve(formula)
+            XCTAssertTrue(steps.extrema(in: window).isEmpty, formula)
+            let samples = steps.samples(in: window, count: 721)
+            let jumps = zip(samples, samples.dropFirst()).filter { $0.y != $1.y }
+            XCTAssertGreaterThan(jumps.count, 5)
+            XCTAssertTrue(jumps.allSatisfy { $0.segment != $1.segment }, formula)
+        }
+        let ramp = try curve("mod(x,1)").samples(in: window, count: 721)
+        XCTAssertTrue(zip(ramp, ramp.dropFirst()).allSatisfy { $0.y < $1.y || $0.segment != $1.segment })
+        let straight = try curve("100x").samples(in: window, count: 721).filter { abs($0.y) < 20 }
+        XCTAssertEqual(Set(straight.map(\.segment)).count, 1)
+    }
+
+    func testRepeatedWavesCannotMasqueradeAsAFlatLineAtTheScreenResolution() throws {
+        let window = GraphWindow.initial
+        // One revolution per sample at common phone widths. Just sampling
+        // the midpoint also misses the sine wave at this frequency.
+        for (source, count) in [("sin(130*pi*x)", 780), ("cos(128*pi*x)", 768),
+                                ("sin(256*pi*x)", 1536), ("cos(127.95*pi*x)", 768)] {
+            let points = try curve(source).samples(in: window, count: count)
+            XCTAssertTrue(points.count <= 4097)
+            XCTAssertTrue(points.contains { $0.y < -0.99 }, source)
+            XCTAssertTrue(points.contains { $0.y > 0.99 }, source)
+            XCTAssertGreaterThan(zip(points, points.dropFirst()).filter { $0.y < 0 && $1.y >= 0 }.count, 700, source)
+            XCTAssertEqual(Set(points.map(\.segment)).count, 1, source)
+        }
+        let wave = try curve("cos(128*pi*x)")
+        XCTAssertGreaterThan(wave.roots(in: window).count, 10)
+        XCTAssertGreaterThan(wave.extrema(in: window).count, 10)
+        for source in ["sin(x)", "sin(2*x)", "cos(3*x)", "x^2-1", "1/(1+x^2)"] {
+            XCTAssertEqual(try curve(source).samples(in: window, count: 780).count, 781, source)
+        }
+    }
+
+    func testTurnsRequireARealChangeOfDirectionEvenAtSmallScales() throws {
+        let window = GraphWindow.initial
+        XCTAssertTrue(try curve("sin(x)^2+cos(x)^2").extrema(in: window).isEmpty)
+        for (source, x) in [("x^2+1", 0.0), ("abs(x-0.12)", 0.12),
+                            ("1e-20*(x-0.1)^2", 0.1), ("(x-0.0078125)^2", 0.0078125)] {
+            let turns = try curve(source).extrema(in: window)
+            XCTAssertEqual(turns.count, 1, source)
+            let minimum = try XCTUnwrap(turns.first)
+            XCTAssertTrue(minimum.minimum, source)
+            XCTAssertEqual(minimum.point.x, x, accuracy: 1e-9, source)
+        }
+        let wave = try curve("cos(x)").extrema(in: window)
+        XCTAssertEqual(wave.map(\.minimum), [true, false, true])
+    }
+
     func testSignedAreaAtACornerAndVerticalTangent() throws {
         XCTAssertEqual(try XCTUnwrap(try curve("sqrt(x)").integral(0, 1)), 2.0/3, accuracy: 1e-9)
         XCTAssertEqual(try XCTUnwrap(try curve("sqrt(1-x^2)").integral(-1, 1)), Double.pi/2, accuracy: 1e-9)

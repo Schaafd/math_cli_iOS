@@ -108,11 +108,33 @@ final class ProTests: XCTestCase {
             .environment(\.colorScheme, .light)
             .environment(\.horizontalSizeClass, .compact)
             .frame(width: size.width, height: size.height)
-        try await attachLayout(graph, size: size, name: "60-rose-and-orbit", scale: 3)
+        try await attachLayout(graph, size: size, name: "60-rose-and-orbit", scale: 3) { image in
+            guard let frame = image.cgImage else { return false }
+            return Self.hasBothCurves(frame)
+        }
         let saved = try XCTUnwrap(GraphDraft.decode(try XCTUnwrap(notebook.graphDraft)))
         XCTAssertEqual(saved.curves, draft.curves)
         XCTAssertEqual(saved.selected, draft.selected)
         XCTAssertEqual(saved.equalAxes, true)
+    }
+
+    /// Check the rendered graph, not the equation badges or the sampler's
+    /// input. Only the two curves have mint and orange ink inside the plot.
+    private static func hasBothCurves(_ frame: CGImage) -> Bool {
+        let width = 390, height = 844
+        guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
+                                      bytesPerRow: width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                      bitmapInfo: CGBitmapInfo.byteOrder32Big.rawValue |
+                                        CGImageAlphaInfo.premultipliedLast.rawValue),
+              let bytes = context.data?.assumingMemoryBound(to: UInt8.self) else { return false }
+        context.draw(frame, in: CGRect(x: 0, y: 0, width: width, height: height))
+        var rose = 0, orbit = 0
+        for offset in stride(from: 100 * width * 4, to: 430 * width * 4, by: 4) {
+            let red = bytes[offset], green = bytes[offset + 1], blue = bytes[offset + 2]
+            if red < 155 && green > 188 && blue > 165 { rose += 1 }
+            if red > 194 && green > 120 && green < 212 && blue < 138 { orbit += 1 }
+        }
+        return rose > 160 && orbit > 160
     }
 
     private func captureTrialScreen(_ store: ProStore, name: String) async throws {

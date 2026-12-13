@@ -27,7 +27,7 @@ final class NotebookDrive {
 
     init(defaults: UserDefaults, credentials: (any SyncCredentials)? = nil) {
         self.defaults = defaults
-        account = SyncIdentity(credentials: credentials)
+        account = SyncIdentity(credentials: credentials, defaults: defaults)
         let key = "MathCLI.DriveWriter"
         if let existing = defaults.string(forKey: key), UUID(syncID: existing) != nil {
             writer = existing
@@ -60,6 +60,13 @@ final class NotebookDrive {
     func disconnect() {
         guard !busy else { return }
         forgetFolder()
+    }
+
+    func authorize(_ user: String) async throws {
+        // The app may have resumed a folder check while Apple's sheet was
+        // onscreen. Invalidate that check even when drive.busy is true.
+        forgetFolder()
+        try await account.authorize(user)
     }
 
     func signOut() {
@@ -108,10 +115,12 @@ final class NotebookDrive {
             }
         }
         do {
-            await account.refresh()
+            let verified = await account.refresh()
             guard generation == connection, !Task.isCancelled else { return }
-            guard account.signedIn else {
-                issue = account.issue ?? SyncIdentity.Problem.signInRequired.localizedDescription
+            guard verified && account.signedIn else {
+                if !account.signedIn {
+                    issue = account.issue ?? SyncIdentity.Problem.signInRequired.localizedDescription
+                }
                 return
             }
             var stale = false
@@ -134,7 +143,7 @@ final class NotebookDrive {
 
     func synchronize(in folder: URL) async throws {
         let generation = connection
-        await account.refresh()
+        guard await account.refresh() else { throw SyncIdentity.Problem.signInRequired }
         try await transfer(in: folder, generation: generation)
     }
 

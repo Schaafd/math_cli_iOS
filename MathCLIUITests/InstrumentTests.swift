@@ -9,9 +9,32 @@ final class InstrumentTests: XCTestCase {
         let search = app.textFields["SearchCommands"]
         XCTAssertTrue(search.waitForExistence(timeout: 15))
         XCTAssertEqual(search.value as? String, "mean")
+        capture("61-spotlight-mean")
         hit(app, "CloseSheet")
         XCTAssertTrue(app.textFields["CalculatorInput"].waitForExistence(timeout: 8))
         XCTAssertFalse(app.buttons["LatestResult"].exists)
+    }
+
+    @MainActor
+    func testGraphSearchAndSystemActionsSettings() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-UITestMode", "-UITestDiscovery", "graph"]
+        app.launch()
+        XCTAssertTrue(app.buttons["AddCurve"].waitForExistence(timeout: 15))
+        hit(app, "CloseGraph")
+        hit(app, "Settings")
+        XCTAssertTrue(app.buttons["Themes"].waitForExistence(timeout: 8))
+        let link = app.buttons["SystemActions"].firstMatch
+        let form = app.collectionViews.firstMatch
+        for _ in 0..<3 {
+            if link.exists && link.isHittable { break }
+            if form.exists { form.swipeUp() }
+            else if app.tables.firstMatch.exists { app.tables.firstMatch.swipeUp() }
+            else { app.swipeUp() }
+        }
+        hit(app, "SystemActions")
+        XCTAssertTrue(app.navigationBars["System actions"].waitForExistence(timeout: 8))
+        capture("62-system-actions")
     }
 
     @MainActor

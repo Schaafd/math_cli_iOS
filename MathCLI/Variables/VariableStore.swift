@@ -8,9 +8,14 @@ protocol NotebookMemory: AnyObject {
     var answerData: Data? { get set }
     var definitionsData: Data? { get set }
     var recoveryData: Data? { get set }
+    func makeWriteCheck() -> () -> Bool
 }
 
 extension NotebookMemory {
+    /// Remember whether the notebook is still usable without retaining it.
+    /// A released record must never silently become a legacy defaults store.
+    func makeWriteCheck() -> () -> Bool { { [weak self] in self != nil } }
+
     /// Preserve the original bytes before replacing an unreadable record. Do
     /// not proceed if doing so would displace an earlier recovery copy.
     func preserve(_ data: Data, as field: String) throws {
@@ -41,6 +46,7 @@ final class VariableStore {
     private let persistentKey = "MathCLI.TypedGlobals"
     private var session: UUID?
     private weak var memory: (any NotebookMemory)?
+    private var canWrite: (() -> Bool)?
     private var variables: [String: OperationResult] = [:]
     private var globals: [String: OperationResult] = [:]
     private var scopes: [[String: OperationResult]] = []
@@ -96,12 +102,13 @@ final class VariableStore {
     }
 
     func setSession(_ id: UUID, memory: (any NotebookMemory)? = nil, reloading: Bool = false) {
-        guard reloading || id != session || memory !== self.memory else { return }
+        guard reloading || id != session || memory !== self.memory || (memory == nil && canWrite != nil) else { return }
         flush()
         session = nil
         variables = values(for: id, memory: memory)
         scopes.removeAll()
         self.memory = memory
+        canWrite = memory?.makeWriteCheck()
         session = id
     }
 
@@ -148,6 +155,7 @@ final class VariableStore {
             changed.removeAll()
             session = nil
             memory = nil
+            canWrite = nil
         }
         for name in [key(id), answerKey(id)] {
             defaults.removeObject(forKey: name)
@@ -183,7 +191,11 @@ final class VariableStore {
     private func write(_ values: [String: OperationResult], for id: UUID, changes: Set<Change>) {
         // Answer-only calculations should cost the same with a large matrix
         // in memory as with an empty workspace. Keep a separate small record.
-        let native = memory?.id == id
+        guard id != session || canWrite?() != false else {
+            warning = "This notebook is no longer open. Reopen it to save values."
+            return
+        }
+        let native = id == session && memory != nil
         if changes.contains(.values) {
             var named = values
             named.removeValue(forKey: "ans")

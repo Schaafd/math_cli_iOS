@@ -69,8 +69,7 @@ struct DriveSettings: View {
                             Task {
                                 do {
                                     // A new identity must explicitly choose its private folder.
-                                    if drive.connected { drive.disconnect() }
-                                    try await drive.account.authorize(id.user)
+                                    try await drive.authorize(id.user)
                                 } catch { self.error = error.localizedDescription }
                             }
                         case .failure(let failure):
@@ -86,7 +85,7 @@ struct DriveSettings: View {
                     .accessibilityIdentifier("SyncSignIn")
                     if let problem = drive.account.issue {
                         Text(problem).font(.footnote)
-                        Button("Check sign-in again") { Task { await drive.account.refresh() } }
+                        Button("Check sign-in again") { Task { _ = await drive.account.refresh() } }
                     }
                 }
             } header: { Text("Apple Account") } footer: {
@@ -126,7 +125,9 @@ struct DriveSettings: View {
             }
         }
         .navigationTitle("iCloud Drive")
-        .task(id: phase) { if phase == .active && drive.available { await drive.account.refresh() } }
+        .task(id: phase) {
+            if phase == .active && drive.available && !drive.busy { _ = await drive.account.refresh() }
+        }
         .confirmationDialog("Sign out of Math CLI?", isPresented: $signingOut, titleVisibility: .visible) {
             Button("Sign out", role: .destructive) { drive.signOut() }
         } message: {

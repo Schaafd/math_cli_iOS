@@ -36,6 +36,17 @@ final class Session {
 }
 
 extension Session: NotebookMemory {
+    func makeWriteCheck() -> () -> Bool {
+        // Migration also uses fresh, not-yet-inserted notebooks. For managed
+        // rows, SwiftUI may retain a reference beyond the context's lifetime.
+        // Check the context before reading any persisted property, even id.
+        guard let owner = modelContext else { return { [weak self] in self != nil } }
+        return { [weak owner, weak self] in
+            guard let owner, let self, self.modelContext === owner, !self.isDeleted else { return false }
+            return self.syncDeleted != true
+        }
+    }
+
     /// Old rows without a sequence retain their original date ordering and
     /// sort before newly added calculations. Do not rewrite an old store.
     var orderedEntries: [HistoryEntry] {
