@@ -72,6 +72,8 @@ final class DiscoveryTests: XCTestCase {
     }
 
     func testSpotlightHasPublicMetadataAndStrictRoundTripsOnly() throws {
+        // ShortcutsLink can use the product's short name instead of the Home Screen label.
+        XCTAssertEqual(Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String, "Math Zen")
         XCTAssertEqual(Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String, "Math Zen")
         XCTAssertEqual(Bundle.main.bundleIdentifier, "com.codingzen.MathCLI")
         let cards = MathDiscovery.cards
