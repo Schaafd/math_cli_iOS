@@ -89,10 +89,10 @@ struct DriveSettings: View {
                     }
                 }
             } header: { Text("Apple Account") } footer: {
-                Text("Sign-in is required only for sync. Math CLI keeps an Apple identifier in this device’s Keychain. No name or email is requested. Pro purchases use your App Store account separately.")
+                Text("Sign-in is required only for sync. Math Zen keeps an Apple identifier in this device’s Keychain. No name or email is requested. Pro purchases use your App Store account separately.")
             }
             Section {
-                Text("On your Mac, run this in Terminal to create the Math CLI folder in iCloud Drive.")
+                Text("Run this in Terminal on your Mac. New connections use the Math Zen folder in iCloud Drive.")
                 Button {
                     UIPasteboard.general.string = "math sync on"
                     copied = true
@@ -103,7 +103,7 @@ struct DriveSettings: View {
                         Image(systemName: copied ? "checkmark" : "doc.on.doc")
                     }
                 }.accessibilityLabel(copied ? "Copied math sync on" : "Copy math sync on")
-                Text("On this device, select that same folder in Files. Everyone with access to the folder can read and change your notebooks.")
+                Text("Select the folder shown by math sync status, even if it has the old name. Only use a private folder. Anyone with access can read and change your notebooks.")
                 if drive.connected {
                     Button("Disconnect this device", role: .destructive) { disconnecting = true }.disabled(drive.busy)
                 } else if drive.available && drive.account.signedIn {
@@ -119,7 +119,7 @@ struct DriveSettings: View {
                 Text("All notebooks, calculations, bookmarks, local variables and functions sync both ways, including deletions. Your draft, device-wide values and preferences stay here.")
             }
             Section {
-                Text("Changes save as you work. Math CLI checks the folder when you return and every 30 seconds while open. In the terminal, use /sync now to refresh an idle session.")
+                Text("Changes save as you work. Math Zen checks the folder when you return and every 30 seconds while open. In the terminal, use /sync now to refresh an idle session.")
             } header: { Text("While connected") } footer: {
                 Text("If both devices edit the same value offline, one version wins. Both calculations stay in history. Back up your notebooks before connecting.")
             }
@@ -128,7 +128,7 @@ struct DriveSettings: View {
         .task(id: phase) {
             if phase == .active && drive.available && !drive.busy { _ = await drive.account.refresh() }
         }
-        .confirmationDialog("Sign out of Math CLI?", isPresented: $signingOut, titleVisibility: .visible) {
+        .confirmationDialog("Sign out of Math Zen?", isPresented: $signingOut, titleVisibility: .visible) {
             Button("Sign out", role: .destructive) { drive.signOut() }
         } message: {
             Text("This removes the saved login and disconnects this device. Your notebooks stay on this device and in iCloud Drive.")

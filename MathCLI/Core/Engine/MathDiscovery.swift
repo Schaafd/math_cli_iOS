@@ -12,7 +12,7 @@ enum QuickMath {
         case invalid, missing
         var errorDescription: String? {
             switch self {
-            case .invalid: "Try 15 times 8, sqrt(144) or mean 2 4 9. Open Math CLI for notebook variables and scripts."
+            case .invalid: "Try 15 times 8, sqrt(144) or mean 2 4 9. Open Math Zen for notebook variables and scripts."
             case .missing: "No matching command. Try a name like mean or a topic like trigonometry."
             }
         }
@@ -228,17 +228,17 @@ enum MathDiscovery {
     static var cards: [Card] {
         let catalog = OperationRegistry.shared
         let instruments = [
-            Card(id: prefix + "graph", title: "Graphing calculator", summary: "Plot and trace equations in Math CLI.",
-                 keywords: ["plot", "graph", "curves", "equations", "Math CLI"], destination: .graph),
-            Card(id: prefix + "scientific", title: "Scientific calculator", summary: "Open the scientific keypad in Math CLI.",
-                 keywords: ["math", "calculator", "trigonometry", "Math CLI"], destination: .scientific)
+            Card(id: prefix + "graph", title: "Graphing calculator", summary: "Plot and trace equations in Math Zen.",
+                 keywords: ["plot", "graph", "curves", "equations", "Math Zen"], destination: .graph),
+            Card(id: prefix + "scientific", title: "Scientific calculator", summary: "Open the scientific keypad in Math Zen.",
+                 keywords: ["math", "calculator", "trigonometry", "Math Zen"], destination: .scientific)
         ]
         return instruments + catalog.sorted.map { operation in
             let reference = catalog.references[operation.name]
             return Card(id: prefix + "command." + operation.name,
                         title: operation.name.replacingOccurrences(of: "_", with: " ").capitalized,
                         summary: reference?.help ?? operation.help,
-                        keywords: [operation.name, operation.category.rawValue, "Math CLI"],
+                        keywords: [operation.name, operation.category.rawValue, "Math Zen"],
                         destination: .library(operation.name))
         }
     }

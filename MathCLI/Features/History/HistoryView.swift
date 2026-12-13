@@ -13,7 +13,7 @@ struct NotebookList: View {
     @State private var exporting = false
     @State private var document: MathCLITextDocument?
     @State private var format = UTType.json
-    @State private var fileName = "Math CLI"
+    @State private var fileName = "Math Zen"
     @State private var issue: String?
 
     var body: some View {
@@ -139,7 +139,7 @@ struct NotebookList: View {
 
     private func export(_ items: [Session], markdown: Bool = false, terminal: Bool = false, includeShared: Bool = false) {
         do {
-            let name = items.count == 1 ? items[0].name : "Math CLI notebooks"
+            let name = items.count == 1 ? items[0].name : "Math Zen notebooks"
             let clean = name.components(separatedBy: CharacterSet(charactersIn: "/:\\")).joined(separator: "-")
             fileName = String(clean.prefix(80)) + (markdown ? ".md" : ".json")
             format = markdown ? .plainText : .json

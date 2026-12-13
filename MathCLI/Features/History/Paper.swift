@@ -349,7 +349,7 @@ private nonisolated struct PaperCanvas {
                            control: CGPoint(x: CGFloat(99 + x*27), y: h - 80 + (x.isMultiple(of: 2) ? -24 : 24)))
         }
         c.strokePath()
-        text("MATH CLI   /   " + number, 710, h - 74, 16, align: 1, spacing: 2)
+        text("MATH ZEN   /   " + number, 710, h - 74, 16, align: 1, spacing: 2)
         c.restoreGState()
     }
 
@@ -367,7 +367,7 @@ private nonisolated struct PaperCanvas {
         c.addLine(to: CGPoint(x: 0, y: h - 10))
         c.closePath()
         c.fillPath()
-        text("MATH CLI", 320, 72, 42, align: 0.5, bold: true, spacing: 7)
+        text("MATH ZEN", 320, 72, 42, align: 0.5, bold: true, spacing: 7)
         text("CALCULATION RECEIPT" + pageNo, 320, 107, 16, align: 0.5, spacing: 4)
         for y in [129, h - 210] { rule(44, y, 596, y, ink, weight: 2, dash: [7, 6]) }
         text("ITEM", 46, 161, 16, bold: true, spacing: 3)
@@ -405,7 +405,7 @@ private nonisolated struct PaperCanvas {
         }
         for x in [CGFloat(50), 750] { rule(x, 0, x, h, 0x619071, weight: 2, dash: [4, 4]) }
         for y in [9, h - 9] { rule(0, y, 800, y, 0x619071, weight: 2, dash: [4, 4]) }
-        text("MATH CLI   //   LINE PRINTER", 78, 72, 22, bold: true, spacing: 2)
+        text("MATH ZEN   //   LINE PRINTER", 78, 72, 22, bold: true, spacing: 2)
         text(pageNo.isEmpty ? "SYS 01" : pageNo, 722, 72, 19, color: 0xA04C39, align: 1)
         for y in [93, h - 85] { rule(76, y, 724, y, ink, dash: [12, 5]) }
         text("*** END OF LISTING ***", 79, h - 46, 18, spacing: 2)
@@ -438,7 +438,7 @@ private nonisolated struct PaperCanvas {
         rule(695, 45, 695, 119, line)
         rule(676, 101, 714, 63, line)
         text("FIG. 01   /   CALCULATIONS", 71, 95, 24, bold: true, spacing: 3)
-        text("MATH CLI   +   DRAFTING TABLE", 66, h - 65, 17, spacing: 2)
+        text("MATH ZEN   +   DRAFTING TABLE", 66, h - 65, 17, spacing: 2)
         text("QTY " + number, 734, h - 65, 18, color: 0xFFE194, align: 1, bold: true)
     }
 }

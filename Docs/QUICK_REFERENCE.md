@@ -14,12 +14,12 @@
 | Change scientific keys | ƒx → tap the layer name or swipe |
 | Work in degrees | DEG → sin → 30 → = → 0.5 |
 | Compare equations | Graph → Add → `x^2-1` → Plot → Analyze |
-| Ask Siri | “Calculate with Math CLI”, then “15 times 8” |
+| Ask Siri | “Calculate with Math Zen”, then “15 times 8” |
 | Search Spotlight | Search for “Mean” or “Graphing calculator” |
 | Inspect a curve | `plot sin -6 6` → tap the curve → Explore graph |
 | Try matrix math | `det 2 1 2 3 4` → −2 |
 | Analyze a table | Library → Memory → Load example data, then `groupby measures city sum` |
-| Connect to the terminal | Mac → `math sync on` then notebook name → iCloud Drive → Sign in with Apple → Choose iCloud Drive folder → Math CLI |
+| Connect to the terminal | Mac → `math sync on` then notebook name → iCloud Drive → Sign in with Apple → Choose iCloud Drive folder → Math Zen or the folder shown by `math sync status` |
 | Check for new work | iCloud Drive → Sync now or `math sync now` in Terminal |
 | Share one result or an unsolved draft | Tap a result → Format & share or History → Format draft equation |
 | Share selected calculations | History → Share history → tap the count, select rows and pick Paper or Text |
@@ -29,7 +29,7 @@
 | Average a list | `mean([2^2, 3!, 8])` → 6 |
 | Keep a calculation | Tap its result → bookmark |
 | Use a formula template | Library → Recipes |
-| Start or restore Pro | Settings → Math CLI Free → Start 7-day trial or Restore Purchases |
+| Start or restore Pro | Settings → Math Zen Free → Start 7-day trial or Restore Purchases |
 
 The keyboard button switches input modes. Hardware shortcuts are Command-L for input, Command-K for Library, Command-Y for History and Command-comma for Settings.
 

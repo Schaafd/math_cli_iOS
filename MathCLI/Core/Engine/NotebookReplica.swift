@@ -15,10 +15,10 @@ nonisolated struct NotebookReplica: Codable, Equatable, Sendable {
         case invalid, collision, tooLarge, permission, downloading
         var errorDescription: String? {
             switch self {
-            case .invalid: "A sync file is unreadable. Check the Math CLI folder and try again."
+            case .invalid: "A sync file is unreadable. Check the Math Zen folder and try again."
             case .collision: "Two changes have the same ID. Both originals have been kept."
             case .tooLarge: "Sync supports up to 500 notebooks, 32 MB each and 256 MB per folder."
-            case .permission: "Choose your private Math CLI folder in iCloud Drive again."
+            case .permission: "Choose your private Math Zen folder in iCloud Drive again."
             case .downloading: "Waiting for iCloud Drive to download your notebooks."
             }
         }

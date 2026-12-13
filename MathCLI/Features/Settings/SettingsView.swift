@@ -32,7 +32,7 @@ struct SettingsView: View {
                         MathMark().padding(10).frame(width: 54, height: 54)
                             .background(palette.screen, in: RoundedRectangle(cornerRadius: 14))
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(store.access.pro ? "Math CLI Pro" : "Math CLI Free").font(.headline)
+                            Text(store.access.pro ? "Math Zen Pro" : "Math Zen Free").font(.headline)
                             Text(store.statusLine).font(.subheadline).foregroundStyle(palette.quiet)
                         }
                     }
@@ -187,7 +187,7 @@ private struct QuickReference: View {
             } header: { Text("Tap an example to edit it") }
             Section {
                 Text("Tap the keyboard to type a command. Tap the last expression to edit it, or the result to inspect, copy or bookmark it. AC clears the display and keeps your history.")
-                Text("Put CSV, JSON and .mathcli files in the Math CLI folder in Files. Open a table directly from Library → Memory.")
+                Text("Put CSV, JSON and .mathcli files in the Math Zen folder in Files. Open a table directly from Library → Memory.")
             }
         }.navigationTitle("Quick reference")
     }
@@ -288,7 +288,7 @@ struct UpgradeView: View {
         case .lifetime: "Pro is yours"
         case .trial: "Your Pro trial"
         case .expired: "Your trial ended"
-        case .free: "Math CLI Pro"
+        case .free: "Math Zen Pro"
         }
     }
 
@@ -463,7 +463,7 @@ private struct SystemActionsView: View {
                 Spacer()
                 Text("\(example + 1) of \(QuickMath.spokenExamples.count)").font(.subheadline.monospacedDigit())
             }.foregroundStyle(palette.glow)
-            Text("“Calculate with Math CLI”").font(.title3.bold()).fixedSize(horizontal: false, vertical: true)
+            Text("“Calculate with Math Zen”").font(.title3.bold()).fixedSize(horizontal: false, vertical: true)
             Label("“\(phrase)”", systemImage: "arrow.turn.down.right")
                 .fixedSize(horizontal: false, vertical: true)
             ViewThatFits(in: .horizontal) {
@@ -506,7 +506,7 @@ private struct SystemActionsView: View {
         List {
             Section {
                 exampleCard
-                Text("Say “Open graphs in Math CLI” to continue your last graph.")
+                Text("Say “Open graphs in Math Zen” to continue your last graph.")
                 ShortcutsLink()
             } footer: {
                 Text("Add an action to a shortcut, then use it from the Home Screen, the share sheet or a supported Action button. Calculations use a blank workspace and leave your notebook alone.")
@@ -538,7 +538,7 @@ private struct SystemActionsView: View {
                 }.disabled(refreshing)
                 if let status { Text(status).font(.footnote).foregroundStyle(.secondary) }
             } header: { Text("Spotlight") } footer: {
-                Text("Math CLI indexes its built-in commands and tools. Your calculations, notebooks and history stay out of search.")
+                Text("Math Zen indexes its built-in commands and tools. Your calculations, notebooks and history stay out of search.")
             }
         }
         .navigationTitle("System actions")

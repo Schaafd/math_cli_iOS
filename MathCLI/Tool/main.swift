@@ -1,8 +1,8 @@
 //
 //  main.swift
-//  MathCLI Command-Line Tool
+//  Math Zen Command-Line Tool
 //
-//  A simple command-line interface for testing MathCLI operations
+//  A simple command-line interface for testing Math Zen operations
 //  Run with: swift run mathcli-tool
 //
 
@@ -23,8 +23,8 @@ struct Colors {
 func printWelcome() {
     print("\(Colors.cyan)")
     print("╔════════════════════════════════════════╗")
-    print("║        MathCLI Command-Line Tool      ║")
-    print("║         iOS Operations Tester         ║")
+    print("║       Math Zen Command-Line Tool       ║")
+    print("║         iOS Operations Tester          ║")
     print("╚════════════════════════════════════════╝")
     print(Colors.reset)
     print("\(Colors.yellow)Type 'help' for commands, 'quit' to exit\(Colors.reset)")

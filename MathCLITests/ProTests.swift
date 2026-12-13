@@ -40,6 +40,8 @@ final class ProTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(200))
         }
         let trial = try XCTUnwrap(store.trialProduct)
+        XCTAssertEqual(trial.displayName, "7-day Trial")
+        XCTAssertEqual(store.product?.displayName, "Math Zen Pro")
         XCTAssertEqual(trial.id, ProStore.trialID)
         XCTAssertEqual(trial.type, .nonConsumable)
         XCTAssertEqual(trial.price, 0)

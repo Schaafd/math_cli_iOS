@@ -22,7 +22,7 @@ struct TerminalDocument {
     static func current() -> Self {
         var functions: [String: UserFunction] = [:]
         for fn in FunctionRegistry.shared.getAllFunctions() { functions[fn.name] = fn }
-        return Self(name: "Math CLI", values: VariableStore.shared.getAllVariables(), definitions: functions)
+        return Self(name: "Math Zen", values: VariableStore.shared.getAllVariables(), definitions: functions)
     }
 
     private static func checked(_ data: Data) throws -> Any {

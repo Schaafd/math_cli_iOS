@@ -1,6 +1,8 @@
-# Math CLI for iPhone and iPad
+# Math Zen for iPhone and iPad
 
-Start on the keypad, type an expression or use the same 307 named commands as [Math CLI in the terminal](https://github.com/Schaafd/math_cli/tree/a8e0b378962ce1e5f05254a1ae847947c2486e49). Every entry goes through the same native Swift evaluator. History, variables, the previous answer and custom functions belong to the current notebook.
+Look for **Math Zen Calculator** in TestFlight and **Math Zen** on your Home Screen. Updating from Math CLI keeps your notebooks, trial and lifetime purchase.
+
+Start on the keypad, type an expression or use the same 307 named commands as [Math Zen in the terminal](https://github.com/Schaafd/math_cli/tree/a197e553309621f0c69ab714958933ed75c95e52). Every entry goes through the same native Swift evaluator. History, variables, the previous answer and custom functions belong to the current notebook.
 
 ## Try it
 
@@ -26,13 +28,13 @@ Open **Graph** beside the notebook name. Plot `a*sin(x)+b`, move the sliders, ad
 
 ## Siri, Spotlight and the Mac
 
-Say “Calculate with Math CLI” and try “15 times 8”. Search Spotlight for **Graphing calculator** or a command such as **Mean**. Five App Shortcuts support calculations, lookup, formatting and opening the instruments. Only the built-in catalog and the two instruments are indexed.
+Say “Calculate with Math Zen” and try “15 times 8”. Search Spotlight for **Graphing calculator** or a command such as **Mean**. Five App Shortcuts support calculations, lookup, formatting and opening the instruments. Only the built-in catalog and the two instruments are indexed.
 
-The [local Mac companion](Tools/Mac/README.md) brings these actions to macOS and can calculate or typeset selected text through Services. For a local MCP client, use [the terminal package](https://github.com/Schaafd/math_cli/blob/a8e0b378962ce1e5f05254a1ae847947c2486e49/docs/local-mcp.md) and run `math mcp config --full-access`. Use this only with trusted clients. It includes notebook and file operations. Omit the flag for a scratchpad.
+The [local Mac companion](Tools/Mac/README.md) brings these actions to macOS and can calculate or typeset selected text through Services. For a local MCP client, use [the terminal package](https://github.com/Schaafd/math_cli/blob/a197e553309621f0c69ab714958933ed75c95e52/docs/local-mcp.md) and run `math mcp config --full-access`. Use this only with trusted clients. It includes notebook and file operations. Omit the flag for a scratchpad.
 
 ## Pick up on another device
 
-On a Mac with iCloud Drive, check the signed-in account with `math sync login` and run `math sync on`. Tap the notebook name on iPhone or iPad, open **iCloud Drive → Sign in with Apple → Choose iCloud Drive folder** and select **iCloud Drive → Math CLI**. Sign-in is required only for sync. Use the same iCloud Drive account on both devices. This connects all notebooks and their history, including deletions. Only use a private folder. See [setup, privacy and conflicts](Docs/IOS_APP_GUIDE.md#sync-over-icloud-drive).
+On a Mac with iCloud Drive, check the signed-in account with `math sync login` and run `math sync on`. Tap the notebook name on iPhone or iPad, open **iCloud Drive → Sign in with Apple → Choose iCloud Drive folder** and select **iCloud Drive → Math Zen**. Sign-in is required only for sync. Use the same iCloud Drive account on both devices. If you already sync, keep the folder shown by `math sync status`. This connects all notebooks and their history, including deletions. Only use a private folder. See [setup, privacy and conflicts](Docs/IOS_APP_GUIDE.md#sync-over-icloud-drive).
 
 ## Share a calculation
 

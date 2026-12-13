@@ -1,4 +1,4 @@
-# How Math CLI fits together
+# How Math Zen fits together
 
 [The app](../MathCLI/App/MathCLIApp.swift) owns a SwiftData container, the active notebook, the calculation model and the StoreKit listener. Failure to open the on-disk store offers retry or an explicitly temporary notebook.
 

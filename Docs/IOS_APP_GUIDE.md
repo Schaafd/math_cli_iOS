@@ -1,4 +1,4 @@
-# Using Math CLI
+# Using Math Zen
 
 ## Start calculating
 
@@ -38,7 +38,7 @@ Pro and the trial allow up to six curves. For a five-petal flower, choose **Pola
 
 ## Use Siri and Spotlight
 
-Launch Math CLI once, then try “Calculate with Math CLI” followed by “15 times 8”. The English dictation shortcuts also recognize phrases like “twelve point five percent of eighty”, “sine of thirty degrees”, “five factorial”, “three quarters of eighty”, “mean of 2, 4 and 9” and “convert 32 degrees Fahrenheit to Celsius”. You can mix digits and number words. Keep each request short (up to 256 UTF-8 bytes). Shortcuts and Mac Services use the same parser. Try “Open graphs in Math CLI”, “Open scientific calculator in Math CLI”, “Find a command in Math CLI” or “Format an equation with Math CLI”. Open **Settings → Siri, Shortcuts and Spotlight** and tap **Next example** to see how the calculator interprets each phrase. Make a shortcut that accepts text, formats it and passes the output to another app. Shortcuts can run from a Home Screen icon, a share sheet or a supported Action button.
+Launch Math Zen once, then try “Calculate with Math Zen” followed by “15 times 8”. The English dictation shortcuts also recognize phrases like “twelve point five percent of eighty”, “sine of thirty degrees”, “five factorial”, “three quarters of eighty”, “mean of 2, 4 and 9” and “convert 32 degrees Fahrenheit to Celsius”. You can mix digits and number words. Keep each request short (up to 256 UTF-8 bytes). Shortcuts and Mac Services use the same parser. Try “Open graphs in Math Zen”, “Open scientific calculator in Math Zen”, “Find a command in Math Zen” or “Format an equation with Math Zen”. Open **Settings → Siri, Shortcuts and Spotlight** and tap **Next example** to see how the calculator interprets each phrase. Make a shortcut that accepts text, formats it and passes the output to another app. Shortcuts can run from a Home Screen icon, a share sheet or a supported Action button.
 
 Search Spotlight for **Graphing calculator**, **Scientific calculator** or a command such as **Mean**. Tap a command to open its reference directly. **Use example** puts the example in the calculator. Press equals to run it. Only the built-in catalog and these tools go into the local index. Quick calculations do not use your current answer, variables or files. Use the app for notebook work. If the system permits search indexing, **Refresh command index** rebuilds the entries and checks how many Spotlight can find.
 
@@ -117,13 +117,13 @@ Tap a graph to inspect it. Touch or drag on the plot for a reading. **Explore gr
 
 ## Sync over iCloud Drive
 
-1. Make a notebook archive first. On the Mac, run `math sync login` to check the system iCloud account. Enter `math sync on` to create **Math CLI** in iCloud Drive. Existing terminal notebooks go into that folder. Allow iCloud Drive to finish transferring them.
-2. Tap the notebook name on the calculator. Choose **iCloud Drive → Sign in with Apple → Choose iCloud Drive folder**, browse to **iCloud Drive → Math CLI** and confirm the folder. Use a private folder. Anyone with access can read and change its files.
+1. Make a notebook archive first. On the Mac, run `math sync login` to check the system iCloud account. Enter `math sync on` to create **Math Zen** in iCloud Drive. Existing connections keep the folder shown by `math sync status`, which may still be named **Math CLI**. Existing terminal notebooks go into that folder. Allow iCloud Drive to finish transferring them.
+2. Tap the notebook name on the calculator. Choose **iCloud Drive → Sign in with Apple → Choose iCloud Drive folder**, browse to **iCloud Drive → Math Zen** (or your existing folder) and confirm the folder. Use a private folder. Anyone with access can read and change its files.
 3. Try `math --notebook Garden 'width = 12'` and `math --notebook Garden 'width * 2'` on the Mac. On iPhone, choose **Sync now**, open Garden, enter `ans + 1` and expect 25. After the change arrives, run `math sync now` and `math --notebook Garden 'ans + 1'` on the Mac for 26.
 
 Only sync requires sign-in. Use the same private iCloud Drive account on both devices. Sign in with Apple stores an opaque Apple identifier in the device Keychain. No name or email is requested. The terminal checks the Mac’s existing iCloud identity. Reconnect older configurations explicitly. **Sign out and pause sync** disconnects the device and removes the login. Neither sign-out nor disconnect removes notebooks or changes StoreKit access.
 
-Math CLI checks the folder on return, after edits and every 30 seconds while the app is active. An idle terminal can refresh with `/sync now`. A successful check means the local folder is up to date. iCloud may still be transferring files. Work offline and reconnect later. If a file needs downloading, open Files or Finder to check its status, then retry.
+Math Zen checks the folder on return, after edits and every 30 seconds while the app is active. An idle terminal can refresh with `/sync now`. A successful check means the local folder is up to date. iCloud may still be transferring files. Work offline and reconnect later. If a file needs downloading, open Files or Finder to check its status, then retry.
 
 All connected notebooks include their calculations, results, bookmarks, previous answer, local variables and functions. Unfinished expressions, editable graphs, calculator memory, shared values, settings, recipes and purchases stay separate. A calculation can still include a private value. Two notebooks with the same name stay separate. Repeated calculations are preserved individually. Concurrent changes to different values merge. If both sides changed one value offline, a logical counter and then device identifier break the tie. Check the history before relying on that value.
 
@@ -151,7 +151,7 @@ Tap the notebook name at the top. Each notebook keeps its own draft, history, fu
 
 Use **Import notebook** for terminal sessions and native archives. Imported work receives a new identity and, if needed, a numbered name. Import never runs the saved commands. Use the terminal’s `export_session project.json` and `import_session project.json` to move a project in either direction. [Compatibility and limits](PARITY.md) covers typed file commands, shared values and transfer boundaries.
 
-A script is different from a notebook. Put a trusted UTF-8 file named `budget.mathcli` in **On My iPhone → Math CLI** in Files, then enter `run budget.mathcli`. Use `run budget.mathcli true` to see each step. A nested `run` looks in the calling file’s folder. You can also enter a few steps directly, such as `eval 'price = 20; price * 1.08'`, which returns 21.6.
+A script is different from a notebook. Put a trusted UTF-8 file named `budget.mathcli` in **On My iPhone → Math Zen** in Files, then enter `run budget.mathcli`. Use `run budget.mathcli true` to see each step. A nested `run` looks in the calling file’s folder. You can also enter a few steps directly, such as `eval 'price = 20; price * 1.08'`, which returns 21.6.
 
 A script can read your notebook. Ordinary assignments inside it disappear when it finishes or stops on an error. An explicit `persist`, a function definition or a file write can survive it. Review a file before running it.
 
@@ -167,4 +167,4 @@ On supported systems, **Settings → Workspace → Liquid Glass controls** chang
 
 ## Protect saved work
 
-Bookmark a result in its toolbar. The history limit is per notebook and exempts bookmarks. You can choose **Keep all history** in Settings. Clear actions ask for confirmation. Store an archive outside the app before deleting the app or clearing storage. A temporary notebook after a storage error lasts only until you close Math CLI.
+Bookmark a result in its toolbar. The history limit is per notebook and exempts bookmarks. You can choose **Keep all history** in Settings. Clear actions ask for confirmation. Store an archive outside the app before deleting the app or clearing storage. A temporary notebook after a storage error lasts only until you close Math Zen.

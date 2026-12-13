@@ -52,7 +52,7 @@ struct TypesetEquation: AppIntent {
 
 struct OpenGraphingCalculator: AppIntent {
     static let title: LocalizedStringResource = "Open Graphing Calculator"
-    static let description = IntentDescription("Continue plotting and tracing curves in Math CLI.")
+    static let description = IntentDescription("Continue plotting and tracing curves in Math Zen.")
     static let openAppWhenRun = true
     @available(iOS 26, macOS 26, *)
     static var supportedModes: IntentModes { .foreground }
@@ -104,7 +104,7 @@ struct MathAppShortcuts: AppShortcutsProvider {
 enum CatalogSpotlight {
     static func update(force: Bool = false) async throws {
         let defaults = WorkspaceDefaults.current
-        let stamp = "\(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "0")-\(OperationRegistry.shared.count)-2"
+        let stamp = "\(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "0")-\(OperationRegistry.shared.count)-3"
         guard !WorkspaceDefaults.testingUI, !WorkspaceDefaults.hostingTests,
               CSSearchableIndex.isIndexingAvailable(),
               force || defaults.string(forKey: "catalogIndexVersion") != stamp else { return }
@@ -132,7 +132,7 @@ enum CatalogSpotlight {
         let expected = Dictionary(uniqueKeysWithValues: MathDiscovery.cards.map { ($0.id, $0.title) })
         let context = CSSearchQueryContext()
         context.fetchAttributes = ["title"]
-        let query = CSSearchQuery(queryString: #"keywords == "Math CLI"cd"#, queryContext: context)
+        let query = CSSearchQuery(queryString: #"keywords == "Math Zen"cd"#, queryContext: context)
         var found = Set<String>()
         for try await hit in query.results {
             try Task.checkCancellation()

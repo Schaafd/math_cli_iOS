@@ -1,4 +1,4 @@
-"""Generate portable, offline reference cases using a trusted local Math CLI checkout.
+"""Generate portable, offline reference cases using a trusted local Math Zen checkout.
 
 Run with the CLI virtualenv and all extras. No Python code runs on the phone.
 """

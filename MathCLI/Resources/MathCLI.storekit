@@ -8,7 +8,7 @@
       "internalID" : "EB2DC7A5",
       "localizations" : [
         {
-          "description" : "Try all Pro tools for seven days. No auto-renewal.",
+          "description" : "All Pro tools for 7 days. No auto-renewal.",
           "displayName" : "7-day Trial",
           "locale" : "en_US"
         }
@@ -23,13 +23,13 @@
       "internalID" : "5D130CD2",
       "localizations" : [
         {
-          "description" : "Unlock more recipes, guided calculation packs and premium themes.",
-          "displayName" : "Math CLI Pro",
+          "description" : "Advanced graphs, recipes, packs and themes.",
+          "displayName" : "Math Zen Pro",
           "locale" : "en_US"
         }
       ],
       "productID" : "com.codingzen.MathCLI.pro",
-      "referenceName" : "Math CLI Pro",
+      "referenceName" : "Math Zen Pro",
       "type" : "NonConsumable"
     }
   ],

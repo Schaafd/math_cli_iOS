@@ -283,7 +283,7 @@ struct GraphExport: View {
                 if let picture {
                     let preview = Image(decorative: picture, scale: 2)
                     preview.resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: 22))
-                    ShareLink(item: PaperImage(image: picture), preview: SharePreview("Math CLI graph", image: preview)) {
+                    ShareLink(item: PaperImage(image: picture), preview: SharePreview("Math Zen graph", image: preview)) {
                         Label("Share PNG", systemImage: "square.and.arrow.up")
                             .font(.headline).frame(maxWidth: .infinity, minHeight: 40)
                     }
@@ -314,7 +314,7 @@ struct GraphExport: View {
         VStack(alignment: .leading, spacing: 18) {
             HStack {
                 MathMark().frame(width: 30, height: 28)
-                Text("MATH CLI").font(.system(size: 14, weight: .bold, design: .monospaced)).tracking(3)
+                Text("MATH ZEN").font(.system(size: 14, weight: .bold, design: .monospaced)).tracking(3)
                 Spacer()
                 if let trace {
                     Text("(\(GraphInk.number(trace.x)), \(GraphInk.number(trace.y)))")

@@ -1,10 +1,10 @@
-# Math CLI Free and Pro
+# Math Zen Free and Pro
 
 Keep the math portable. An expression from the terminal should run on a free phone, including when it came from a paid calculator template. Sell the convenience of advanced graphing, a curated form, a larger personal recipe library and additional finishes in a single permanent upgrade.
 
 ## What the purchase changes
 
-| Capability | Free | Math CLI Pro |
+| Capability | Free | Math Zen Pro |
 | --- | --- | --- |
 | Native commands and typed expressions | All 307 commands | Same |
 | Scientific keys, plot commands, sample inspection and export | All | Same |
