@@ -25,5 +25,6 @@ if LC_ALL=C grep -aqE 'SimulatorHinge|IOHIDVirtualServiceClient|hinge-slider-con
   echo "::error::Found the simulator-only hinge helper."
   exit 1
 fi
+bash Tools/prepare-entitlements.sh "$app"
 version=$(plutil -extract CFBundleShortVersionString raw "$app/Info.plist")
 echo "Release archive verified for Math CLI $version ($build), commit $GITHUB_SHA." | tee -a "$GITHUB_STEP_SUMMARY"
