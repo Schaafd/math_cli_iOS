@@ -160,7 +160,10 @@ final class ShareFlowTests: XCTestCase {
         hit(app, "ZoomIn")
         hit(app, "ResetZoom")
         capture("45-proof")
-        try app.performAccessibilityAudit(for: [.contrast])
+        try app.performAccessibilityAudit(for: [.contrast]) { issue in
+            print("Accessibility audit: \(issue.detailedDescription) — \(issue.element?.debugDescription ?? "No matching element")")
+            return false
+        }
         hit(app, "CloseProof")
         hit(app, "ChooseRows")
         hit(app, "SelectAllRows")

@@ -23,7 +23,12 @@ final class DuoPoseTests: XCTestCase {
         XCTAssertEqual(window.horizontalSizeClass == .regular, wide,
                        "Unexpected display at \(name) \(window.frame)", file: file, line: line)
         XCTAssertEqual(field.value as? String, draft, file: file, line: line)
-        XCTAssertTrue(app.buttons["ExecuteButton"].isHittable, file: file, line: line)
+        // UIKit can update the size class before the new display accepts
+        // touches. Require a live hit target before capturing that display.
+        let execute = app.buttons["ExecuteButton"]
+        let ready = expectation(for: NSPredicate(format: "isHittable == true"), evaluatedWith: execute)
+        wait(for: [ready], timeout: 10)
+        XCTAssertTrue(execute.isHittable, file: file, line: line)
 
         captureWindow(window, name: name, wide: wide, file: file, line: line)
     }

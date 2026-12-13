@@ -14,6 +14,9 @@ final class MathCLIUITests: XCTestCase {
     @MainActor
     private func promptForTyping(in app: XCUIApplication) -> XCUIElement {
         hit(app, "Keyboard")
+        let toggle = app.buttons["Keyboard"]
+        let typing = expectation(for: NSPredicate(format: "label == %@", "Show keypad"), evaluatedWith: toggle)
+        wait(for: [typing], timeout: 12)
         // The system presents the first-use keyboard tip outside the
         // keyboard accessibility subtree on some simulator images.
         let keyboardTip = app.buttons["Continue"].firstMatch
@@ -23,8 +26,8 @@ final class MathCLIUITests: XCTestCase {
         let field = app.textFields["CalculatorInput"]
         XCTAssertTrue(field.waitForExistence(timeout: 10))
         XCTAssertTrue(field.isHittable)
-        XCTAssertEqual(app.buttons["Keyboard"].label, "Show keypad")
         field.tap()
+        XCTAssertEqual(toggle.label, "Show keypad")
         return field
     }
 

@@ -412,7 +412,19 @@ private struct PaperLoupe: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        NavigationStack {
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                Text(proof.title)
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityAddTraits(.isHeader)
+                Button("Done") { dismiss() }
+                    .buttonStyle(ProofControl(fill: .white, ink: .black))
+                    .accessibilityIdentifier("CloseProof")
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
             GeometryReader { bounds in
                 let zoom = min(4, max(1, scale * pinch))
                 let ratio = CGFloat(proof.image.width) / CGFloat(proof.image.height)
@@ -430,30 +442,45 @@ private struct PaperLoupe: View {
                             .onEnded { value in scale = min(4, max(1, scale * value.magnification)) })
                 }
             }
-            .background(Color.black)
-            .navigationTitle(proof.title)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }.accessibilityIdentifier("CloseProof")
-                }
+            HStack(spacing: 12) {
+                Button { scale = max(1, scale - 0.5) } label: {
+                    Label("Zoom out", systemImage: "minus.magnifyingglass")
+                }.disabled(scale <= 1)
+                Button("Fit") { scale = 1 }
+                    .buttonStyle(ProofControl(fill: palette.glow, ink: .black))
+                    .accessibilityLabel("Fit to screen")
+                    .accessibilityValue(Text(Double(scale), format: .percent.precision(.fractionLength(0))))
+                    .accessibilityIdentifier("ResetZoom")
+                Button { scale = min(4, scale + 0.5) } label: {
+                    Label("Zoom in", systemImage: "plus.magnifyingglass")
+                }.disabled(scale >= 4).accessibilityIdentifier("ZoomIn")
             }
-            .safeAreaInset(edge: .bottom) {
-                HStack(spacing: 16) {
-                    Button { scale = max(1, scale - 0.5) } label: {
-                        Label("Zoom out", systemImage: "minus.magnifyingglass")
-                    }.disabled(scale <= 1)
-                    Button("Fit") { scale = 1 }.accessibilityIdentifier("ResetZoom")
-                    Button { scale = min(4, scale + 0.5) } label: {
-                        Label("Zoom in", systemImage: "plus.magnifyingglass")
-                    }.disabled(scale >= 4).accessibilityIdentifier("ZoomIn")
-                }
-                .labelStyle(.iconOnly).buttonStyle(.bordered).controlSize(.large)
-                .padding(.vertical, 10).frame(maxWidth: .infinity).background(.regularMaterial)
-            }
+            .labelStyle(.iconOnly)
+            .buttonStyle(ProofControl(fill: Color(white: 0.15), ink: .white))
+            .padding(.vertical, 10)
         }
-        // The proof always sits on black, even if the surrounding sheet uses
-        // a light finish with a dark accent.
-        .tint(palette.glow)
+        .frame(maxWidth: .infinity)
+        .background(Color.black.ignoresSafeArea())
         .preferredColorScheme(.dark)
+        .accessibilityAction(.escape) { dismiss() }
+    }
+}
+
+/// Give the viewer its own opaque controls. Material and inherited tints
+/// otherwise change contrast as the user pans between dark and light stock.
+private struct ProofControl: ButtonStyle {
+    @Environment(\.isEnabled) private var enabled
+    let fill: Color
+    let ink: Color
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.body.weight(.semibold))
+            .foregroundStyle(enabled ? ink : Color(white: 0.68))
+            .padding(.horizontal, 16).padding(.vertical, 8)
+            .frame(minWidth: 56, minHeight: 46)
+            .background(enabled ? fill : Color(white: 0.08), in: Capsule())
+            .contentShape(Capsule())
+            .opacity(configuration.isPressed ? 0.8 : 1)
     }
 }
