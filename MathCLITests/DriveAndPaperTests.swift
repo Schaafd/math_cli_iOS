@@ -61,6 +61,53 @@ final class DriveAndPaperTests: XCTestCase {
         XCTAssertEqual(work.history.entries.count, 3)
     }
 
+    func testOfflineDeletionSurvivesReopeningTheSQLiteStore() async throws {
+        let folder = try temporaryDirectory()
+        let file = try temporaryDirectory().appendingPathComponent("workspace.store")
+        let suite = "TestDrive." + UUID().uuidString
+        defer { UserDefaults.standard.removePersistentDomain(forName: suite) }
+        let bookID: UUID, savedID: UUID, removedID: UUID
+        let writer: String
+        do {
+            let store = try ModelContainer(for: Session.self, HistoryEntry.self,
+                                           configurations: ModelConfiguration(url: file))
+            let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+            let manager = SessionManager(modelContext: store.mainContext, defaults: defaults)
+            bookID = try XCTUnwrap(manager.currentSession).id
+            writer = manager.drive.writer
+            manager.history.addEntry(command: "2 * 3", result: "6", value: .integer(6))
+            let kept = try XCTUnwrap(manager.history.entries.first)
+            savedID = kept.id
+            manager.history.bookmark(entry: kept, name: "Keep this one")
+            manager.history.addEntry(command: "2 * 3", result: "6", value: .integer(6))
+            let removed = try XCTUnwrap(manager.history.entries.first)
+            removedID = removed.id
+            try await manager.drive.synchronize(in: folder)
+            // Quit after saving locally, while the Drive file still has both rows.
+            manager.history.deleteEntry(removed)
+            XCTAssertNil(manager.history.saveError)
+        }
+        let drive = DriveFiles(folder: folder)
+        let old = try XCTUnwrap(drive.read()[bookID.syncID]?[writer])
+        XCTAssertEqual(old.rowIDs, [savedID.syncID, removedID.syncID])
+        let reopened = try ModelContainer(for: Session.self, HistoryEntry.self,
+                                         configurations: ModelConfiguration(url: file))
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let manager = SessionManager(modelContext: reopened.mainContext, defaults: defaults)
+        XCTAssertEqual(manager.drive.writer, writer)
+        XCTAssertEqual(manager.currentSession?.id, bookID)
+        XCTAssertNotNil(manager.currentSession?.syncData)
+        try await manager.drive.synchronize(in: folder)
+        XCTAssertEqual(manager.history.entries.map(\.id), [savedID])
+        XCTAssertEqual(manager.history.getBookmarks().first?.bookmarkName, "Keep this one")
+        let updated = try XCTUnwrap(drive.read()[bookID.syncID]?[writer])
+        XCTAssertEqual(updated.rowIDs, [savedID.syncID])
+        let deletion = try XCTUnwrap(updated.cells["r:" + removedID.syncID])
+        XCTAssertNil(deletion.text)
+        try await manager.drive.synchronize(in: folder)
+        XCTAssertEqual(try drive.read()[bookID.syncID]?[writer], updated)
+    }
+
     func testOfflineEditsMergeByIdentityAndDeletesDoNotResurrect() async throws {
         let folder = try temporaryDirectory()
         let first = try workspace()
