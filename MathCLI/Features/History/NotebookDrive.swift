@@ -144,10 +144,13 @@ final class NotebookDrive {
         let keys = stored.map { $0.id.syncID } + files.keys.filter { local[$0] == nil }.sorted()
         guard keys.count <= 500 else { throw Replica.Problem.tooLarge }
         var updates: [Replica] = [], changes: [Change] = []
-        var names = Set<String>()
+        // Keep an incoming rename from stealing the title of a local notebook
+        // which sorts later by creation date.
+        var names = Set(stored.filter { $0.syncDeleted != true }.map { $0.name.lowercased() })
         for key in keys {
             guard let uuid = UUID(syncID: key) else { throw Replica.Problem.invalid }
             let session = local[key]
+            if let session, session.syncDeleted != true { names.remove(session.name.lowercased()) }
             let state = try session?.syncData.map { try JSONDecoder().decode(Replica.State.self, from: $0) }
             var packet = state?.packet ?? Replica(book: uuid, writer: writer)
             guard packet.book == key else { throw Replica.Problem.invalid }
@@ -204,6 +207,9 @@ final class NotebookDrive {
 
     /// Never interpret unreadable local values as a deletion on every device.
     private func verifyStorage(_ session: Session) throws {
+        if session.entries.contains(where: { $0.payload != nil && $0.value == nil }) {
+            throw NotebookReplica.Problem.invalid
+        }
         for bytes in [session.namedValuesData, session.answerData].compactMap({ $0 }) {
             _ = try JSONDecoder().decode([String: OperationResult].self, from: bytes)
         }

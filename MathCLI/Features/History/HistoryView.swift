@@ -158,7 +158,7 @@ struct HistoryView: View {
     @Environment(\.palette) private var palette
     @State private var query = ""
     @State private var bookmarksOnly = false
-    @State private var deleting: HistoryEntry?
+    @State private var deleting: UUID?
     @State private var sharing: [SharedCalculation]?
 
     var body: some View {
@@ -200,7 +200,8 @@ struct HistoryView: View {
             } else {
                 Section(model.sessions.currentSession?.name ?? "History") {
                     ForEach(results) { entry in
-                        NavigationLink { ResultDetail(entry: entry) } label: {
+                        let id = entry.id
+                        NavigationLink { CalculationRoute(id: id) } label: {
                             VStack(alignment: .leading, spacing: 7) {
                                 HStack {
                                     if entry.isBookmarked { Image(systemName: "bookmark.fill").foregroundStyle(palette.tint) }
@@ -220,7 +221,7 @@ struct HistoryView: View {
                             }.tint(palette.tint)
                         }
                         .swipeActions {
-                            Button(role: .destructive) { deleting = entry } label: { Label("Delete", systemImage: "trash") }
+                            Button(role: .destructive) { deleting = id } label: { Label("Delete", systemImage: "trash") }
                         }
                     }
                 }
@@ -230,8 +231,28 @@ struct HistoryView: View {
         .navigationTitle("History")
         .navigationDestination(item: $sharing) { rows in ShareStudio(rows: rows) }
         .confirmationDialog("Delete calculation?", isPresented: Binding(get: { deleting != nil }, set: { _ in deleting = nil }),
-                            titleVisibility: .visible, presenting: deleting) { item in
-            Button("Delete calculation", role: .destructive) { history.deleteEntry(item) }
+                            titleVisibility: .visible, presenting: deleting) { id in
+            Button("Delete calculation", role: .destructive) {
+                if let item = history.entries.first(where: { $0.id == id }) { history.deleteEntry(item) }
+            }
+        } message: { _ in
+            if model.sessions.drive.connected { Text("This also removes it on your other connected devices.") }
+        }
+    }
+}
+
+/// A calculation can disappear during a background folder check. Keep a
+/// stable ID in the navigation stack rather than a deleted SwiftData model.
+struct CalculationRoute: View {
+    @Environment(CalculatorViewModel.self) private var model
+    let id: UUID
+
+    var body: some View {
+        if let entry = model.history.entries.first(where: { $0.id == id }) {
+            ResultDetail(entry: entry)
+        } else {
+            ContentUnavailableView("Calculation removed", systemImage: "clock",
+                                   description: Text("This calculation is no longer in your notebook."))
         }
     }
 }

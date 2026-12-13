@@ -33,8 +33,15 @@ nonisolated struct DriveFiles: Sendable {
         }
         var copies: Copies = [:]
         var total = 0
+        var waiting = false
         for path in paths {
             let name = path.lastPathComponent
+            if name.hasPrefix("."), name.hasSuffix(".icloud"),
+               NotebookReplica.matches(String(name.dropFirst().dropLast(7))) {
+                try fm.startDownloadingUbiquitousItem(at: path)
+                waiting = true
+                continue
+            }
             guard NotebookReplica.matches(name) else { continue }
             let info = try path.resourceValues(forKeys: [.isSymbolicLinkKey, .isRegularFileKey,
                 .ubiquitousItemDownloadingStatusKey, .ubiquitousItemHasUnresolvedConflictsKey])
@@ -43,7 +50,8 @@ nonisolated struct DriveFiles: Sendable {
             }
             if info.ubiquitousItemDownloadingStatus == .notDownloaded {
                 try fm.startDownloadingUbiquitousItem(at: path)
-                throw Problem.downloading
+                waiting = true
+                continue
             }
             let replica = try coordinated(path) { actual in
                 let metadata = try actual.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
@@ -60,6 +68,7 @@ nonisolated struct DriveFiles: Sendable {
             copies[replica.book, default: [:]][replica.writer] = replica
             guard copies.count <= 500 else { throw Problem.tooLarge }
         }
+        guard !waiting else { throw Problem.downloading }
         return copies
     }
 

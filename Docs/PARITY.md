@@ -1,6 +1,6 @@
 # Terminal compatibility
 
-The reference is [Schaafd/math_cli at ad829b9](https://github.com/Schaafd/math_cli/tree/ad829b9b59a091f75c6f5dc90327009e7154292f). The iPhone app implements the calculation language natively. The catalog is shared as generated metadata. There is no Python process on the phone.
+The reference is [Schaafd/math_cli at 5955f5a](https://github.com/Schaafd/math_cli/tree/5955f5a41443493f5f9f6c0a81ab2dfc2e075da2). The iPhone app implements the calculation language natively. The catalog is shared as generated metadata. There is no Python process on the phone.
 
 ## What is tested
 
@@ -18,7 +18,7 @@ The reference is [Schaafd/math_cli at ad829b9](https://github.com/Schaafd/math_c
 | Algebra and matrices | 50 comparisons exercise symbolic expressions, derivatives, integrals, limits, Taylor series, real eigenvalues and eigenvectors. Equivalent eigenvectors can differ in sign or order. |
 | Graphs | Nine charts render in the CLI. Native plot kinds, samples and applicable fits are checked against their data. Each platform draws its own chart. |
 | Notebook operations | 31 connected steps check variables, functions, files, local script scope, error recovery and verbose output. |
-| Sync and sharing | A terminal session crosses a coordinated folder to Swift, continues there, and returns with a new bookmark, name and answer. Each simulator also sends a native Drive replica to Python. Both formatters are compared in four output modes. |
+| Sync and sharing | A terminal session crosses a coordinated folder to Swift, continues there, and returns with a new bookmark, name and answer. Each simulator also sends a native Drive replica to Python. 28 examples in four formats give 112 comparisons, including signed and nested exponents. |
 | File exchange | A Python session is exported, read and extended by the native engine, then imported by the Python CLI. Ten history entries, typed prime factors, a variable, a function, the previous answer, a NumPy matrix, an indexed pandas table and a Series are checked. |
 | Simulator return | Each simulator opens a [session from the CLI](../MathCLITests/Fixtures/Bridge.json) in the app model, continues from 24 to 25 and exports it. Python reopens each file and checks that the next answer is 26. It also checks ten history entries, two functions, prime factors and a matrix. The default Files export is checked for the exact set of local values. A separate command export verifies inclusion of shared values. |
 | iOS persistence | Separate tests exercise SwiftData migration, legacy defaults, native and terminal notebook restoration, bookmarks, drafts, history retention and opening malformed input. |

@@ -88,12 +88,14 @@ nonisolated struct PaperDocument: Sendable {
 
     let style: PaperStyle
     let count: Int
+    let includesAnswers: Bool
     let pages: [Page]
 
     init(rows: [SharedCalculation], style: PaperStyle, pretty: Bool = true, answers: Bool = true) throws {
         guard !rows.isEmpty, rows.count <= 5000 else { throw Problem.tooLarge }
         self.style = style
         count = rows.count
+        includesAnswers = answers && rows.contains { $0.answer != nil }
         var pages: [Page] = [], page = Page()
         var y = style.top
         let limit: CGFloat = style == .receipt ? 1430 : 1270
@@ -118,10 +120,12 @@ nonisolated struct PaperDocument: Sendable {
             try Task.checkCancellation()
             bytes += row.expression.utf8.count + (answers ? row.answer?.utf8.count ?? 0 : 0)
             guard bytes <= 1_000_000, pages.count <= 300 else { throw Problem.tooLarge }
-            var block = Self.wrap(format.equation(row.expression), number: offset + 1, style: style,
+            let command = format.equation(row.expression)
+            var block = Self.wrap(command, number: offset + 1, style: style,
                                   width: width - numbers, desired: size, answer: false)
-            if answers, let result = row.answer {
-                block += Self.wrap("= " + result, number: 0, style: style,
+            let assigned = command.contains("=") ? command.components(separatedBy: "=").last?.trimmingCharacters(in: .whitespaces) : nil
+            if answers, let result = row.answer, assigned != result {
+                block += Self.wrap((assigned == nil ? "= " : "→ ") + result, number: 0, style: style,
                                    width: width, desired: size + (big ? 15 : 7), answer: true)
             }
             let height = block.reduce(0) { $0 + $1.size * 1.42 } + 36
@@ -211,7 +215,7 @@ nonisolated struct PaperDocument: Sendable {
         let quantity = String(format: "%03d", count)
         switch style {
         case .napkin: p.napkin(quantity + pageNo)
-        case .receipt: p.receipt(quantity, pageNo: pageNo)
+        case .receipt: p.receipt(quantity, pageNo: pageNo, includesAnswers: includesAnswers)
         case .printer: p.printer(quantity, pageNo: pageNo)
         case .blueprint: p.blueprint(quantity + pageNo)
         }
@@ -349,7 +353,7 @@ private nonisolated struct PaperCanvas {
         c.restoreGState()
     }
 
-    func receipt(_ number: String, pageNo: String) {
+    func receipt(_ number: String, pageNo: String, includesAnswers: Bool) {
         c.setFillColor(pigment(style.stock))
         c.move(to: CGPoint(x: 0, y: 10))
         for index in 0..<40 {
@@ -375,7 +379,7 @@ private nonisolated struct PaperCanvas {
         c.setStrokeColor(pigment(0xAC3C24))
         c.setLineWidth(3)
         c.stroke(CGRect(x: -85, y: -25, width: 170, height: 50))
-        text("CHECKED", 0, 9, 23, color: 0xAC3C24, align: 0.5, bold: true, spacing: 3)
+        text(includesAnswers ? "CHECKED" : "DRAFT", 0, 9, 23, color: 0xAC3C24, align: 0.5, bold: true, spacing: 3)
         c.restoreGState()
         c.setFillColor(pigment(ink))
         for i in 0..<68 where i % 7 != 4 {
@@ -405,7 +409,7 @@ private nonisolated struct PaperCanvas {
         text(pageNo.isEmpty ? "SYS 01" : pageNo, 722, 72, 19, color: 0xA04C39, align: 1)
         for y in [93, h - 85] { rule(76, y, 724, y, ink, dash: [12, 5]) }
         text("*** END OF LISTING ***", 79, h - 46, 18, spacing: 2)
-        text(number + " RECORDS", 719, h - 46, 18, align: 1)
+        text(number + (number == "001" ? " RECORD" : " RECORDS"), 719, h - 46, 18, align: 1)
     }
 
     func blueprint(_ number: String) {

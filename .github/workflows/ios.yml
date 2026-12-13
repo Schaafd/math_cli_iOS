@@ -108,6 +108,9 @@ jobs:
           print(max(matches)[1])')
           test -n "$id"
           echo "SIMULATOR_ID=$id" >> "$GITHUB_ENV"
+      - name: Wait for a fully booted simulator before launching XCTest
+        timeout-minutes: 10
+        run: xcrun simctl bootstatus "$SIMULATOR_ID" -b
       - name: Run calculation, storage, layout and StoreKit tests
         if: matrix.suite == 'workspace'
         run: |

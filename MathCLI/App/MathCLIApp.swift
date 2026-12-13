@@ -134,7 +134,7 @@ struct ContentView: View {
                         case .memory: MemoryView().navigationTitle("Memory")
                         case .recipes: RecipesView().navigationTitle("Recipes")
                         case .pro: UpgradeView()
-                        case .detail(let entry): ResultDetail(entry: entry)
+                        case .detail(let id): CalculationRoute(id: id)
                         case .share(let rows): ShareStudio(rows: rows)
                         }
                     }

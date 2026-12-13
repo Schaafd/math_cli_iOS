@@ -111,7 +111,10 @@ def check(folder: Path) -> None:
     from utils.history import HistoryManager
 
     expressions = ["pi * 12^2", "sqrt(16) + 3**-2", "x^1.2", "pi2 + sin(tau)", "sqrt((x+1)^2)",
-                   "speed_m / seconds", "prime_factors 36", 'save_data data "a/b"', "x != 3", "a^2 + b^2 = c^2"]
+                   "speed_m / seconds", "prime_factors 36", 'save_data data "a/b"', "x != 3", "a^2 + b^2 = c^2",
+                   "x ^ 2", "x ** -3", "a^-(1+2)", "2^3^2", "x^(a+b)^3", "a^pi", "x^sqrt(9)",
+                   'sin(x)^cos(x)', '"x ^ 2"', "√ + #_{}", "42\x1b", "2 ^ -3 + 1", "x ^", "(x^2)^3",
+                   "a^" * 45 + "2", "script", "run_script\tfile/path", r'"a\\b & ~%$"']
     formatted = subprocess.run([probe, "--format"], check=True, env=environment, input=json.dumps(expressions),
                                capture_output=True, text=True)
     assert json.loads(formatted.stdout) == [[format_equation(x, style) for style in
@@ -134,7 +137,7 @@ def check(folder: Path) -> None:
     assert interactive.execute("ans + 1").result == 26
     assert interactive.execute("double $width").result == 24
     drive.action(mac, recent, ["off"])
-    print("Passed folder sync from Python to Swift and back, with history, bookmarks, rename, ans and 40 format checks")
+    print(f"Passed folder sync from Python to Swift and back, with history, bookmarks, rename, ans and {4 * len(expressions)} format checks")
     numbers = MathCommandEngine(manager, manager.get_operations_metadata(), record_history=False)
     covered = {"export_session", "import_session"}
     for suite in (

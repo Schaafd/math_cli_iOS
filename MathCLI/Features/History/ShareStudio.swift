@@ -88,6 +88,7 @@ struct ShareStudio: View {
     @State private var options: StudioRequest
     @State private var preview: StudioPreview?
     @State private var error: String?
+    @State private var proof: PageProof?
     @State private var choosing = false
     @State private var copied = false
 
@@ -103,21 +104,32 @@ struct ShareStudio: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 18) {
-                header
-                if options.textMode {
-                    Picker("Format", selection: $options.format) {
-                        ForEach(EquationFormat.allCases) { format in Text(format.rawValue).tag(format) }
-                    }.pickerStyle(.menu).frame(maxWidth: .infinity, alignment: .leading)
-                        .accessibilityIdentifier("TextFormat")
-                } else { papers }
-                rendering
-                controls
+        GeometryReader { bounds in
+            let split = !options.textMode && bounds.size.width >= 520 && typeSize <= .xLarge
+            let height = max(228, min(570, bounds.size.height - (split ? 110 : 332)))
+            ScrollView {
+                VStack(spacing: 16) {
+                    header
+                    if split {
+                        HStack(alignment: .top, spacing: 18) {
+                            VStack(spacing: 8) { rendering(height: height) }
+                                .frame(maxWidth: .infinity)
+                            VStack(spacing: 16) {
+                                papers(columns: 2)
+                                controls
+                            }.frame(width: min(244, bounds.size.width * 0.395))
+                        }
+                    } else {
+                        if options.textMode { textFormat }
+                        else { papers(columns: typeSize >= .xxLarge ? 2 : 4) }
+                        rendering(height: height)
+                        controls
+                    }
+                }
+                .frame(maxWidth: 820)
+                .padding(.horizontal, 16).padding(.vertical, 12)
+                .frame(maxWidth: .infinity)
             }
-            .frame(maxWidth: 660)
-            .padding(.horizontal, 16).padding(.vertical, 12)
-            .frame(maxWidth: .infinity)
         }
         .background(palette.deck.ignoresSafeArea())
         .navigationTitle("Format & share")
@@ -134,6 +146,7 @@ struct ShareStudio: View {
                 options.page = 0
             }
         }
+        .fullScreenCover(item: $proof) { page in PaperLoupe(proof: page) }
         .task(id: request) { await render(request) }
     }
 
@@ -156,9 +169,19 @@ struct ShareStudio: View {
         }
     }
 
-    private var papers: some View {
-        let columns = typeSize >= .xxLarge ? 2 : 4
-        return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: columns), spacing: 12) {
+    @ViewBuilder private var textFormat: some View {
+        let picker = Picker("Format", selection: $options.format) {
+            ForEach(EquationFormat.allCases) { format in Text(format.rawValue).tag(format) }
+        }.accessibilityIdentifier("TextFormat")
+        if typeSize >= .xLarge {
+            picker.pickerStyle(.menu).frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            picker.pickerStyle(.segmented)
+        }
+    }
+
+    private func papers(columns: Int) -> some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: columns), spacing: 12) {
             ForEach(PaperStyle.allCases) { paper in
                 let active = options.style == paper
                 Button {
@@ -190,16 +213,22 @@ struct ShareStudio: View {
         }.sensoryFeedback(.selection, trigger: options.style)
     }
 
-    @ViewBuilder private var rendering: some View {
+    @ViewBuilder private func rendering(height: CGFloat) -> some View {
         if let preview, preview.request == request {
             if let paper = preview.paper, let image = preview.image {
-                Image(decorative: image, scale: 2)
-                    .resizable().scaledToFit()
-                    .frame(maxWidth: .infinity, maxHeight: 480)
-                    .shadow(color: .black.opacity(0.17), radius: 10, y: 6)
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(paper.pages[options.page].lines.map(\.text).joined(separator: " "))
-                    .accessibilityIdentifier("PaperPreview")
+                let description = paper.pages[options.page].lines.map(\.text).joined(separator: " ")
+                Button {
+                    proof = PageProof(title: paper.style.name, image: image, description: description)
+                } label: {
+                    Image(decorative: image, scale: 2)
+                        .resizable().scaledToFit()
+                        .frame(maxWidth: .infinity, maxHeight: height)
+                        .shadow(color: .black.opacity(0.17), radius: 10, y: 6)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(description)
+                .accessibilityHint("Inspect the page full screen")
+                .accessibilityIdentifier("PaperPreview")
                 if paper.pages.count > 1 {
                     HStack(spacing: 18) {
                         Button { options.page -= 1 } label: {
@@ -363,5 +392,63 @@ private struct RowSelection: View {
                 }
             }
         }
+    }
+}
+
+
+private struct PageProof: Identifiable {
+    let id = UUID()
+    let title: String
+    let image: CGImage
+    let description: String
+}
+
+/// The full-size proof always uses the same pixels that go to the PNG destination.
+private struct PaperLoupe: View {
+    let proof: PageProof
+    @State private var scale: CGFloat = 1
+    @GestureState private var pinch: CGFloat = 1
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            GeometryReader { bounds in
+                let zoom = min(4, max(1, scale * pinch))
+                let ratio = CGFloat(proof.image.width) / CGFloat(proof.image.height)
+                let width = max(1, min(bounds.size.width - 24, (bounds.size.height - 24) * ratio)) * zoom
+                ScrollView([.horizontal, .vertical]) {
+                    Image(decorative: proof.image, scale: 2).resizable().scaledToFit()
+                        .frame(width: width, height: width / ratio)
+                        .padding(12)
+                        .frame(minWidth: bounds.size.width, minHeight: bounds.size.height)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(proof.description)
+                        .onTapGesture(count: 2) { scale = scale > 1 ? 1 : 2 }
+                        .simultaneousGesture(MagnifyGesture()
+                            .updating($pinch) { value, state, _ in state = value.magnification }
+                            .onEnded { value in scale = min(4, max(1, scale * value.magnification)) })
+                }
+            }
+            .background(Color.black)
+            .navigationTitle(proof.title)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }.accessibilityIdentifier("CloseProof")
+                }
+            }
+            .safeAreaInset(edge: .bottom) {
+                HStack(spacing: 16) {
+                    Button { scale = max(1, scale - 0.5) } label: {
+                        Label("Zoom out", systemImage: "minus.magnifyingglass")
+                    }.disabled(scale <= 1)
+                    Button("Fit") { scale = 1 }.accessibilityIdentifier("ResetZoom")
+                    Button { scale = min(4, scale + 0.5) } label: {
+                        Label("Zoom in", systemImage: "plus.magnifyingglass")
+                    }.disabled(scale >= 4).accessibilityIdentifier("ZoomIn")
+                }
+                .labelStyle(.iconOnly).buttonStyle(.bordered).controlSize(.large)
+                .padding(.vertical, 10).frame(maxWidth: .infinity).background(.regularMaterial)
+            }
+        }.preferredColorScheme(.dark)
     }
 }

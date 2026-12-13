@@ -104,7 +104,7 @@ Explicit deletions propagate. A change unseen by a device deleting a notebook ca
 
 Tap a result → **Format & share**. Or open **History**, search or filter by bookmarks and choose **Share history**, **Share search results** or **Share bookmarks**. Tap the count to choose individual calculations. The preview follows calculation order and stays fixed while new work arrives. For an unfinished equation, leave it in the input and choose **History → Format draft equation**. Formatting never runs the draft.
 
-- **Paper** previews a napkin, receipt, green-bar printer listing or blueprint. Switch off **Include results** for a worksheet. Choose **Image** for PNG, or **PDF** for a printable copy. On multiple pages, the arrows change the page. **This page** sends just that image and **Full PDF** sends all selected pages.
+- **Paper** previews a napkin, receipt, green-bar printer listing or blueprint. Switch off **Include results** for a worksheet. Tap the preview to inspect it full screen, then pinch or use the zoom controls. Choose **Image** for PNG, or **PDF** for a printable copy. On multiple pages, the arrows change the page. **This page** sends just that image and **Full PDF** sends all selected pages.
 - **Text** can copy or send typeset math, original calculator syntax, LaTeX or Markdown. Typesetting changes notation and does no algebra. Use original syntax to paste a command back into a calculator.
 - Only selected expressions and included answers are exported. Check their contents before sharing. Choose fewer rows or text for large outputs. On the Mac, try `math share napkin --equation 'pi * 12^2'`, `math share printer history tape.svg` or `math format latex 'sqrt(9) + x^2'`.
 

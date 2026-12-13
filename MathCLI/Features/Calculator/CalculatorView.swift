@@ -318,7 +318,7 @@ struct CalculatorView: View {
                         .allowsHitTesting(false).accessibilityHidden(true)
                 } else if idle {
                     if let latest, let number {
-                        Button { model.sheet = .detail(latest) } label: {
+                        Button { model.sheet = .detail(latest.id) } label: {
                             Text(number)
                                 .font(.system(size: size, weight: .medium, design: face))
                                 .contentTransition(.numericText())
@@ -499,7 +499,7 @@ private struct TapeView: View {
     private func historyLine(_ entry: HistoryEntry) -> some View {
         let value = entry.value
         let displayed = value?.summary(places: places) ?? entry.result
-        return Button { model.sheet = .detail(entry) } label: {
+        return Button { model.sheet = .detail(entry.id) } label: {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 12) {
                     commandLabel(entry).fixedSize()
@@ -532,7 +532,7 @@ private struct TapeView: View {
     }
 
     private func plot(_ entry: HistoryEntry, graph: PlotSnapshot) -> some View {
-        Button { model.sheet = .detail(entry) } label: {
+        Button { model.sheet = .detail(entry.id) } label: {
             VStack(spacing: 5) {
                 HStack {
                     commandLabel(entry)

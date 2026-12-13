@@ -156,6 +156,11 @@ final class ShareFlowTests: XCTestCase {
         hit(app, "ShareHistory")
         XCTAssertTrue(app.buttons["SharePDF"].waitForExistence(timeout: 10))
         capture("41-napkin")
+        hit(app, "PaperPreview")
+        hit(app, "ZoomIn")
+        hit(app, "ResetZoom")
+        capture("45-proof")
+        hit(app, "CloseProof")
         hit(app, "ChooseRows")
         hit(app, "SelectAllRows")
         XCTAssertFalse(app.buttons["UseRows"].isEnabled)
@@ -172,6 +177,26 @@ final class ShareFlowTests: XCTestCase {
         hit(app, "CopyFormatted")
         XCTAssertTrue(app.buttons["ShareText"].exists)
         capture("43-typeset")
+        let latex = app.segmentedControls.buttons["LaTeX"].firstMatch
+        XCTAssertTrue(latex.waitForExistence(timeout: 5))
+        latex.tap()
+        let output = app.descendants(matching: .any)["TextPreview"].firstMatch
+        let visible = NSPredicate(format: "label CONTAINS %@", "\\times")
+        wait(for: [expectation(for: visible, evaluatedWith: output)], timeout: 8)
+        capture("46-latex")
+    }
+
+    @MainActor
+    func testFormatADraftWithoutSubmittingIt() {
+        let app = launchCalculator()
+        hit(app, "Key.7")
+        hit(app, "Key.+")
+        hit(app, "History")
+        hit(app, "ShareDraft")
+        XCTAssertTrue(app.buttons["SharePNG"].waitForExistence(timeout: 8))
+        XCTAssertFalse(app.switches["IncludeAnswers"].exists)
+        XCTAssertFalse(app.buttons["ChooseRows"].exists)
+        capture("47-draft")
     }
 
     @MainActor

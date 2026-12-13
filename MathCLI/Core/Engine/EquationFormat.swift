@@ -11,7 +11,7 @@ nonisolated enum EquationFormat: String, CaseIterable, Identifiable, Sendable {
     private var tex: Bool { self == .latex || self == .markdown }
 
     private static let tokens = try? NSRegularExpression(
-        pattern: #"'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|\d+(?:\.\d+)?(?:[eE][-+]?\d+)?|[\w$]+|\*\*|//|<=|>=|!=|."#,
+        pattern: #"'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|\d+(?:\.\d+)?(?:[eE][-+]?\d+)?|[\w$]+|[ \t]+|\*\*|//|<=|>=|!=|."#,
         options: .dotMatchesLineSeparators)
     private static let superscripts = Dictionary(uniqueKeysWithValues: zip("0123456789+-", "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻"))
     private static let notation = ["pi":"π", "tau":"τ", "sqrt":"√", "*":"×", "/":"÷", "-":"−",
@@ -28,10 +28,28 @@ nonisolated enum EquationFormat: String, CaseIterable, Identifiable, Sendable {
         }.joined()
     }
 
+    private func literal(_ text: String) -> String {
+        let escapes: [Character: String] = ["\\": "\\textbackslash{}", "~": "\\textasciitilde{}", "^": "\\textasciicircum{}"]
+        let body = text.map { ch in
+            escapes[ch] ?? ("&%$#_{}".contains(ch) ? "\\" + String(ch) : String(ch))
+        }.joined()
+        return "\\text{" + body + "}"
+    }
+
+    private func clean(_ text: String) -> String {
+        var result = ""
+        for ch in text.unicodeScalars {
+            if ch != "\n" && ch != "\t" && ch.properties.generalCategory == .control {
+                result.append("�")
+            } else { result.unicodeScalars.append(ch) }
+        }
+        return result
+    }
+
     func equation(_ source: String, answer: String? = nil) -> String {
-        var result = expression(source)
+        var result = expression(clean(source))
         if let answer {
-            let value = tex ? escaped(answer) : answer
+            let value = tex ? escaped(clean(answer)) : clean(answer)
             if !result.contains("=") { result += " = " + value }
             else if result.components(separatedBy: "=").last?.trimmingCharacters(in: .whitespaces) != value {
                 result += (tex ? " \\Rightarrow " : "  →  ") + value
@@ -42,49 +60,81 @@ nonisolated enum EquationFormat: String, CaseIterable, Identifiable, Sendable {
 
     private func expression(_ source: String) -> String {
         guard self != .plain, let regex = Self.tokens else { return source }
-        if ["save_", "load_", "export_", "import_", "run_script ", "script "].contains(where: source.hasPrefix) {
-            return tex ? "\\text{" + escaped(source) + "}" : source
+        if source.range(of: #"^(?:save_|load_|export_|import_|run_script\b|script\b)"#,
+                        options: .regularExpression) != nil {
+            return tex ? literal(source) : source
         }
         let raw = source as NSString
-        let tokens = regex.matches(in: source, range: NSRange(location: 0, length: raw.length)).map { raw.substring(with: $0.range) }
+        let parts = regex.matches(in: source, range: NSRange(location: 0, length: raw.length)).map { raw.substring(with: $0.range) }
+        let powers: Set<String> = ["^", "**"]
+        let functions: Set<String> = ["sin", "cos", "tan", "log", "ln", "exp", "min", "max"]
+        let tokens = parts.indices.compactMap { index -> String? in
+            let token = parts[index]
+            if token.first == " " || token.first == "\t" {
+                if index > 0 && powers.contains(parts[index - 1]) { return nil }
+                if index + 1 < parts.count && powers.contains(parts[index + 1]) { return nil }
+            }
+            return token
+        }
         var index = 0
         func next(_ offset: Int = 0) -> String { index + offset < tokens.count ? tokens[index + offset] : "" }
+        func atom(_ depth: Int) -> String {
+            let token = next()
+            index += 1
+            if tex && ["sqrt", "√"].contains(token) && next() == "(" && depth < 32 {
+                index += 1
+                return "\\sqrt{" + group(depth: depth + 1) + "}"
+            }
+            if token == "(" && depth > 0 && depth < 32 {
+                return "(" + group(depth: depth + 1) + ")"
+            }
+            if (token.hasPrefix("'") || token.hasPrefix("\"")) && token.count >= 2 {
+                return tex ? literal(token) : token
+            }
+            if tex && functions.contains(token) && next() == "(" && depth < 32 {
+                index += 1
+                return "\\" + token + "(" + group(depth: depth + 1) + ")"
+            }
+            let symbol = Self.notation[token] ?? token
+            return tex ? escaped(symbol) : symbol
+        }
+        func power(_ depth: Int) -> String {
+            guard index < tokens.count, next() != ")", !powers.contains(next()), depth < 32 else {
+                return tex ? "\\wedge " : "^"
+            }
+            let sign = ["-", "+"].contains(next()) && !next(1).isEmpty ? next() : ""
+            if !tex {
+                let offset = sign.isEmpty ? 0 : 1
+                let value = next(offset)
+                if value.utf8.allSatisfy({ (48...57).contains($0) }) && !powers.contains(next(offset + 1)) {
+                    index += offset + 1
+                    return String((sign + value).compactMap { Self.superscripts[$0] })
+                }
+                return "^"
+            }
+            if !sign.isEmpty { index += 1 }
+            var body: String
+            if next() == "(" && sign.isEmpty && depth < 31 {
+                index += 1
+                body = group(depth: depth + 1)
+                if powers.contains(next()) { body = "(" + body + ")" }
+            } else {
+                body = atom(depth + 1)
+            }
+            if powers.contains(next()) {
+                index += 1
+                body += power(depth + 1)
+            }
+            return "^{" + sign + body + "}"
+        }
         func group(depth: Int) -> String {
             var text = ""
             while index < tokens.count {
-                let token = next()
-                index += 1
-                if token == ")" && depth > 0 { break }
-                if token == "^" || token == "**" {
-                    let signed = ["-", "+"].contains(next()) && !next(1).isEmpty
-                    let power = next(signed ? 1 : 0)
-                    let exponent = (signed ? next() : "") + power
-                    if !power.isEmpty && power.utf8.allSatisfy({ (48...57).contains($0) }) &&
-                        !["^", "**"].contains(next(signed ? 2 : 1)) {
-                        text += tex ? "^{" + exponent + "}" : String(exponent.compactMap { Self.superscripts[$0] })
-                        index += signed ? 2 : 1
-                    } else if tex && power == "(" && depth < 32 {
-                        index += 1
-                        text += "^{" + group(depth: depth + 1) + "}"
-                    } else if tex && !power.isEmpty && power != ")" && power.first?.isWhitespace != true {
-                        text += "^{" + escaped(exponent) + "}"
-                        index += signed ? 2 : 1
-                    } else { text += "^" }
-                    continue
-                }
-                if tex && ["sqrt", "√"].contains(token) && next() == "(" && depth < 32 {
+                if next() == ")" && depth > 0 { index += 1; break }
+                if powers.contains(next()) {
                     index += 1
-                    text += "\\sqrt{" + group(depth: depth + 1) + "}"
-                } else if token == "(" && depth > 0 && depth < 32 {
-                    text += "(" + group(depth: depth + 1) + ")"
-                } else if (token.hasPrefix("'") || token.hasPrefix("\"")) && token.count >= 2 {
-                    text += tex ? "\\text{" + escaped(token) + "}" : token
-                } else if tex && ["sin","cos","tan","log","ln","exp","min","max"].contains(token) && next() == "(" {
-                    text += "\\" + token
-                } else {
-                    let symbol = Self.notation[token] ?? token
-                    text += tex ? escaped(symbol) : symbol
-                }
+                    text += power(depth)
+                } else { text += atom(depth) }
             }
             return text
         }
