@@ -61,6 +61,8 @@ final class DisplayTests: XCTestCase {
                     check("equals", Color(rgb: 0x192023), p.highlight, wash: wash)
                 }
                 check("quick", p.quiet, p.deck)
+                check("sheet detail", p.quiet, Color(rgb: p.night ? 0x2C2C2E : 0xFFFFFF))
+                check("sheet footer", p.quiet, Color(rgb: p.night ? 0x1C1C1E : 0xF2F2F7))
                 check("title", p.glow, p.top)
                 check("plot label", Color.white, p.base)
                 check("library", p.tint, p.deck)

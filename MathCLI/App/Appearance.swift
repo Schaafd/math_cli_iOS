@@ -161,7 +161,9 @@ struct InstrumentPalette {
     var symbolKey: Color { night ? glow.opacity(0.18) : Color(rgb: wash) }
     var utilityKey: Color { contrast ? .black : (night ? Color(rgb: 0x32464D) : Color(rgb: 0xD6E1E2)) }
     var digit: Color { night ? .white : Color(rgb: 0x122F35) }
-    var quiet: Color { night ? Color(rgb: 0xC6D8D8) : Color(rgb: 0x3E5B60) }
+    // An explicit foreground keeps subtitles legible inside tinted buttons.
+    // A hierarchical secondary style would fade the tint itself.
+    var quiet: Color { contrast ? .white : (night ? Color(rgb: 0xC6D8D8) : Color(rgb: 0x3E5B60)) }
     var error: Color { contrast ? .yellow : Color(rgb: 0xFFD4B9) }
     var screen: LinearGradient {
         LinearGradient(colors: [top, base], startPoint: .topLeading, endPoint: .bottomTrailing)

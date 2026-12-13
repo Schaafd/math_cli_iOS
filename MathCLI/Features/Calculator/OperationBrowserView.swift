@@ -54,7 +54,7 @@ struct OperationBrowserView: View {
         return VStack(spacing: 0) {
             HStack(spacing: 10) {
                 HStack(spacing: 8) {
-                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                    Image(systemName: "magnifyingglass").foregroundStyle(palette.quiet)
                     TextField("Search \(registry.count) commands", text: $query)
                         .autocorrectionDisabled().textInputAutocapitalization(.never)
                         .focused($searching)
@@ -63,7 +63,7 @@ struct OperationBrowserView: View {
                         .accessibilityIdentifier("SearchCommands")
                     if !query.isEmpty {
                         Button { query = "" } label: {
-                            Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                            Image(systemName: "xmark.circle.fill").foregroundStyle(palette.quiet)
                                 .frame(width: 44, height: 44).fullControlArea()
                         }.accessibilityLabel("Clear search")
                     }
@@ -136,7 +136,7 @@ struct OperationBrowserView: View {
                         Image(systemName: "pin.fill").font(.caption).foregroundStyle(palette.tint).accessibilityLabel("Pinned")
                     }
                 }
-                Text(ref?.help ?? command.help).font(.subheadline).foregroundStyle(.secondary)
+                Text(ref?.help ?? command.help).font(.subheadline).foregroundStyle(palette.quiet)
                     .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
             }
             .padding(.vertical, 5)
@@ -182,7 +182,7 @@ private struct CommandGuide: View {
                             Label(model.input.isEmpty ? "Use previous answer" : "Continue calculation",
                                   systemImage: "arrow.turn.down.right")
                             Text(next).font(.system(.footnote, design: .monospaced))
-                                .foregroundStyle(.secondary).lineLimit(2).truncationMode(.middle)
+                                .foregroundStyle(palette.quiet).lineLimit(2).truncationMode(.middle)
                         }.padding(.vertical, 3)
                     }
                     .accessibilityIdentifier("ContinueCommand")
@@ -206,6 +206,7 @@ private struct CommandGuide: View {
                     Text(model.input.isEmpty
                          ? "Opens in the calculator. Edit the values or press equals to run."
                          : "Replaces the entire draft. Press equals to run the example.")
+                    .foregroundStyle(palette.quiet)
                 }
             }
             Section {
@@ -219,6 +220,7 @@ private struct CommandGuide: View {
 }
 
 struct MemoryView: View {
+    @Environment(\.palette) private var palette
     @Environment(CalculatorViewModel.self) private var model
     @AppStorage("decimalPlaces") private var places = 10
     @State private var picker = false
@@ -274,6 +276,7 @@ struct MemoryView: View {
                 Button { model.use("radius = 12", type: true) } label: { Label("Define a variable", systemImage: "plus") }
             } header: { Text("Variables") } footer: {
                 Text("Tap a name to use it. Ans holds the last answer. To save a result here, tap it in the calculator and choose Save as variable.")
+                    .foregroundStyle(palette.quiet)
             }
             Section {
                 ForEach(functions.getAllFunctions(), id: \.name) { function in
@@ -281,7 +284,7 @@ struct MemoryView: View {
                         VStack(alignment: .leading) {
                             Text("\(function.name)(\(function.parameters.joined(separator: ", ")))")
                                 .font(.system(.body, design: .monospaced))
-                            Text(function.body).font(.subheadline).foregroundStyle(.secondary)
+                            Text(function.body).font(.subheadline).foregroundStyle(palette.quiet)
                         }
                     }
                 }
@@ -302,6 +305,7 @@ struct MemoryView: View {
                 .accessibilityIdentifier("SampleTable")
             } header: { Text("Tables") } footer: {
                 Text("Tables stay in this notebook until you close the app. Use save_data to keep a copy in Files.")
+                    .foregroundStyle(palette.quiet)
             }
         }
         .contentMargins(.top, 10)

@@ -30,7 +30,7 @@ struct SettingsView: View {
                             .background(palette.screen, in: RoundedRectangle(cornerRadius: 14))
                         VStack(alignment: .leading, spacing: 4) {
                             Text(store.access.pro ? "Math CLI Pro" : "Math CLI Free").font(.headline)
-                            Text(store.access.pro ? "One-time purchase" : "Compare Free and Pro").font(.subheadline).foregroundStyle(.secondary)
+                            Text(store.access.pro ? "One-time purchase" : "Compare Free and Pro").font(.subheadline).foregroundStyle(palette.quiet)
                         }
                     }
                     .padding(.vertical, 5)
@@ -62,6 +62,7 @@ struct SettingsView: View {
                     .accessibilityIdentifier("DecimalPlaces")
             } header: { Text("Appearance") } footer: {
                 Text("Rounding changes only the display. Ans keeps the full value.")
+                    .foregroundStyle(palette.quiet)
             }
             Section {
                 Picker("Layout", selection: $mode) {
@@ -74,12 +75,14 @@ struct SettingsView: View {
                 }
             } header: { Text("Workspace") } footer: {
                 Text("Automatic adapts to your window. Duo puts the keypad beside your work when space allows. On a partially open iPhone Duo the fold sets the split.")
+                    .foregroundStyle(palette.quiet)
             }
             Section {
                 Toggle("Suggest commands", isOn: $suggestions)
                 Toggle("Haptic feedback", isOn: $haptics)
             } header: { Text("Calculator") } footer: {
                 Text("Trigonometric functions use radians.")
+                    .foregroundStyle(palette.quiet)
             }
             Section {
                 NavigationLink { NotebookList() } label: { Label("Notebooks and files", systemImage: "folder") }
@@ -94,6 +97,7 @@ struct SettingsView: View {
                 } label: { Label("Clear notebook data", systemImage: "trash") }
             } header: { Text("Storage") } footer: {
                 Text("The history limit applies to each notebook when you calculate. Bookmarks are always kept.")
+                    .foregroundStyle(palette.quiet)
             }
             Section("About") {
                 NavigationLink("Quick reference") { QuickReference() }
@@ -143,6 +147,7 @@ struct SettingsView: View {
 }
 
 private struct QuickReference: View {
+    @Environment(\.palette) private var palette
     @Environment(CalculatorViewModel.self) private var model
     private let examples = [
         ("Arithmetic", "12 * (3 + 4)"), ("Previous answer", "ans / 2"),
@@ -157,7 +162,7 @@ private struct QuickReference: View {
                 ForEach(examples, id: \.0) { item in
                     Button { model.use(item.1) } label: {
                         VStack(alignment: .leading, spacing: 6) {
-                            Text(item.0).foregroundStyle(.secondary)
+                            Text(item.0).foregroundStyle(palette.quiet)
                             Text(item.1).font(.system(.body, design: .monospaced))
                         }
                     }

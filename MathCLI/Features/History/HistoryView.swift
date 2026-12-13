@@ -54,6 +54,7 @@ struct NotebookList: View {
                 Button { export(sessions.sessions) } label: { Label("Back up all notebooks", systemImage: "archivebox") }
             } header: { Text("Files") } footer: {
                 Text("Open a terminal session or an iPhone archive as a new notebook. Saved commands never run on import. Both formats include history, bookmarks, local variables and functions. Archives also keep drafts.")
+                    .foregroundStyle(palette.quiet)
             }
         }
         .navigationTitle("Notebooks")
@@ -96,11 +97,11 @@ struct NotebookList: View {
             } label: {
                 HStack(spacing: 12) {
                     Image(systemName: active ? "checkmark.circle.fill" : "book.closed")
-                        .font(.title3).foregroundStyle(active ? palette.tint : Color.secondary)
+                        .font(.title3).foregroundStyle(active ? palette.tint : palette.quiet)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(session.name).font(.headline).lineLimit(2)
                         Text("\(session.entries.count) saved · \(session.createdAt.formatted(date: .abbreviated, time: .omitted))")
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.caption).foregroundStyle(palette.quiet)
                     }
                     Spacer(minLength: 0)
                 }.fullControlArea()
@@ -177,7 +178,7 @@ struct HistoryView: View {
                                 HStack {
                                     if entry.isBookmarked { Image(systemName: "bookmark.fill").foregroundStyle(palette.tint) }
                                     Text(entry.timestamp, format: .dateTime.month(.abbreviated).day().hour().minute())
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(palette.quiet)
                                 }.font(.caption)
                                 Text(String(entry.command.prefix(250))).font(.system(.subheadline, design: .monospaced))
                                     .foregroundStyle(palette.tint).lineLimit(2)
@@ -235,7 +236,7 @@ struct ResultDetail: View {
                             PlotInspector(graph: graph).environment(\.palette, palette)
                         }
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(graph.summary).font(.subheadline).foregroundStyle(.secondary)
+                        Text(graph.summary).font(.subheadline).foregroundStyle(palette.quiet)
                         if let fit = graph.fit {
                             Text(fit.equation).font(.system(.body, design: .rounded, weight: .medium))
                                 .monospacedDigit().textSelection(.enabled)
@@ -369,6 +370,7 @@ private struct NameResultView: View {
                     } else {
                         Text(shared ? "Shared on this device. Choose Terminal with shared values to include it in an export." :
                              "Saved at full precision in \(model.sessions.currentSession?.name ?? "this notebook"). Included when you export it.")
+                            .foregroundStyle(palette.quiet)
                     }
                 }
                 if let failure {
@@ -409,6 +411,7 @@ private struct NameResultView: View {
 }
 
 private struct TableResult: View {
+    @Environment(\.palette) private var palette
     let frame: DataFrame
     @State private var count = 25
     var body: some View {
@@ -428,11 +431,12 @@ private struct TableResult: View {
             }.font(.callout).textSelection(.enabled)
         }
         if count < frame.data.count { Button("Show more rows") { count += 25 } }
-        Text("\(frame.data.count) rows × \(frame.columns.count) columns").font(.footnote).foregroundStyle(.secondary)
+        Text("\(frame.data.count) rows × \(frame.columns.count) columns").font(.footnote).foregroundStyle(palette.quiet)
     }
 }
 
 private struct MatrixResult: View {
+    @Environment(\.palette) private var palette
     let rows: [[Double]]
     @State private var count = 16
     var body: some View {
@@ -448,7 +452,7 @@ private struct MatrixResult: View {
             }.font(.system(.callout, design: .monospaced)).textSelection(.enabled)
         }
         if count < rows.count { Button("Show more rows") { count += 16 } }
-        Text("\(rows.count) rows × \(rows.first?.count ?? 0) columns").font(.footnote).foregroundStyle(.secondary)
+        Text("\(rows.count) rows × \(rows.first?.count ?? 0) columns").font(.footnote).foregroundStyle(palette.quiet)
     }
 }
 

@@ -267,7 +267,7 @@ struct RecipesView: View {
                         VStack(alignment: .leading, spacing: 5) {
                             Text(recipe.name).font(.headline)
                             Text(recipe.formula).font(.system(.subheadline, design: .monospaced))
-                                .lineLimit(2).truncationMode(.middle).foregroundStyle(.secondary)
+                                .lineLimit(2).truncationMode(.middle).foregroundStyle(palette.quiet)
                         }.padding(.vertical, 4)
                     }
                         .accessibilityIdentifier("PersonalRecipe." + recipe.name)
@@ -297,6 +297,7 @@ struct RecipesView: View {
                 if book.unreadable { Text("Existing recipes couldn’t be read. Your library is unchanged.") }
                 else if !store.access.pro && book.items.count >= FeatureAccess.includedRecipes {
                     Text("Your existing recipes always stay available. Pro lets you add more.")
+                        .foregroundStyle(palette.quiet)
                 }
             }
             Section("Calculation packs") {
@@ -323,7 +324,7 @@ struct RecipesView: View {
                                     }
                                 }
                                 Text(pack.examples)
-                                    .font(.subheadline).foregroundStyle(.secondary)
+                                    .font(.subheadline).foregroundStyle(palette.quiet)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
                         }
@@ -362,6 +363,7 @@ private struct PackList: View {
 }
 
 struct RecipeEditor: View {
+    @Environment(\.palette) private var palette
     @Environment(\.dismiss) private var dismiss
     @Environment(ProStore.self) private var store
     @State var recipe: Recipe
@@ -377,8 +379,12 @@ struct RecipeEditor: View {
                     .accessibilityIdentifier("RecipeFormula")
             } footer: {
                 Text("Use braces for inputs. For example, {width} * {height} gives you two number fields.")
+                    .foregroundStyle(palette.quiet)
             }
-            if let problem { Text(problem).foregroundStyle(.red) }
+            if let problem {
+                Label(problem, systemImage: "exclamationmark.circle")
+                    .foregroundStyle(.primary)
+            }
         }
         .navigationTitle("Save formula").navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -505,9 +511,13 @@ struct RecipeForm: View {
                             .font(.headline).frame(maxWidth: .infinity, minHeight: 44)
                     }
                     .accessibilityIdentifier("ApplyRecipe")
-                    if let problem { Text(problem).foregroundStyle(.red).accessibilityIdentifier("RecipeError") }
+                    if let problem {
+                        Label(problem, systemImage: "exclamationmark.circle")
+                            .foregroundStyle(.primary).accessibilityIdentifier("RecipeError")
+                    }
                 } footer: {
                     Text("Review the expression on the keypad. Press equals to add it to your notebook.")
+                        .foregroundStyle(palette.quiet)
                 }
             }
             .navigationTitle(recipe.name)

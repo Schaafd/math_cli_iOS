@@ -124,7 +124,7 @@ struct ResultChart: View {
                             Text(graph.caption(point, places: places)).monospacedDigit().foregroundStyle(palette.tint)
                         } else {
                             Text(graph.kind == .box ? "Minimum, quartiles, median and maximum" : "Touch the plot to inspect a value")
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(palette.quiet)
                         }
                     }
                 }
