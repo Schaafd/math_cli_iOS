@@ -1,5 +1,6 @@
 import SwiftUI
 import StoreKit
+import AppIntents
 
 struct SettingsView: View {
     @Environment(CalculatorViewModel.self) private var model
@@ -59,10 +60,6 @@ struct SettingsView: View {
                         ForEach(MathCLITextColor.allCases) { item in Text(item.displayName).tag(item.rawValue) }
                     }
                     .accessibilityIdentifier("ReadoutColor")
-                if #available(iOS 26.0, *) {
-                    Toggle("Liquid Glass controls", isOn: $liquidGlass)
-                        .accessibilityIdentifier("LiquidGlass")
-                }
                 }
                 Stepper("Decimal places  \(places)", value: $places, in: 0...15)
                     .accessibilityIdentifier("DecimalPlaces")
@@ -74,6 +71,10 @@ struct SettingsView: View {
                 Picker("Layout", selection: $mode) {
                     ForEach(WorkspaceMode.allCases) { item in Text(item.title).tag(item.rawValue) }
                 }.accessibilityIdentifier("WorkspaceMode")
+                if #available(iOS 26.0, *) {
+                    Toggle("Liquid Glass controls", isOn: $liquidGlass)
+                        .accessibilityIdentifier("LiquidGlass")
+                }
                 Toggle("Automatic keypad height", isOn: Binding(get: { padHeight == 0 }, set: { padHeight = $0 ? 0 : 360 }))
                 if padHeight > 0 {
                     Slider(value: $padHeight, in: 302...560, step: 2) { Text("Keypad height") }
@@ -108,6 +109,12 @@ struct SettingsView: View {
             } header: { Text("Storage") } footer: {
                 Text("The history limit applies to local notebooks when you calculate. Synced notebooks keep the full tape. Bookmarks are always kept.")
                     .foregroundStyle(palette.quiet)
+            }
+            Section {
+                NavigationLink { SystemActionsView() } label: {
+                    Label("Siri, Shortcuts and Spotlight", systemImage: "waveform")
+                }
+                .accessibilityIdentifier("SystemActions")
             }
             Section("About") {
                 NavigationLink("Quick reference") { QuickReference() }
@@ -288,7 +295,7 @@ struct UpgradeView: View {
     private var caption: String {
         switch store.plan {
         case .lifetime: "Lifetime access"
-        case .trial: store.statusLine
+        case .trial(let end): "Ends " + end.formatted(.dateTime.month(.abbreviated).day().hour().minute())
         case .expired: "Your work is still here."
         case .free: store.canStartTrial ? "7 days free" : "One purchase. No subscription."
         }
@@ -301,6 +308,11 @@ struct UpgradeView: View {
                 .font(.system(.largeTitle, design: .rounded, weight: .bold))
                 .accessibilityIdentifier("PlanHeading")
             Text(caption).font(.headline).foregroundStyle(palette.glow)
+                .background {
+                    // Preserve contrast when a long localized date reaches
+                    // the decorative curve in a narrow window.
+                    palette.screen.padding(-3).blur(radius: 3)
+                }
         }
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -434,4 +446,47 @@ struct UpgradeView: View {
     }
 
     private func buy() { Task { await store.purchase { try await purchase($0) } } }
+}
+
+private struct SystemActionsView: View {
+    @State private var showTip = true
+    @State private var refreshing = false
+    @State private var status: String?
+
+    var body: some View {
+        List {
+            Section {
+                SiriTipView(intent: CalculateWithMath(), isVisible: $showTip)
+                Text("Say “Calculate with Math CLI,” then try “15 times 8”.")
+                Text("Or say “Open graphs in Math CLI” to continue your last graph.")
+                ShortcutsLink()
+            } header: { Text("Siri and Shortcuts") } footer: {
+                Text("Add an action to a shortcut, then use it from the Home Screen, the share sheet or a supported Action button. Calculations use a blank workspace and leave your notebook alone.")
+            }
+            Section {
+                Label("Calculate an Expression", systemImage: "plus.forwardslash.minus")
+                Label("Open Graphing Calculator", systemImage: "chart.xyaxis.line")
+                Label("Open Scientific Calculator", systemImage: "function")
+                Label("Look Up a Math Command", systemImage: "book")
+                Label("Format an Equation", systemImage: "textformat.superscript")
+            } header: { Text("Available actions") }
+            Section {
+                Text("Search for “Graphing calculator” or a command like “Mean”. Tap a result to see its example and arguments.")
+                Button("Refresh command index") {
+                    refreshing = true
+                    Task {
+                        defer { refreshing = false }
+                        do {
+                            try await CatalogSpotlight.update(force: true)
+                            status = "Refresh requested. Check Search in system settings if results don’t appear."
+                        } catch { status = "Couldn’t refresh Spotlight. Try again later." }
+                    }
+                }.disabled(refreshing)
+                if let status { Text(status).font(.footnote).foregroundStyle(.secondary) }
+            } header: { Text("Spotlight") } footer: {
+                Text("Math CLI indexes its built-in commands and tools. Your calculations, notebooks and history stay out of search.")
+            }
+        }
+        .navigationTitle("System actions")
+    }
 }

@@ -49,6 +49,12 @@ final class ProTests: XCTestCase {
         let result = try await verifiedPurchase(record.id, paid: false)
         let transaction = try result.payloadValue
         let end = transaction.originalPurchaseDate.addingTimeInterval(604_800)
+        await store.startTrial { product in
+            XCTAssertEqual(product.id, ProStore.trialID)
+            return .success(result)
+        }
+        XCTAssertEqual(store.plan, .trial(until: end))
+        XCTAssertFalse(store.canStartTrial)
         let restored = ProStore()
         await restored.restore()
         XCTAssertEqual(restored.plan, .trial(until: end))
@@ -57,6 +63,7 @@ final class ProTests: XCTestCase {
         XCTAssertTrue(restored.access.mayAddRecipe(currentCount: 5))
         await restored.loadProduct()
         try await captureTrialScreen(restored, name: "51-trial-active")
+        try await captureTrialGraph(restored)
         await restored.startTrial { _ in XCTFail("Cannot restart an active trial"); return .userCancelled }
         let paid = try await session.buyProduct(identifier: ProStore.productID, options: [])
         let verification = try await verifiedPurchase(paid.id)
@@ -73,6 +80,30 @@ final class ProTests: XCTestCase {
         try session.refundTransaction(identifier: UInt(record.id))
         try await waitForEntitlement(false, in: restored)
         XCTAssertFalse(restored.access.pro)
+    }
+
+    private func captureTrialGraph(_ store: ProStore) async throws {
+        let configuration = ModelConfiguration(isStoredInMemoryOnly: true)
+        let container = try ModelContainer(for: Session.self, HistoryEntry.self, configurations: configuration)
+        let model = CalculatorViewModel(sessions: SessionManager(modelContext: container.mainContext))
+        let notebook = try XCTUnwrap(model.sessions.currentSession)
+        var draft = GraphDraft(curves: [])
+        let orbit = CurveSpec(expression: "3*cos(t)", mode: .parametric, secondary: "3*sin(t)", color: 1)
+        let rose = CurveSpec(expression: "3*cos(5θ)", mode: .polar, color: 0)
+        XCTAssertTrue(draft.upsert(orbit, pro: store.access.pro))
+        XCTAssertTrue(draft.upsert(rose, pro: store.access.pro))
+        let size = CGSize(width: 390, height: 844)
+        draft.window = GraphWindow(xMin: -3.6, xMax: 3.6, yMin: -3.65, yMax: 3.65)
+        notebook.graphDraft = try JSONEncoder().encode(draft)
+        let finish = MathCLITheme.default.palette(.light)
+        let graph = GraphWorkspace(session: notebook)
+            .environment(model).environment(model.sessions).environment(store)
+            .environment(\.palette, finish)
+            .environment(\.colorScheme, .light)
+            .environment(\.horizontalSizeClass, .compact)
+            .frame(width: size.width, height: size.height)
+        try await attachLayout(graph, size: size, name: "60-rose-and-orbit", scale: 3)
+        XCTAssertEqual(GraphDraft.decode(try XCTUnwrap(notebook.graphDraft)), draft)
     }
 
     private func captureTrialScreen(_ store: ProStore, name: String) async throws {

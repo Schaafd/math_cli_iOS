@@ -369,7 +369,11 @@ struct GraphBounds: View {
             } footer: { Text("Constants and expressions such as pi/2 work in all four fields.") }
         }
         .navigationTitle("Graph window")
-        .onAppear { if values.isEmpty { values = [window.xMin, window.xMax, window.yMin, window.yMax].map(GraphInput.literal) } }
+        .onAppear {
+            if values.isEmpty {
+                values = [window.xMin, window.xMax, window.yMin, window.yMax].map { GraphInput.literal($0) }
+            }
+        }
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } }
             ToolbarItem(placement: .confirmationAction) {
@@ -383,7 +387,7 @@ struct GraphBounds: View {
     }
 
     private func parsed() -> GraphWindow? {
-        let n = values.compactMap(GraphInput.number)
+        let n = values.compactMap { GraphInput.number($0) }
         guard n.count == 4 else { return nil }
         let w = GraphWindow(xMin: n[0], xMax: n[1], yMin: n[2], yMax: n[3])
         return w.valid ? w : nil

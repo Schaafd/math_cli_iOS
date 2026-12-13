@@ -9,6 +9,10 @@ final class MathCLIUITests: XCTestCase {
         let page = app.segmentedControls.firstMatch.buttons[name].firstMatch
         XCTAssertTrue(page.waitForExistence(timeout: 10), name, file: file, line: line)
         page.tap()
+        // Let the picker finish switching before querying the entire sheet.
+        // Otherwise XCTest can still be traversing 307 outgoing command rows.
+        let selected = expectation(for: NSPredicate(format: "isSelected == true"), evaluatedWith: page)
+        wait(for: [selected], timeout: 10)
     }
 
     @MainActor

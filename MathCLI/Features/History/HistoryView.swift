@@ -31,7 +31,8 @@ struct NotebookList: View {
                     DriveSettings(drive: sessions.drive)
                 } label: {
                     Label {
-                        LabeledContent("iCloud Drive", value: sessions.drive.issue != nil ? "Check sync" : sessions.drive.connected ? "On" : "Set up")
+                        LabeledContent("iCloud Drive", value: sessions.drive.issue != nil ? "Check sync" :
+                            sessions.drive.connected ? (sessions.drive.account.signedIn ? "On" : "Paused") : "Set up")
                     } icon: { Image(systemName: sessions.drive.issue == nil ? "icloud" : "exclamationmark.icloud") }
                 }.accessibilityIdentifier("DriveSettings")
             }

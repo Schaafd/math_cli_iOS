@@ -18,13 +18,16 @@ final class NotebookDrive {
     private(set) var connected = false
     var available = true
     let writer: String
+    let account: SyncIdentity
+    private var connection = UUID()
     @ObservationIgnored weak var manager: SessionManager?
     @ObservationIgnored private var pending: Task<Void, Never>?
     @ObservationIgnored private var changedDuringSync = false
     @ObservationIgnored private var applying = false
 
-    init(defaults: UserDefaults) {
+    init(defaults: UserDefaults, credentials: (any SyncCredentials)? = nil) {
         self.defaults = defaults
+        account = SyncIdentity(credentials: credentials)
         let key = "MathCLI.DriveWriter"
         if let existing = defaults.string(forKey: key), UUID(syncID: existing) != nil {
             writer = existing
@@ -38,7 +41,7 @@ final class NotebookDrive {
     }
 
     func connect(_ url: URL) async {
-        guard !busy, available else { return }
+        guard !busy, available, account.signedIn else { return }
         let access = url.startAccessingSecurityScopedResource()
         defer { if access { url.stopAccessingSecurityScopedResource() } }
         do {
@@ -56,8 +59,19 @@ final class NotebookDrive {
 
     func disconnect() {
         guard !busy else { return }
+        forgetFolder()
+    }
+
+    func signOut() {
+        account.signOut()
+        forgetFolder()
+    }
+
+    private func forgetFolder() {
+        connection = UUID()
         pending?.cancel()
         pending = nil
+        changedDuringSync = false
         for key in [bookmarkKey, nameKey, checkedKey] { defaults.removeObject(forKey: key) }
         folderName = nil
         lastCheck = nil
@@ -66,7 +80,7 @@ final class NotebookDrive {
     }
 
     func schedule() {
-        guard connected, available, !applying else { return }
+        guard connected, available, !applying, account.signedIn else { return }
         if busy { changedDuringSync = true; return }
         pending?.cancel()
         pending = Task { [weak self] in
@@ -84,6 +98,7 @@ final class NotebookDrive {
 
     func check() async {
         guard available, !busy, let bookmark = defaults.data(forKey: bookmarkKey) else { return }
+        let generation = connection
         busy = true
         defer {
             busy = false
@@ -93,6 +108,12 @@ final class NotebookDrive {
             }
         }
         do {
+            await account.refresh()
+            guard generation == connection, !Task.isCancelled else { return }
+            guard account.signedIn else {
+                issue = account.issue ?? SyncIdentity.Problem.signInRequired.localizedDescription
+                return
+            }
             var stale = false
             let url = try URL(resolvingBookmarkData: bookmark, options: .withoutUI, relativeTo: nil, bookmarkDataIsStale: &stale)
             guard url.startAccessingSecurityScopedResource() else { throw NotebookReplica.Problem.permission }
@@ -101,18 +122,31 @@ final class NotebookDrive {
                 let fresh = try url.bookmarkData(options: .minimalBookmark, includingResourceValuesForKeys: nil, relativeTo: nil)
                 defaults.set(fresh, forKey: bookmarkKey)
             }
-            try await synchronize(in: url)
+            try await transfer(in: url, generation: generation)
+            guard connection == generation else { return }
             issue = nil
             lastCheck = Date()
             defaults.set(lastCheck, forKey: checkedKey)
         } catch {
-            issue = error.localizedDescription
+            if connection == generation { issue = error.localizedDescription }
         }
     }
 
     func synchronize(in folder: URL) async throws {
+        let generation = connection
+        await account.refresh()
+        try await transfer(in: folder, generation: generation)
+    }
+
+    private func transfer(in folder: URL, generation: UUID) async throws {
+        guard account.signedIn, generation == connection, !Task.isCancelled else {
+            throw SyncIdentity.Problem.signInRequired
+        }
         let files = DriveFiles(folder: folder)
         let copies = try await Task.detached(priority: .utility) { try files.read() }.value
+        guard account.signedIn, generation == connection, !Task.isCancelled else {
+            throw SyncIdentity.Problem.signInRequired
+        }
         guard let manager else { return }
         // Reconcile against the latest saved models *after* provider I/O.
         // No awaits between capturing the local state and committing it.

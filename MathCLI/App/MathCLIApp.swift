@@ -1,5 +1,9 @@
 import SwiftUI
 import SwiftData
+import AuthenticationServices
+import Combine
+import AppIntents
+import CoreSpotlight
 
 @main
 struct MathCLIApp: App {
@@ -44,6 +48,9 @@ private struct StorageRoot: View {
                     .environment(model)
                     .environment(model.sessions)
                     .environment(store)
+                    .onReceive(NotificationCenter.default.publisher(for: ASAuthorizationAppleIDProvider.credentialRevokedNotification)) { _ in
+                        if !unitTestHost { model.sessions.drive.signOut() }
+                    }
                     .task(id: phase == .active && model.sessions.drive.connected) {
                         if !temporary && phase == .active && !unitTestHost {
                             await model.sessions.drive.watch()
@@ -79,6 +86,12 @@ private struct StorageRoot: View {
             }
         }
         .task { if !unitTestHost { await store.listen() } }
+        .onContinueUserActivity(CSSearchableItemActionType, perform: CatalogSpotlight.open)
+        .task {
+            guard !unitTestHost, !WorkspaceDefaults.testingUI else { return }
+            MathAppShortcuts.updateAppShortcutParameters()
+            try? await CatalogSpotlight.update()
+        }
         .task { if !unitTestHost { await store.refresh() } }
         .task(id: store.endDate) { if !unitTestHost { await store.watchExpiry() } }
         .onChange(of: phase) { _, newPhase in
@@ -93,6 +106,15 @@ private struct StorageRoot: View {
             let config = ModelConfiguration(isStoredInMemoryOnly: inMemory)
             let data = try ModelContainer(for: Session.self, HistoryEntry.self, configurations: config)
             let sessions = SessionManager(modelContext: data.mainContext)
+            #if DEBUG
+            let arguments = ProcessInfo.processInfo.arguments
+            if WorkspaceDefaults.testingUI, let index = arguments.firstIndex(of: "-UITestDiscovery"),
+               arguments.indices.contains(index + 1) {
+                let activity = NSUserActivity(activityType: CSSearchableItemActionType)
+                activity.userInfo = [CSSearchableItemActivityIdentifier: MathDiscovery.prefix + arguments[index + 1]]
+                CatalogSpotlight.open(activity)
+            }
+            #endif
             sessions.drive.available = !inMemory || testing
             model = CalculatorViewModel(sessions: sessions)
             container = data
@@ -112,7 +134,24 @@ struct ContentView: View {
     @AppStorage("theme") private var selectedTheme = MathCLITheme.default.rawValue
     @AppStorage("enableHaptics") private var haptics = true
     @AppStorage("sawProWelcome") private var sawWelcome = false
+    @AppStorage("calculatorInputPanel") private var panel = CalculatorInputPanel.calculator.rawValue
     @State private var welcome = false
+    @State private var openedFromShortcut = false
+    private let router = CalculationRouter.shared
+
+    // Wait for any existing editor or share sheet to finish. A Spotlight
+    // selection should never discard a draft that's still being edited.
+    private func openRequestedTool() {
+        guard model.sheet == nil, !model.graphing, !welcome,
+              let destination = router.take(router.pending) else { return }
+        openedFromShortcut = true
+        model.dismissKeyboard &+= 1
+        switch destination {
+        case .graph: model.graphing = true
+        case .scientific: panel = CalculatorInputPanel.scientific.rawValue
+        case .library(let name): model.openCommands(name)
+        }
+    }
 
     private var theme: MathCLITheme {
         store.access.effectiveTheme(MathCLITheme(rawValue: selectedTheme) ?? .default)
@@ -126,7 +165,11 @@ struct ContentView: View {
         @Bindable var model = model
         @Bindable var history = model.history
         CalculatorView()
-            .fullScreenCover(isPresented: $model.graphing) {
+            .onChange(of: router.pending, initial: true) { _, request in
+                if request?.destination == .graph && model.graphing { _ = router.take(request) }
+                else { openRequestedTool() }
+            }
+            .fullScreenCover(isPresented: $model.graphing, onDismiss: openRequestedTool) {
                 if let session = model.sessions.currentSession {
                     GraphWorkspace(session: session)
                         .environment(\.palette, palette)
@@ -139,11 +182,11 @@ struct ContentView: View {
                 guard store.checked, !sawWelcome, !WorkspaceDefaults.hostingTests, !WorkspaceDefaults.testingUI else { return }
                 if store.plan != .free { sawWelcome = true; return }
                 await store.loadProduct()
-                guard !Task.isCancelled, store.canStartTrial, model.sheet == nil, !model.graphing,
+                guard !Task.isCancelled, !openedFromShortcut, store.canStartTrial, model.sheet == nil, !model.graphing,
                       model.input.isEmpty, model.keyPress == 0, model.success == 0 else { return }
                 welcome = true
             }
-            .sheet(isPresented: $welcome) {
+            .sheet(isPresented: $welcome, onDismiss: openRequestedTool) {
                 NavigationStack {
                     UpgradeView(welcome: true)
                         .navigationBarTitleDisplayMode(.inline)
@@ -160,7 +203,7 @@ struct ContentView: View {
                 .preferredColorScheme(contrast == .increased ? .dark : theme.preferredColorScheme)
                 .presentationDragIndicator(.visible)
             }
-            .sheet(item: $model.sheet) { destination in
+            .sheet(item: $model.sheet, onDismiss: openRequestedTool) { destination in
                 NavigationStack {
                     Group {
                         switch destination {

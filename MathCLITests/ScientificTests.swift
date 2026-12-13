@@ -3,6 +3,52 @@ import XCTest
 
 @MainActor
 final class ScientificTests: XCTestCase {
+    func testEveryLayerBuildsExecutableExpressions() throws {
+        let engine = OperationExecutor()
+        let multiple = ["atan2": "3,4", "logᵦ": "8,2", "nCr": "5,2", "nPr": "5,2",
+                        "mod": "7,2", "gcd": "10,5", "lcm": "6,8", "s": "2,4,6", "s²": "2,4,6",
+                        "Σ": "2,4,6", "Π": "2,4,6", "mean": "2,4,6", "med": "2,4,6",
+                        "min": "2,4,6", "max": "2,4,6", "range": "2,4,6"]
+        let postfix = ["x²": "", "x³": "", "!": "", "1/x": "", "%": "", "^": "2", "EE": "3", "ⁿ√": "2"]
+        let unary = ["asin": "0.5", "acos": "0.5", "atanh": "0.5", "acosh": "2"]
+        let layers = ScientificLayer.allCases
+        XCTAssertEqual(layers.count, 8)
+        for layer in layers {
+            XCTAssertEqual(Set(layer.keys).count, 10, layer.name)
+            for key in layer.keys where !["MC", "MR", "MS", "M+", "M−", ","].contains(key) {
+                let token = ScientificLayer.token(key, degrees: false)
+                let input = KeypadEdit.insert(token, into: postfix[key] == nil ? "" : "4", continueAnswer: false)
+                let rest = postfix[key] ?? multiple[key] ?? unary[key] ?? (layer == .constants || key == "π" || key == "e" ? "" : "2")
+                let text = KeypadEdit.completed(input + rest)
+                let result = try? engine.execute(command: text)
+                XCTAssertEqual(result?.isNumericAnswer, true, "\(key) · \(text)")
+            }
+        }
+    }
+
+    func testAngleReadoutKeepsThePortableCommandUnderneath() {
+        XCTAssertEqual(KeypadEdit.readout("sin(to_radians("), "sin(")
+        XCTAssertEqual(KeypadEdit.readout("sin(to_radians(30"), "sin(30°)")
+        XCTAssertEqual(KeypadEdit.readout("3×cos(to_radians(60))"), "3×cos(60°)")
+        XCTAssertEqual(KeypadEdit.readout("to_degrees(asin(ans))"), "asin°(ans)")
+        XCTAssertEqual(KeypadEdit.readout("my_sin(to_radians(30))"), "my_sin(to_radians(30))")
+        XCTAssertEqual(KeypadEdit.readout("sin(to_radians(15+15))"), "sin((15+15)°)")
+        XCTAssertEqual(KeypadEdit.readout("run 'cos(to_radians(45))'"), "run 'cos(to_radians(45))'")
+    }
+
+    func testMemoryUsesACompleteOperandAndPreservesFullPrecision() throws {
+        let engine = OperationExecutor()
+        let saved = try KeypadEdit.memory("MS", current: nil, input: "1÷3", engine: engine)
+        XCTAssertEqual(try XCTUnwrap(saved), 1.0 / 3, accuracy: 1e-15)
+        let text = try KeypadEdit.recall(saved, into: "3")
+        XCTAssertEqual(try XCTUnwrap(engine.execute(command: text).scalar), 1, accuracy: 1e-15)
+        let added = try KeypadEdit.memory("M+", current: saved, input: "", engine: engine)
+        let subtracted = try KeypadEdit.memory("M−", current: added, input: "sqrt(4", engine: engine)
+        XCTAssertEqual(try XCTUnwrap(subtracted), -2 / 3, accuracy: 1e-15)
+        let cleared = try KeypadEdit.memory("MC", current: subtracted, input: "", engine: engine)
+        XCTAssertEqual(cleared, nil)
+    }
+
     func testAnglesAreExplicitInReusableExpressions() throws {
         let engine = OperationExecutor()
         let sine = ScientificLayer.token("sin", degrees: true)

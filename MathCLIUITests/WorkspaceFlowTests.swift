@@ -208,7 +208,8 @@ final class ShareFlowTests: XCTestCase {
         let app = launchCalculator()
         hit(app, "Notebooks")
         hit(app, "DriveSettings")
-        XCTAssertTrue(app.buttons["PickSyncFolder"].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.descendants(matching: .any)["SyncSignIn"].firstMatch.waitForExistence(timeout: 8))
+        XCTAssertFalse(app.buttons["PickSyncFolder"].exists)
         XCTAssertFalse(app.buttons["SyncNow"].exists)
         capture("44-drive")
     }

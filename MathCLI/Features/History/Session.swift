@@ -66,11 +66,11 @@ final class SessionManager {
     private let selectedKey = "MathCLI.ActiveNotebook"
     var activeSession: Session? { currentSession }
 
-    init(modelContext: ModelContext, defaults: UserDefaults? = nil) {
+    init(modelContext: ModelContext, defaults: UserDefaults? = nil, credentials: (any SyncCredentials)? = nil) {
         self.modelContext = modelContext
         self.defaults = defaults ?? WorkspaceDefaults.current
         self.history = HistoryManager(modelContext: modelContext)
-        self.drive = NotebookDrive(defaults: defaults ?? WorkspaceDefaults.current)
+        self.drive = NotebookDrive(defaults: defaults ?? WorkspaceDefaults.current, credentials: credentials)
         drive.manager = self
         history.didSave = { [weak self] in self?.drive.schedule() }
         do {

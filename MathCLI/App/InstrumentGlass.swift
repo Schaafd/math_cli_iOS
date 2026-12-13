@@ -36,8 +36,15 @@ private struct ControlMaterial: ViewModifier {
         let ink = dark ? Color.white : palette.digit
         let fill = dark ? palette.base : palette.key
         if #available(iOS 26, macOS 26, *), enabled, !solid, !strong {
-            let tint = selected ? palette.glow.opacity(0.24) : (dark ? palette.base.opacity(0.52) : nil)
+            let tint = selected ? palette.glow.opacity(0.24) : (dark ? palette.base.opacity(0.72) : nil)
             content
+                // Keep a dark backing under small white titles when the
+                // lens samples bright iPad window chrome.
+                .background {
+                    if dark {
+                        shape.inset(by: 1).fill(Color.black.opacity(selected ? 0.16 : 0.30))
+                    }
+                }
                 .glassEffect(.regular.tint(tint).interactive(responsive && !still), in: shape)
                 .environment(\.colorScheme, dark || palette.night ? .dark : .light)
         } else {

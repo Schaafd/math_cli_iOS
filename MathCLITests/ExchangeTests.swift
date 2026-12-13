@@ -288,6 +288,34 @@ final class ExchangeTests: XCTestCase {
         XCTAssertNotEqual(recent.id, graphEntry.id)
     }
 
+    func testNativeBackupKeepsGraphAndMemoryWithoutChangingTerminalExchange() throws {
+        let manager = try manager()
+        let original = try XCTUnwrap(manager.currentSession)
+        let legacy = try makeMathCLIJSONDocument(from: [original])
+        let wire = NotebookTransfer.terminal(original)
+        let graph = GraphDraft(curves: [CurveSpec(expression: "a*x+b")], a: 4, b: 3)
+        original.graphDraft = try JSONEncoder().encode(graph)
+        original.calculatorMemory = 2.75
+        let backup = try makeMathCLIJSONDocument(from: [original])
+        let terminal = try NotebookTransfer.terminal(original).encoded()
+        XCTAssertFalse(String(decoding: terminal, as: UTF8.self).contains("graphDraft"))
+        XCTAssertFalse(String(decoding: terminal, as: UTF8.self).contains("calculatorMemory"))
+        XCTAssertEqual(try TerminalDocument.decode(terminal).name, wire.name)
+        try NotebookTransfer.restore(Data(backup.text.utf8), to: manager)
+        let restored = try XCTUnwrap(manager.currentSession)
+        XCTAssertEqual(restored.calculatorMemory, 2.75)
+        XCTAssertEqual(GraphDraft.decode(try XCTUnwrap(restored.graphDraft)), graph)
+        try NotebookTransfer.restore(Data(legacy.text.utf8), to: manager)
+        XCTAssertNil(manager.currentSession?.graphDraft)
+        XCTAssertNil(manager.currentSession?.calculatorMemory)
+        let damaged = try XCTUnwrap(original.graphDraft).base64EncodedString()
+        let altered = backup.text.replacingOccurrences(of: damaged, with: Data("{}".utf8).base64EncodedString())
+        XCTAssertNotEqual(backup.text, altered)
+        XCTAssertThrowsError(try NotebookTransfer.restore(Data(altered.utf8), to: manager))
+        original.graphDraft = Data("{}".utf8)
+        XCTAssertThrowsError(try makeMathCLIJSONDocument(from: [original]))
+    }
+
     func testBackupReopensSelectedNotebookAndRespectsClosedOnesAndClearedDisplay() throws {
         let manager = try manager()
         let original = try XCTUnwrap(manager.currentSession)

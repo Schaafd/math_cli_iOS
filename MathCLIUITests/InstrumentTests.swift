@@ -2,6 +2,19 @@ import XCTest
 
 final class InstrumentTests: XCTestCase {
     @MainActor
+    func testPublicSearchOpensAReferenceWithoutRunningIt() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-UITestMode", "-UITestDiscovery", "command.mean"]
+        app.launch()
+        let search = app.textFields["SearchCommands"]
+        XCTAssertTrue(search.waitForExistence(timeout: 15))
+        XCTAssertEqual(search.value as? String, "mean")
+        hit(app, "CloseSheet")
+        XCTAssertTrue(app.textFields["CalculatorInput"].waitForExistence(timeout: 8))
+        XCTAssertFalse(app.buttons["LatestResult"].exists)
+    }
+
+    @MainActor
     func testScientificLayersKeepTheExpressionAndAngleUnits() {
         let app = launchCalculator()
         if !app.buttons["AngleUnit"].exists { hit(app, "ToggleScience") }

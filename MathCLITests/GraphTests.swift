@@ -103,6 +103,19 @@ final class GraphTests: XCTestCase {
         XCTAssertNil(try curve("sqrt(x)").integral(-1, 1))
     }
 
+    func testAnalysisAcrossScalesAndRepeatedPeriods() throws {
+        let window = GraphWindow.initial
+        XCTAssertTrue(try curve("1e-16*(x^2+1)").roots(in: window).isEmpty)
+        XCTAssertTrue(try curve("x^2+1e-16").roots(in: window).isEmpty)
+        let tiny = try curve("1e-16*(x-0.12345)^2")
+        XCTAssertEqual(try XCTUnwrap(tiny.roots(in: window).first).x, 0.12345, accuracy: 1e-7)
+        XCTAssertEqual(try XCTUnwrap(try curve("1e11+x").slope(at: 0)), 1, accuracy: 1e-7)
+        XCTAssertEqual(try XCTUnwrap(try curve("1e8*x^2").slope(at: 0)), 0, accuracy: 1e-7)
+        XCTAssertNil(try curve("abs(x)").slope(at: 0))
+        XCTAssertEqual(try XCTUnwrap(try curve("sin(68*pi*x)^2").integral(0, 1)), 0.5, accuracy: 1e-8)
+        XCTAssertEqual(try XCTUnwrap(try curve("cos(136*pi*x)").integral(0, 1)), 0, accuracy: 1e-8)
+    }
+
     func testBoundsRejectInvalidNumbersAndPinchKeepsItsAnchor() throws {
         let original = GraphWindow(xMin: -4, xMax: 4, yMin: -2, yMax: 6)
         let zoomed = original.zoom(by: 2, anchorX: 0.25, anchorY: 0.75)

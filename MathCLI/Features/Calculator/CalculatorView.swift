@@ -51,6 +51,10 @@ struct CalculatorView: View {
         .background(palette.screen.ignoresSafeArea())
         .tint(palette.glow)
         .onChange(of: sessions.currentSession?.id) { _, _ in model.resetForSession() }
+        .onChange(of: model.dismissKeyboard) { _, _ in
+            keyboardRequest?.cancel()
+            typing = false
+        }
         .onChange(of: model.requestKeyboard) { _, _ in
             keyboardRequest?.cancel()
             keyboardRequest = Task {
@@ -165,7 +169,8 @@ struct CalculatorView: View {
                     MathMark().frame(width: 30, height: 28)
                     if !narrow {
                         Text(sessions.currentSession?.name ?? "Math CLI")
-                            .font(.system(.headline, design: .rounded, weight: .semibold))
+                            .font(.system(.headline, design: .rounded, weight: .bold))
+                            .foregroundStyle(.white)
                             .lineLimit(1)
                             .truncationMode(.tail)
                             .minimumScaleFactor(0.82)
@@ -259,7 +264,7 @@ struct CalculatorView: View {
                         .accessibilityIdentifier("Preview")
                 } else if let latest, number != nil {
                     Button { model.use(latest.command) } label: {
-                        Text(latest.command).font(.system(.body, design: .monospaced))
+                        Text(KeypadEdit.readout(latest.command)).font(.system(.body, design: .monospaced))
                             .truncationMode(.middle).frame(minWidth: 44, minHeight: 44, alignment: .trailing).fullControlArea()
                     }
                     .buttonStyle(.plain)
@@ -271,7 +276,8 @@ struct CalculatorView: View {
     }
 
     private func entryRow(number: String?, latest: HistoryEntry?, compact: Bool, width: CGFloat) -> some View {
-        let long = model.input.count > 12 || (number?.count ?? 0) > 12
+        let readout = typing ? model.input : KeypadEdit.readout(model.input)
+        let long = readout.count > 12 || (number?.count ?? 0) > 12
         let idle = model.input.isEmpty && !typing
         let placeholder = idle && latest != nil && number == nil ? "Calculate" : "0"
         let size: CGFloat = typing ? 25 : (compact ? 37 : (long ? 35 : (width >= 600 ? 65 : 56)))
@@ -330,7 +336,7 @@ struct CalculatorView: View {
                 if !typing && !model.input.isEmpty {
                     // Keep the most recently entered digit on screen. The
                     // underlying field still provides selection and editing.
-                    Text(String(model.input.suffix(256)))
+                    Text(String(readout.suffix(256)))
                         .font(.system(size: size, weight: .medium, design: face))
                         .foregroundStyle(palette.readout(color))
                         .lineLimit(1).minimumScaleFactor(0.48).truncationMode(.head)
@@ -545,7 +551,7 @@ private struct TapeView: View {
     private func commandLabel(_ entry: HistoryEntry) -> some View {
         HStack(spacing: 7) {
             if entry.isBookmarked { Image(systemName: "bookmark.fill").font(.caption).foregroundStyle(palette.highlight) }
-            Text(String(entry.command.prefix(80))).font(.system(.subheadline, design: .monospaced))
+            Text(String(KeypadEdit.readout(entry.command).prefix(80))).font(.system(.subheadline, design: .monospaced))
         }
         .foregroundStyle(palette.glow)
     }

@@ -121,12 +121,29 @@ nonisolated extension GraphCurve {
     /// one-sided slopes disagree after reducing the step.
     func slope(at x: Double) -> Double? {
         guard spec.mode == .cartesian, let center = point(x)?.y else { return nil }
-        let h = max(1, abs(x)) * 1e-6
-        guard let left = point(x - h)?.y, let right = point(x + h)?.y else { return nil }
-        let a = (center - left) / h, b = (right - center) / h
-        let slope = (a + b) * 0.5
-        guard slope.isFinite, abs(a - b) < 1e-4 * max(1, abs(a), abs(b)) else { return nil }
-        return slope
+        // A fixed step can vanish when adding a small increment to a large
+        // offset. Use a representable step and the actual sample distances.
+        var h = max(2e-5, 128 * x.ulp, min(0.125, 4096 * center.ulp))
+        func estimate(_ step: Double) -> Double? {
+            let far = x + step, near = x + step / 2
+            guard near != x, far != near,
+                  let a = point(far)?.y, let b = point(near)?.y else { return nil }
+            let outer = (a - center) / (far - x)
+            let inner = (b - center) / (near - x)
+            // Extrapolate each side independently. A curved function can
+            // have a perfectly defined slope even at a very sharp minimum.
+            return inner + (inner - outer) * (near - x) / (far - near)
+        }
+        for _ in 0..<7 {
+            if let a = estimate(-h), let b = estimate(h) {
+                let slope = a * 0.5 + b * 0.5
+                if slope.isFinite, abs(a - b) <= 1e-5 * max(1e-8, abs(a), abs(b)) {
+                    return slope
+                }
+            }
+            h /= 4
+        }
+        return nil
     }
 
     private func extremum(from a: Double, to b: Double, value: (Double) -> Double?) -> Double? {
@@ -154,7 +171,9 @@ nonisolated extension GraphCurve {
         let values = grid.map(difference)
         var results: [GraphPoint] = []
         func record(_ x: Double, scale: Double) {
-            guard let residual = difference(x), abs(residual) <= max(1e-13, scale * 1e-7),
+            // Judge a minimum relative to the nearby values. An absolute
+            // tolerance would turn a tiny positive function into a root.
+            guard let residual = difference(x), abs(residual) <= scale * 1e-8,
                   let hit = point(x), !results.contains(where: { abs(x - $0.x) < step * 1e-5 }) else { return }
             results.append(hit)
         }
@@ -207,37 +226,56 @@ nonisolated extension GraphCurve {
         return results
     }
 
-    /// Adaptive Simpson quadrature with strict depth and work caps. Do not
-    /// fabricate a finite integral across a pole or an undefined interval.
+    // Positive nodes and weights for the embedded Gauss 7 / Kronrod 15
+    // quadrature rule. The two estimates share evaluations. Unlike sampling
+    // on one fixed grid, they won't both miss every crest of a periodic wave.
+    // Standard coefficients: https://www.netlib.org/quadpack/dqk15.f
+    private static let nodes: [(x: Double, gauss: Double, kronrod: Double)] = [
+        (0.9914553711208126, 0,                  0.02293532201052922),
+        (0.9491079123427585, 0.1294849661688697, 0.06309209262997855),
+        (0.8648644233597691, 0,                  0.1047900103222502),
+        (0.7415311855993945, 0.2797053914892767, 0.1406532597155259),
+        (0.5860872354676911, 0,                  0.1690047266392679),
+        (0.4058451513773972, 0.3818300505051189, 0.1903505780647854),
+        (0.2077849550078985, 0,                  0.2044329400752989)
+    ]
+
+    /// Fail closed when samples are undefined or convergence is uncertain.
+    /// Never report an estimate after exceeding the depth or work budget.
     func integral(_ start: Double, _ end: Double) -> Double? {
-        guard spec.mode == .cartesian, start.isFinite, end.isFinite, abs(end - start) <= 2e12 else { return nil }
+        guard spec.mode == .cartesian, start.isFinite, end.isFinite, abs(end - start) <= 2e12,
+              point(start) != nil, point(end) != nil else { return nil }
         if start == end { return 0 }
         if end < start { return integral(end, start).map { -$0 } }
-        var remaining = 32_768
-        func refine(_ l: Double, _ r: Double, _ a: Double, _ b: Double, _ c: Double,
-                    _ tolerance: Double, _ depth: Int) -> Double? {
+        var remaining = 4096
+        func integrate(_ l: Double, _ r: Double, _ tolerance: Double, _ depth: Int) -> Double? {
             remaining -= 1
-            let m = (l + r) / 2
-            guard remaining >= 0, !Task.isCancelled,
-                  let u = point((l + m) / 2)?.y, let v = point((m + r) / 2)?.y else { return nil }
-            let coarse = (r - l) / 6 * (a + 4 * b + c)
-            let fine = (r - l) / 12 * (a + 4 * u + 2 * b + 4 * v + c)
-            let error = (fine - coarse) / 15
-            guard fine.isFinite, error.isFinite else { return nil }
-            if abs(error) <= tolerance + 1e-11 * abs(fine) { return fine + error }
-            guard depth < 22, let first = refine(l, m, a, u, b, tolerance / 2, depth + 1),
-                  let second = refine(m, r, b, v, c, tolerance / 2, depth + 1) else { return nil }
-            return first + second
+            let half = (r - l) / 2, mid = l + half
+            guard remaining >= 0, !Task.isCancelled, mid > l, mid < r,
+                  let center = point(mid)?.y else { return nil }
+            var coarse = 0.4179591836734694 * center
+            var fine = 0.2094821410847278 * center
+            for node in Self.nodes {
+                let offset = half * node.x
+                guard let a = point(mid - offset)?.y, let b = point(mid + offset)?.y else { return nil }
+                coarse += (a + b) * node.gauss
+                fine += (a + b) * node.kronrod
+            }
+            let value = fine * half
+            let error = abs((fine - coarse) * half)
+            guard value.isFinite, error.isFinite else { return nil }
+            if error <= tolerance + 1e-11 * abs(value) { return value }
+            guard depth < 22, let left = integrate(l, mid, tolerance / 2, depth + 1),
+                  let right = integrate(mid, r, tolerance / 2, depth + 1) else { return nil }
+            return left + right
         }
-        var result = 0.0
-        // Seed several panels to avoid aliasing a complete periodic cycle.
-        for i in 0..<17 {
-            let left = start + (end - start) * Double(i) / 17
-            let right = i == 16 ? end : start + (end - start) * Double(i + 1) / 17
-            guard let a = point(left)?.y, let b = point((left + right) / 2)?.y, let c = point(right)?.y,
-                  let term = refine(left, right, a, b, c, 1e-11, 0) else { return nil }
-            result += term
+        var sum = 0.0
+        for i in 0..<8 {
+            let l = start + (end - start) * Double(i) / 8
+            let r = i == 7 ? end : start + (end - start) * Double(i + 1) / 8
+            guard point(l) != nil, let value = integrate(l, r, 1e-12, 0) else { return nil }
+            sum += value
         }
-        return result.isFinite ? result : nil
+        return sum.isFinite ? sum : nil
     }
 }
