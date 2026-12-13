@@ -62,8 +62,10 @@ struct OperationBrowserView: View {
                         .onSubmit { searching = false }
                         .accessibilityIdentifier("SearchCommands")
                     if !query.isEmpty {
-                        Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
-                            .accessibilityLabel("Clear search")
+                        Button { query = "" } label: {
+                            Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                                .frame(width: 44, height: 44).fullControlArea()
+                        }.accessibilityLabel("Clear search")
                     }
                 }
                 .padding(.horizontal, 12).frame(minHeight: 44)
@@ -77,7 +79,7 @@ struct OperationBrowserView: View {
                     }
                 } label: {
                     Image(systemName: category == nil ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
-                        .font(.title2).frame(width: 44, height: 44)
+                        .font(.title2).frame(width: 44, height: 44).fullControlArea()
                 }.accessibilityLabel("Filter by category")
             }
             .padding(.horizontal)
@@ -85,7 +87,7 @@ struct OperationBrowserView: View {
             if let category {
                 Button { self.category = nil } label: {
                     Label(category.rawValue, systemImage: "xmark.circle.fill")
-                        .font(.callout.weight(.medium)).frame(minHeight: 44)
+                        .font(.callout.weight(.medium)).frame(minHeight: 44).fullControlArea()
                 }
             }
             if items.isEmpty {

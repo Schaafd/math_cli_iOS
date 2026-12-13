@@ -74,7 +74,7 @@ struct PlotInspector: View {
                 Spacer(minLength: 4)
                 Button { dismiss() } label: {
                     Image(systemName: "xmark").font(.headline)
-                        .frame(width: 44, height: 44)
+                        .frame(width: 44, height: 44).fullControlArea()
                         .background(.white.opacity(0.1), in: Circle())
                 }
                 .buttonStyle(.plain)
@@ -115,7 +115,7 @@ struct PlotInspector: View {
                     UIAccessibility.post(notification: .announcement, argument: "Sample copied")
                 } label: {
                     Image(systemName: copied ? "checkmark" : "doc.on.doc")
-                        .frame(width: 44, height: 44)
+                        .frame(width: 44, height: 44).fullControlArea()
                 }
                 .accessibilityLabel("Copy sample at full precision")
                 .accessibilityIdentifier("CopySample")
@@ -199,7 +199,7 @@ struct PlotInspector: View {
             if canMove { index += amount }
         } label: {
             Image(systemName: amount < 0 ? "chevron.left" : "chevron.right")
-                .frame(width: 44, height: 44)
+                .frame(width: 44, height: 44).fullControlArea()
                 .background(.white.opacity(0.09), in: Circle())
         }
         .opacity(canMove ? 1 : 0.45)

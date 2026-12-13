@@ -92,10 +92,10 @@ struct CommandCompanion: View {
                     }
                 }
                 Button { model.sheet = .memory } label: {
-                    Label("Notebook memory", systemImage: "tray.full").frame(minHeight: 44)
+                    Label("Notebook memory", systemImage: "tray.full").frame(minHeight: 44).fullControlArea()
                 }
                 Button { model.sheet = .recipes } label: {
-                    Label("Recipes", systemImage: "square.stack.3d.up").frame(minHeight: 44)
+                    Label("Recipes", systemImage: "square.stack.3d.up").frame(minHeight: 44).fullControlArea()
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -120,7 +120,7 @@ struct CommandCompanion: View {
                     .foregroundStyle(.white.opacity(0.83))
             }
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-            .contentShape(Rectangle())
+            .fullControlArea()
         }
         .buttonStyle(.plain)
         .accessibilityHint("Insert at the calculator prompt")
@@ -144,7 +144,7 @@ struct CommandExamples: View {
                         Image(systemName: "arrow.down.left").font(.footnote)
                     }
                     .frame(minHeight: 44)
-                    .contentShape(Rectangle())
+                    .fullControlArea()
                 }
                 .accessibilityHint("Insert example")
             }

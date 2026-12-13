@@ -72,7 +72,7 @@ struct SineStarter: View {
                 .dynamicTypeSize(...DynamicTypeSize.xLarge)
                 .position(x: min(w - 52, w * t + 69), y: max(17, h * 0.54 - amplitude))
             }
-            .contentShape(Rectangle())
+            .fullControlArea()
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Try a plot of sine from minus six to six")

@@ -84,7 +84,7 @@ struct CalculatorKeypad: View {
             VStack(spacing: 6) {
                 HStack {
                     Button { model.openCommands() } label: {
-                        Image(systemName: "square.grid.2x2").frame(width: 44, height: 44)
+                        Image(systemName: "square.grid.2x2").frame(width: 44, height: 44).fullControlArea()
                     }
                     .accessibilityIdentifier("OpenLibrary")
                     .accessibilityLabel("Command library")
@@ -148,7 +148,7 @@ struct CalculatorKeypad: View {
                         .frame(minWidth: 48, minHeight: 36)
                         .background(science ? palette.symbolKey : palette.utilityKey, in: Capsule())
                         .frame(minHeight: 44)
-                        .contentShape(Rectangle())
+                        .fullControlArea()
                 }
                 .accessibilityLabel(workbench ? (science ? "First functions" : "Second functions") :
                                       (science ? "Standard keypad" : "Scientific keypad"))
@@ -173,7 +173,7 @@ struct CalculatorKeypad: View {
                         Text("Library").font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
                     }
                 }
-                .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                .frame(minWidth: 44, minHeight: 44).fullControlArea()
             }
             .accessibilityLabel("Command library")
             .keyboardShortcut("k", modifiers: .command)
@@ -196,7 +196,7 @@ struct CalculatorKeypad: View {
             if extended {
                 Spacer(minLength: 0)
                 Button(action: onType) {
-                    Label("Type", systemImage: "keyboard").frame(minWidth: 44, minHeight: 44)
+                    Label("Type", systemImage: "keyboard").frame(minWidth: 44, minHeight: 44).fullControlArea()
                 }
             }
         }
@@ -212,7 +212,7 @@ struct CalculatorKeypad: View {
                 .font(.system(key == "ans" ? .headline : .title3, design: .rounded, weight: .medium))
                 .foregroundStyle(palette.quiet)
                 .frame(minWidth: 44, minHeight: 44)
-                .contentShape(Rectangle())
+                .fullControlArea()
         }
         .accessibilityLabel(label)
         .accessibilityIdentifier("Key." + key)
@@ -261,7 +261,7 @@ struct CalculatorKeypad: View {
             }
             .dynamicTypeSize(...DynamicTypeSize.accessibility1)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .contentShape(Rectangle())
+            .fullControlArea()
         }
         .buttonStyle(CalculatorKeyStyle(role: style, palette: palette,
                                         radius: max(13, min(22, rowHeight * 0.31))))

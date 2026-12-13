@@ -164,8 +164,8 @@ struct CalculatorView: View {
                         Image(systemName: "chevron.down").font(.caption2.bold()).foregroundStyle(palette.glow)
                     }
                 }
-                .frame(minHeight: 44)
-                .contentShape(Rectangle())
+                .frame(minWidth: 44, minHeight: 44)
+                .fullControlArea()
             }
             .accessibilityLabel("Notebooks")
             .accessibilityValue(sessions.currentSession?.name ?? "")
@@ -175,7 +175,7 @@ struct CalculatorView: View {
                 Menu {
                     Button { model.sheet = .history } label: { Label("History", systemImage: "clock.arrow.circlepath") }
                     Button { model.sheet = .settings } label: { Label("Settings", systemImage: "slider.horizontal.3") }
-                } label: { Image(systemName: "ellipsis.circle").frame(width: 44, height: 44) }
+                } label: { Image(systemName: "ellipsis.circle").frame(width: 44, height: 44).fullControlArea() }
                     .accessibilityLabel("History and settings")
             } else {
                 historyAndSettings
@@ -190,13 +190,13 @@ struct CalculatorView: View {
     private var historyAndSettings: some View {
         HStack(spacing: 0) {
             Button { model.sheet = .history } label: {
-                Image(systemName: "clock.arrow.circlepath").frame(width: 44, height: 44)
+                Image(systemName: "clock.arrow.circlepath").frame(width: 44, height: 44).fullControlArea()
             }
             .accessibilityLabel("History and bookmarks")
             .keyboardShortcut("y", modifiers: .command)
             .accessibilityIdentifier("History")
             Button { model.sheet = .settings } label: {
-                Image(systemName: "slider.horizontal.3").frame(width: 44, height: 44)
+                Image(systemName: "slider.horizontal.3").frame(width: 44, height: 44).fullControlArea()
             }
             .accessibilityLabel("Settings")
             .keyboardShortcut(",", modifiers: .command)
@@ -220,7 +220,7 @@ struct CalculatorView: View {
                     Image(systemName: "chevron.right").font(.caption)
                 }
                 .foregroundStyle(palette.error)
-                .frame(minHeight: 36)
+                .frame(minHeight: 44).fullControlArea()
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("CalculationError")
@@ -240,7 +240,7 @@ struct CalculatorView: View {
                 } else if let latest, number != nil {
                     Button { model.use(latest.command) } label: {
                         Text(latest.command).font(.system(.body, design: .monospaced))
-                            .truncationMode(.middle).frame(minWidth: 44, minHeight: 44, alignment: .trailing)
+                            .truncationMode(.middle).frame(minWidth: 44, minHeight: 44, alignment: .trailing).fullControlArea()
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Edit " + latest.command)
@@ -261,7 +261,7 @@ struct CalculatorView: View {
                 Button { typing.toggle() } label: {
                     Image(systemName: typing ? "keyboard.chevron.compact.down" : "keyboard")
                         .font(.system(size: typeSize.isAccessibilitySize ? 25 : 20, weight: .medium))
-                        .frame(width: 46, height: 46)
+                        .frame(width: 46, height: 46).fullControlArea()
                 }
                 .accessibilityLabel(typing ? "Show keypad" : "Type a command")
                 .keyboardShortcut("l", modifiers: .command)
@@ -274,14 +274,14 @@ struct CalculatorView: View {
                         UIAccessibility.post(notification: .announcement, argument: "Result copied")
                     } label: {
                         Image(systemName: model.copied ? "checkmark" : "doc.on.doc")
-                            .frame(width: 46, height: 46)
+                            .frame(width: 46, height: 46).fullControlArea()
                     }
                     .accessibilityIdentifier("CopyLatest")
                     .accessibilityLabel("Copy full result")
                     Button { model.history.toggleBookmark(latest) } label: {
                         Image(systemName: latest.isBookmarked ? "bookmark.fill" : "bookmark")
                             .foregroundStyle(latest.isBookmarked ? palette.highlight : .white)
-                            .frame(width: 46, height: 46)
+                            .frame(width: 46, height: 46).fullControlArea()
                     }
                     .accessibilityIdentifier("BookmarkLatest")
                     .accessibilityLabel(latest.isBookmarked ? "Remove bookmark" : "Bookmark result")
@@ -304,6 +304,8 @@ struct CalculatorView: View {
                     .focused($typing)
                     .onSubmit(submit)
                     .foregroundStyle(typing ? palette.readout(color) : Color.clear)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .fullControlArea()
                     .accessibilityLabel("Expression or command")
                     .accessibilityIdentifier("CalculatorInput")
                 if !typing && !model.input.isEmpty {
@@ -323,7 +325,7 @@ struct CalculatorView: View {
                                 .animation(reduceMotion ? nil : .smooth(duration: 0.2), value: number)
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.37)
-                                .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
+                                .frame(minWidth: 44, minHeight: 44, alignment: .trailing).fullControlArea()
                                 .foregroundStyle(palette.readout(color))
                         }
                         .buttonStyle(.plain)
@@ -344,7 +346,7 @@ struct CalculatorView: View {
             if typing {
                 Button(action: submit) {
                     Image(systemName: "arrow.up").font(.headline.bold())
-                        .frame(width: 44, height: 44)
+                        .frame(width: 44, height: 44).fullControlArea()
                         .background(palette.highlight, in: Circle())
                         .foregroundStyle(Color(rgb: 0x182126))
                 }
@@ -422,7 +424,7 @@ private struct SuggestionStyle: ButtonStyle {
         configuration.label
             .lineLimit(1)
             .font(.system(.callout, design: .monospaced, weight: .medium))
-            .padding(.horizontal, 11).frame(minWidth: 44, minHeight: 44)
+            .padding(.horizontal, 11).frame(minWidth: 44, minHeight: 44).fullControlArea()
             .foregroundStyle(palette.glow)
             .background(.white.opacity(configuration.isPressed ? 0.2 : 0.09), in: RoundedRectangle(cornerRadius: 13))
     }
@@ -513,7 +515,7 @@ private struct TapeView: View {
             }
             .lineLimit(1)
             .frame(minHeight: 44)
-            .contentShape(Rectangle())
+            .fullControlArea()
         }
         .buttonStyle(.plain)
         .accessibilityLabel(entry.command + ", result " + String(displayed.prefix(250)))
@@ -540,7 +542,7 @@ private struct TapeView: View {
                 .lineLimit(1)
                 ResultChart(graph: graph, miniature: true).allowsHitTesting(false)
             }
-            .contentShape(Rectangle())
+            .fullControlArea()
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Inspect " + graph.summary)

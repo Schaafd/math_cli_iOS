@@ -103,7 +103,7 @@ struct NotebookList: View {
                             .font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 0)
-                }.contentShape(Rectangle())
+                }.fullControlArea()
             }
             .buttonStyle(.plain)
             .accessibilityAddTraits(active ? [.isSelected] : [])
@@ -120,7 +120,7 @@ struct NotebookList: View {
                 }
                 Button(role: .destructive) { deleting = session } label: { Label("Delete", systemImage: "trash") }
             } label: {
-                Image(systemName: "ellipsis.circle").font(.title3).frame(width: 44, height: 44)
+                Image(systemName: "ellipsis.circle").font(.title3).frame(width: 44, height: 44).fullControlArea()
             }
             .accessibilityLabel("Options for " + session.name)
         }.padding(.vertical, 4)

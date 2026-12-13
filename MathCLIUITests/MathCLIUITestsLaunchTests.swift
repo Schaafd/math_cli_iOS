@@ -3,7 +3,18 @@ import XCTest
 final class MathCLIUITestsLaunchTests: XCTestCase {
     @MainActor
     private func audit(_ app: XCUIApplication) throws {
-        // Keep issue details in the text log as well as in the result bundle.
+        // Finish every audit, including after an issue. All reported issues
+        // still fail the test. Print enough detail to fix them together.
+        let previous = continueAfterFailure
+        continueAfterFailure = true
+        defer { continueAfterFailure = previous }
+        for name in ["History", "Settings", "Keyboard", "ExecuteButton", "OpenLibrary"] {
+            let button = app.buttons[name].firstMatch
+            let frame = button.frame
+            XCTAssertGreaterThanOrEqual(frame.width, 44, name)
+            XCTAssertGreaterThanOrEqual(frame.height, 44, name)
+            XCTAssertTrue(button.isHittable, name)
+        }
         try app.performAccessibilityAudit(for: [.hitRegion, .sufficientElementDescription, .textClipped, .contrast]) { issue in
             print("Accessibility audit: \(issue.detailedDescription) — \(issue.element?.debugDescription ?? "No matching element")")
             return false

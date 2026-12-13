@@ -209,3 +209,12 @@ struct MathMark: View {
         .accessibilityHidden(true)
     }
 }
+
+extension View {
+    /// A plain button with a framed SF Symbol can otherwise expose just the
+    /// glyph bounds to touch, Switch Control and VoiceOver. Apply to its label
+    /// after layout so touch and accessibility share the same full rectangle.
+    func fullControlArea() -> some View {
+        contentShape([.interaction, .accessibility], Rectangle())
+    }
+}

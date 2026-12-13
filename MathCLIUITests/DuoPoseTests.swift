@@ -24,6 +24,12 @@ final class DuoPoseTests: XCTestCase {
         XCTAssertEqual(field.value as? String, draft, file: file, line: line)
         XCTAssertTrue(app.buttons["ExecuteButton"].isHittable, file: file, line: line)
 
+        captureWindow(window, name: name, wide: wide, file: file, line: line)
+    }
+
+    @MainActor
+    private func captureWindow(_ window: XCUIElement, name: String, wide: Bool = true,
+                               file: StaticString = #filePath, line: UInt = #line) {
         // XCUIScreen.main stays on the exterior when the inner panel is lit.
         // Capture the resolved window so the image follows the calculator.
         let shot = window.screenshot()
@@ -57,12 +63,39 @@ final class DuoPoseTests: XCTestCase {
         hit(app, "Key.9")
         try pose(125)
         verifyDisplay(app, wide: true, draft: "7+9", name: "33-partial")
+        let window = app.windows.firstMatch
+        let field = app.textFields["CalculatorInput"]
+        let seven = app.buttons["Key.7"]
+        let book = window.frame
+        print("Duo book: \(book) field \(field.frame) keys \(seven.frame)")
+        XCTAssertGreaterThan(book.width, book.height)
+        XCTAssertLessThan(field.frame.maxX, book.midX)
+        XCTAssertGreaterThan(seven.frame.minX, book.midX)
+
+        // Opening the inner display already rotates its interface to
+        // landscape. Synchronize the simulated *device* with that orientation,
+        // then rotate to portrait while the hinge remains at 125 degrees.
         XCUIDevice.shared.orientation = .landscapeLeft
-        RunLoop.current.run(until: Date().addingTimeInterval(2))
+        XCUIDevice.shared.orientation = .portrait
+        RunLoop.current.run(until: Date().addingTimeInterval(3))
         verifyDisplay(app, wide: true, draft: "7+9", name: "34-rotated")
+        let tabletop = window.frame
+        print("Duo tabletop: \(tabletop) field \(field.frame) keys \(seven.frame)")
+        XCTAssertGreaterThan(tabletop.height, tabletop.width)
+        XCTAssertLessThan(field.frame.maxY, tabletop.midY)
+        XCTAssertGreaterThan(seven.frame.minY, tabletop.midY)
+
+        hit(app, "Keyboard")
+        let tip = app.buttons["Continue"].firstMatch
+        if tip.waitForExistence(timeout: 2), tip.isHittable { tip.tap() }
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(field.isHittable)
+        XCTAssertEqual(field.value as? String, "7+9")
+        captureWindow(window, name: "40-duo-typing")
+        hit(app, "Keyboard")
+        XCTAssertTrue(seven.waitForExistence(timeout: 10))
         hit(app, "Key.×")
         hit(app, "Key.2")
-        XCUIDevice.shared.orientation = .portrait
         try pose(0)
         verifyDisplay(app, wide: false, draft: "7+9×2", name: "35-refolded")
         hit(app, "ExecuteButton")

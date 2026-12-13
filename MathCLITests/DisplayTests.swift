@@ -33,6 +33,41 @@ final class DisplayTests: XCTestCase {
         }
     }
 
+    func testKeyAndControlContrastInEveryPalette() {
+        func luminance(_ color: Color, over base: Color, white: Double = 0) -> Double {
+            let v = color.resolve(in: EnvironmentValues()), b = base.resolve(in: EnvironmentValues())
+            func channel(_ component: Float, _ background: Float) -> Double {
+                let source = component * v.opacity + background * (1 - v.opacity)
+                let n = Double(source) * (1 - white) + white
+                return n <= 0.04045 ? n / 12.92 : pow((n + 0.055) / 1.055, 2.4)
+            }
+            return 0.2126 * channel(v.red, b.red) + 0.7152 * channel(v.green, b.green) +
+                   0.0722 * channel(v.blue, b.blue)
+        }
+        for theme in MathCLITheme.allCases {
+            for scheme in [ColorScheme.light, ColorScheme.dark] {
+                let p = theme.palette(scheme)
+                func check(_ role: String, _ ink: Color, _ face: Color, wash: Double = 0) {
+                    let a = luminance(ink, over: p.deck), b = luminance(face, over: p.deck, white: wash)
+                    let ratio = (max(a, b) + 0.05) / (min(a, b) + 0.05)
+                    XCTAssertGreaterThanOrEqual(ratio, 4.5, "\(theme) \(scheme) \(role)")
+                }
+                // Check both ends of each key's subtle highlight gradient.
+                for wash in [0.0, p.night ? 0.04 : 0.16] {
+                    check("digit", p.digit, p.key, wash: wash)
+                    check("operator", p.tint, p.symbolKey, wash: wash)
+                    check("utility", p.quiet, p.utilityKey, wash: wash)
+                    check("function", p.tint, p.utilityKey, wash: wash)
+                    check("equals", Color(rgb: 0x192023), p.highlight, wash: wash)
+                }
+                check("quick", p.quiet, p.deck)
+                check("title", p.glow, p.top)
+                check("library", p.tint, p.deck)
+                check("error", p.error, p.top)
+            }
+        }
+    }
+
     func testSizeClassesAndReservedRegions() {
         let size = CGSize(width: 844, height: 652)
         let center = CGRect(x: 410, y: 0, width: 24, height: size.height)
