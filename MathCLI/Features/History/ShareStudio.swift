@@ -405,6 +405,7 @@ private struct PageProof: Identifiable {
 
 /// The full-size proof always uses the same pixels that go to the PNG destination.
 private struct PaperLoupe: View {
+    @Environment(\.palette) private var palette
     let proof: PageProof
     @State private var scale: CGFloat = 1
     @GestureState private var pinch: CGFloat = 1
@@ -449,6 +450,10 @@ private struct PaperLoupe: View {
                 .labelStyle(.iconOnly).buttonStyle(.bordered).controlSize(.large)
                 .padding(.vertical, 10).frame(maxWidth: .infinity).background(.regularMaterial)
             }
-        }.preferredColorScheme(.dark)
+        }
+        // The proof always sits on black, even if the surrounding sheet uses
+        // a light finish with a dark accent.
+        .tint(palette.glow)
+        .preferredColorScheme(.dark)
     }
 }

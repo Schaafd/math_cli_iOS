@@ -144,7 +144,7 @@ final class WorkspaceFlowTests: XCTestCase {
 
 final class ShareFlowTests: XCTestCase {
     @MainActor
-    func testHistoryToPaperAndText() {
+    func testHistoryToPaperAndText() throws {
         let app = launchCalculator()
         for key in ["7", "+", "9", "×", "2"] { hit(app, "Key." + key) }
         hit(app, "ExecuteButton")
@@ -160,6 +160,7 @@ final class ShareFlowTests: XCTestCase {
         hit(app, "ZoomIn")
         hit(app, "ResetZoom")
         capture("45-proof")
+        try app.performAccessibilityAudit(for: [.contrast])
         hit(app, "CloseProof")
         hit(app, "ChooseRows")
         hit(app, "SelectAllRows")

@@ -2,14 +2,36 @@ import XCTest
 
 final class MathCLIUITests: XCTestCase {
     @MainActor
-    func testCommandsTypingAndBookmarks() {
-        let app = launchCalculator()
+    private func chooseLibraryPage(_ name: String, in app: XCUIApplication,
+                                   file: StaticString = #filePath, line: UInt = #line) {
+        // Query the picker directly. An app-wide button query also snapshots
+        // every command in the library before synthesizing the tap.
+        let page = app.segmentedControls.firstMatch.buttons[name].firstMatch
+        XCTAssertTrue(page.waitForExistence(timeout: 10), name, file: file, line: line)
+        page.tap()
+    }
+
+    @MainActor
+    private func promptForTyping(in app: XCUIApplication) -> XCUIElement {
         hit(app, "Keyboard")
-        let field = app.textFields["CalculatorInput"]
         // The system presents the first-use keyboard tip outside the
         // keyboard accessibility subtree on some simulator images.
         let keyboardTip = app.buttons["Continue"].firstMatch
         if keyboardTip.waitForExistence(timeout: 2), keyboardTip.isHittable { keyboardTip.tap() }
+        // The first keyboard can still be animating on a fresh simulator.
+        // Confirm the prompt is on screen and explicitly focus it before typing.
+        let field = app.textFields["CalculatorInput"]
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        XCTAssertTrue(field.isHittable)
+        XCTAssertEqual(app.buttons["Keyboard"].label, "Show keypad")
+        field.tap()
+        return field
+    }
+
+    @MainActor
+    func testCommandsTypingAndBookmarks() {
+        let app = launchCalculator()
+        let field = promptForTyping(in: app)
         let command = "add 2 3 | multiply 4"
         field.typeText(command)
         let typed = expectation(for: NSPredicate(format: "value == %@", command), evaluatedWith: field)
@@ -37,10 +59,7 @@ final class MathCLIUITests: XCTestCase {
     @MainActor
     func testKeyboardShortcutsEditTheSelection() {
         let app = launchCalculator()
-        hit(app, "Keyboard")
-        let field = app.textFields["CalculatorInput"]
-        let tip = app.buttons["Continue"].firstMatch
-        if tip.waitForExistence(timeout: 2), tip.isHittable { tip.tap() }
+        let field = promptForTyping(in: app)
         field.typeText("144")
         let typed = expectation(for: NSPredicate(format: "value == %@", "144"), evaluatedWith: field)
         wait(for: [typed], timeout: 10)
@@ -94,7 +113,7 @@ final class MathCLIUITests: XCTestCase {
     func testFreeGuidedCalculationAndLockedPack() {
         let app = launchCalculator()
         hit(app, "OpenLibrary")
-        hit(app, "Recipes")
+        chooseLibraryPage("Recipes", in: app)
         XCTAssertTrue(app.buttons["NewRecipe"].waitForExistence(timeout: 6))
         capture("18-packs")
         hit(app, "Pack.Everyday")
@@ -117,7 +136,7 @@ final class MathCLIUITests: XCTestCase {
         XCTAssertTrue(answer.waitForExistence(timeout: 6))
         XCTAssertTrue(answer.label.contains("21"))
         hit(app, "OpenLibrary")
-        hit(app, "Recipes")
+        chooseLibraryPage("Recipes", in: app)
         hit(app, "Pack.Geometry")
         XCTAssertTrue(app.staticTexts["PlanHeading"].waitForExistence(timeout: 8))
         XCTAssertFalse(app.buttons["ApplyRecipe"].exists)
@@ -127,7 +146,7 @@ final class MathCLIUITests: XCTestCase {
     func testSaveAndUseAPersonalRecipe() {
         let app = launchCalculator()
         hit(app, "OpenLibrary")
-        hit(app, "Recipes")
+        chooseLibraryPage("Recipes", in: app)
         hit(app, "NewRecipe")
         let name = app.textFields["RecipeName"]
         XCTAssertTrue(name.waitForExistence(timeout: 7))
@@ -182,7 +201,7 @@ final class MathCLIUITests: XCTestCase {
         wait(for: [confirmation], timeout: 10)
         hit(app, "CloseSheet")
         hit(app, "OpenLibrary")
-        hit(app, "Memory")
+        chooseLibraryPage("Memory", in: app)
         let row = app.buttons["Variable.cost"].firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 8))
         XCTAssertTrue(row.label.contains("cost") && row.label.contains("7"), row.label)
@@ -207,7 +226,7 @@ final class MathCLIUITests: XCTestCase {
     func testSampleDataIsAvailableFromMemory() {
         let app = launchCalculator()
         hit(app, "OpenLibrary")
-        hit(app, "Memory")
+        chooseLibraryPage("Memory", in: app)
         hit(app, "SampleTable")
         XCTAssertTrue(app.buttons["Table.measures"].waitForExistence(timeout: 6))
         capture("24-memory")
