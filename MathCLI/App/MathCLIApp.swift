@@ -149,7 +149,7 @@ struct ContentView: View {
         switch destination {
         case .graph: model.graphing = true
         case .scientific: panel = CalculatorInputPanel.scientific.rawValue
-        case .library(let name): model.openCommands(name)
+        case .library(let name): model.sheet = .reference(name)
         }
     }
 
@@ -211,6 +211,7 @@ struct ContentView: View {
                         case .history: HistoryView()
                         case .settings: SettingsView()
                         case .commands: OperationBrowserView()
+                        case .reference(let name): OperationBrowserView(reference: name)
                         case .memory: MemoryView().navigationTitle("Memory")
                         case .recipes: RecipesView().navigationTitle("Recipes")
                         case .pro: UpgradeView()

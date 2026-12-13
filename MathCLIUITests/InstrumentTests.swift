@@ -6,12 +6,14 @@ final class InstrumentTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-UITestMode", "-UITestDiscovery", "command.mean"]
         app.launch()
-        let search = app.textFields["SearchCommands"]
-        XCTAssertTrue(search.waitForExistence(timeout: 15))
-        XCTAssertEqual(search.value as? String, "mean")
+        XCTAssertTrue(app.navigationBars["mean"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.buttons["InsertCommand"].exists)
+        XCTAssertTrue(app.buttons["UseExample"].exists)
+        XCTAssertFalse(app.textFields["SearchCommands"].exists)
         capture("61-spotlight-mean")
-        hit(app, "CloseSheet")
+        hit(app, "UseExample")
         XCTAssertTrue(app.textFields["CalculatorInput"].waitForExistence(timeout: 8))
+        XCTAssertEqual(app.textFields["CalculatorInput"].value as? String, "mean 2 4 4 6 9")
         XCTAssertFalse(app.buttons["LatestResult"].exists)
     }
 
@@ -34,6 +36,11 @@ final class InstrumentTests: XCTestCase {
         }
         hit(app, "SystemActions")
         XCTAssertTrue(app.navigationBars["System actions"].waitForExistence(timeout: 8))
+        let answer = app.staticTexts["SiriExampleAnswer"].firstMatch
+        XCTAssertTrue(answer.waitForExistence(timeout: 8))
+        XCTAssertEqual(answer.label, "Result 120")
+        hit(app, "NextSiriExample")
+        XCTAssertEqual(answer.label, "Result 0.5")
         capture("62-system-actions")
     }
 

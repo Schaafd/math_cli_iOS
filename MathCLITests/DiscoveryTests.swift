@@ -39,6 +39,38 @@ final class DiscoveryTests: XCTestCase {
         }
     }
 
+    func testSpokenNumbersAreWholePhrasesAndFactorialsKeepTheirMeaning() throws {
+        XCTAssertEqual(try QuickMath.spokenExamples.map { try QuickMath.answer($0) }, ["120", "0.5", "60", "5"])
+        let examples = [
+            ("What's 5!", "120"), ("What is five factorial?", "120"),
+            ("factorial of six", "720"), ("5! + 2", "122"), ("What’s 3 plus 4!?", "27"),
+            ("twenty-five times four", "100"), ("How much is thirty one minus eleven?", "20"),
+            ("one hundred and five divided by five", "21"),
+            ("one thousand two hundred divided by sixty", "20"),
+            ("two million fifty thousand minus fifty thousand", "2000000"),
+            ("twelve point five percent of eighty", "10"), ("three point zero five times ten", "30.5"),
+            ("one half plus one half", "1"), ("three quarters of eighty", "60"),
+            ("5-2 quarters", "4.5"), ("5+1 half", "5.5"), ("2 times -3 halves", "-3"),
+            ("15% off 200", "170"), ("1,200 plus 18", "1218"),
+            ("sum of thirty, thirty and forty", "100"),
+            ("average of twenty-four, thirty and thirty-six", "30"),
+            ("square root of one hundred forty-four", "12"),
+            ("sine of thirty degrees", "0.5"), ("the cosine of sixty degrees", "0.5"),
+            ("convert thirty two degrees Fahrenheit to Celsius", "0"),
+            ("seven feet to inches", "84"), ("convert 18 inches to feet", "1.5"),
+            ("convert 180 degrees to radians", "3.14159265358979")
+        ]
+        for (phrase, expected) in examples {
+            XCTAssertEqual(try? QuickMath.answer(phrase), expected, phrase)
+        }
+        for phrase in ["one two plus three", "two hundred hundred", "one thousand thousand",
+                       "five point", "one point two point five", "1,20 plus 2", "0 plus 4 feet",
+                       "convert five feet to seconds", "four plus forty | run foo",
+                       "one hundred and fifteen percent of ans", "five factorial minus secret"] {
+            XCTAssertThrowsError(try QuickMath.answer(phrase))
+        }
+    }
+
     func testSpotlightHasPublicMetadataAndStrictRoundTripsOnly() throws {
         let cards = MathDiscovery.cards
         XCTAssertEqual(cards.count, OperationRegistry.shared.count + 2)

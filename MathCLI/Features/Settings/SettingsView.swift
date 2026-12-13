@@ -449,18 +449,66 @@ struct UpgradeView: View {
 }
 
 private struct SystemActionsView: View {
-    @State private var showTip = true
+    @Environment(\.palette) private var palette
+    @State private var example = 0
     @State private var refreshing = false
     @State private var status: String?
+
+    private var exampleCard: some View {
+        let phrase = QuickMath.spokenExamples[example]
+        let answer = (try? QuickMath.answer(phrase)) ?? "—"
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Label("Ask Siri", systemImage: "waveform").font(.headline)
+                Spacer()
+                Text("\(example + 1) of \(QuickMath.spokenExamples.count)").font(.subheadline.monospacedDigit())
+            }.foregroundStyle(palette.glow)
+            Text("“Calculate with Math CLI”").font(.title3.bold()).fixedSize(horizontal: false, vertical: true)
+            Label("“\(phrase)”", systemImage: "arrow.turn.down.right")
+                .fixedSize(horizontal: false, vertical: true)
+            ViewThatFits(in: .horizontal) {
+                HStack { exampleAnswer(answer); Spacer(minLength: 12); nextExample }
+                VStack(alignment: .leading, spacing: 10) { exampleAnswer(answer); nextExample }
+            }
+        }
+        .foregroundStyle(.white)
+        .padding(20)
+        .accessibilityElement(children: .contain)
+        .listRowInsets(EdgeInsets())
+        .listRowBackground(palette.screen)
+    }
+
+    private func exampleAnswer(_ answer: String) -> some View {
+        Text(answer)
+            .font(.system(.largeTitle, design: .rounded, weight: .semibold))
+            .monospacedDigit().fixedSize()
+            .accessibilityLabel("Result \(answer)")
+            .accessibilityIdentifier("SiriExampleAnswer")
+    }
+
+    private var nextExample: some View {
+        Button {
+            example = (example + 1) % QuickMath.spokenExamples.count
+        } label: {
+            HStack(spacing: 6) {
+                Text("Next example")
+                Image(systemName: "arrow.right")
+            }
+            .font(.subheadline.weight(.medium))
+            .padding(.horizontal, 14).frame(minHeight: 44)
+            .controlGlass(responsive: true)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("NextSiriExample")
+    }
 
     var body: some View {
         List {
             Section {
-                SiriTipView(intent: CalculateWithMath(), isVisible: $showTip)
-                Text("Say “Calculate with Math CLI,” then try “15 times 8” or “25 percent of 160”.")
-                Text("Or say “Open graphs in Math CLI” to continue your last graph.")
+                exampleCard
+                Text("Say “Open graphs in Math CLI” to continue your last graph.")
                 ShortcutsLink()
-            } header: { Text("Siri and Shortcuts") } footer: {
+            } footer: {
                 Text("Add an action to a shortcut, then use it from the Home Screen, the share sheet or a supported Action button. Calculations use a blank workspace and leave your notebook alone.")
             }
             Section {

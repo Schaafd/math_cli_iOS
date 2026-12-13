@@ -47,7 +47,7 @@ struct MathCLIQuick: App {
             }
             guard OperationRegistry.shared.references.count == 307, cards.count == 309,
                   MathAppShortcuts.appShortcuts.count == 5,
-                  (try? QuickMath.answer("15 times 8")) == "120",
+                  (try? QuickMath.spokenExamples.map { try QuickMath.answer($0) }) == ["120", "0.5", "60", "5"],
                   (try? GraphCurve(CurveSpec(expression: "x^2")).point(3)?.y) == 9,
                   QuickServices.transform("sqrt(81)", format: false) == "9",
                   QuickServices.transform("pi*x^2", format: true)?.contains("π") == true,

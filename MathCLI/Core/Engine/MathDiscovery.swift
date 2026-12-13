@@ -4,6 +4,10 @@ import Observation
 /// A shortcut gets the same bounded, side-effect-free pass as a live preview,
 /// with neither the current answer nor any notebook attached.
 enum QuickMath {
+    static let spokenExamples = [
+        "15 times 8", "Sine of thirty degrees", "Three quarters of eighty", "Mean of 2, 4 and 9"
+    ]
+
     enum Problem: LocalizedError {
         case invalid, missing
         var errorDescription: String? {
@@ -27,33 +31,37 @@ enum QuickMath {
     }
 
     private static func dictation(_ input: String) -> String {
-        let words = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine",
-                     "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen",
-                     "eighteen", "nineteen", "twenty"]
         var text = input.lowercased().split(whereSeparator: \.isWhitespace).joined(separator: " ")
-        text = text.trimmingCharacters(in: CharacterSet(charactersIn: "?!"))
-        for prefix in ["what is ", "what’s ", "what's ", "calculate "] where text.hasPrefix(prefix) {
+        // Keep ! even at the end of a question. It's the factorial operator.
+        if text.last == "?" { text.removeLast() }
+        for prefix in ["what is ", "what’s ", "what's ", "how much is ", "calculate "] where text.hasPrefix(prefix) {
             text.removeFirst(prefix.count)
             break
         }
         if text.last == "." { text.removeLast() }
-        text = text.split(separator: " ").map { token -> String in
-            let suffix = token.hasSuffix(",") ? "," : ""
-            if let number = words.firstIndex(of: String(token.dropLast(suffix.count))) {
-                return String(number) + suffix
-            }
-            return String(token)
-        }.joined(separator: " ").replacingOccurrences(of: "negative ", with: "-")
+        text = SpokenNumbers.normalize(text).replacingOccurrences(of: "negative ", with: "-")
         let number = #"([−+-]?(?:\d+(?:\.\d*)?|\.\d+))"#
         func replace(_ pattern: String, _ output: String) {
             text = text.replacingOccurrences(of: "^" + pattern + "$", with: output, options: .regularExpression)
         }
         replace(number + #"\s*(?:percent|%) of "# + number, "($1/100)*$2")
+        replace(number + #"\s*(?:percent|%) off "# + number, "(1-$1/100)*$2")
+        replace("(?:the )?factorial of " + number, "factorial($1)")
+        replace(number + " factorial", "factorial($1)")
+        for (label, divisor) in [("half|halves", 2), ("quarters?", 4)] {
+            let phrase = number + " (?:" + label + ")"
+            replace(phrase + " of " + number, "($1/\(divisor))*$2")
+            // In "5-2 quarters" the minus belongs to the surrounding
+            // expression. Wrapping it with the numerator would multiply.
+            let numerator = #"(?<![\w.])(\d+(?:\.\d*)?|\.\d+)"#
+            text = text.replacingOccurrences(of: numerator + " (?:" + label + #")\b"#,
+                                             with: "($1/\(divisor))", options: .regularExpression)
+        }
         replace(number + #"\s*x\s*"# + number, "$1*$2")
         replace("(?:the )?square root of " + number, "sqrt($1)")
         replace("(?:the )?cube root of " + number, "cbrt($1)")
         for (name, command) in [("sin(?:e)?", "sin"), ("cos(?:ine)?", "cos"), ("tan(?:gent)?", "tan")] {
-            let phrase = name + "(?: of)? " + number
+            let phrase = "(?:the )?" + name + "(?: of)? " + number
             replace(phrase + #"\s*(?:degrees?|°)"#, command + "(to_radians($1))")
             replace(phrase + "(?: radians?)?", command + "($1)")
         }
@@ -67,14 +75,20 @@ enum QuickMath {
             return (name == "average" ? "mean" : name) + " " + list.joined(separator: " ")
         }
         if text.contains(" to "), !text.contains(" to the power of ") {
+            replace("(?:convert )?" + number + #"\s*(?:degrees?|°) to radians?"#, "to_radians($1)")
+            replace("(?:convert )?" + number + #" radians? to (?:degrees?|°)"#, "to_degrees($1)")
             let units = ["°c": "celsius", "°f": "fahrenheit", "kg": "kilograms", "lb": "pounds",
-                         "lbs": "pounds", "ft": "feet", "m": "meters", "mi": "miles", "km": "kilometers"]
+                         "lbs": "pounds", "ft": "feet", "m": "meters", "mi": "miles", "km": "kilometers",
+                         "in": "inches", "cm": "centimeters", "foot": "feet", "inch": "inches",
+                         "kilogram": "kilograms", "pound": "pounds", "mile": "miles", "meter": "meters"]
             let parts = text.replacingOccurrences(of: " degrees ", with: " ")
                 .replacingOccurrences(of: "°", with: " °").split(separator: " ").map(String.init)
             let conversion = parts.dropFirst(parts.first == "convert" ? 1 : 0)
             if conversion.count == 4, let n = conversion.first, Double(n)?.isFinite == true,
                conversion.dropFirst(2).first == "to", let from = conversion.dropFirst().first, let to = conversion.last {
                 let key = (units[from] ?? from) + "_to_" + (units[to] ?? to)
+                if key == "feet_to_inches" { return n + "*12" }
+                if key == "inches_to_feet" { return n + "/12" }
                 if OperationRegistry.shared.getOperation(name: key)?.category == .conversions { return key + " " + n }
             }
         }
@@ -93,6 +107,86 @@ enum QuickMath {
               let item = catalog.libraryMatches(name).first else { throw Problem.missing }
         guard let reference = catalog.references[item.name] else { return "\(item.name) · \(item.help)" }
         return "\(reference.usage)\n\(reference.help)\nTry \(reference.example)"
+    }
+}
+
+/// English dictation may send "twenty five", "twenty-five" or "25".
+/// Consume a complete number, keeping list punctuation and unknown words
+/// for the calculator to validate. Never pass through a partial conversion.
+private enum SpokenNumbers {
+    static let small = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine",
+                        "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen",
+                        "seventeen", "eighteen", "nineteen"]
+    static let tens = ["twenty": 20, "thirty": 30, "forty": 40, "fifty": 50,
+                       "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90]
+    static let scales = ["billion": 1_000_000_000, "million": 1_000_000, "thousand": 1_000]
+
+    static func normalize(_ text: String) -> String {
+        var tokens = [String]()
+        for part in text.split(separator: " ") {
+            let suffix = part.last == "," || part.last == "!"
+            let raw = String(suffix ? part.dropLast() : part)
+            if raw.contains(","), raw.range(of: #"^[+\-−]?\d{1,3}(,\d{3})+(\.\d+)?$"#,
+                                           options: .regularExpression) != nil {
+                tokens.append(raw.replacingOccurrences(of: ",", with: ""))
+            } else if let first = raw.first, first.isLetter {
+                let pair = raw.components(separatedBy: CharacterSet(charactersIn: "-‐‑"))
+                if pair.count == 2, tens[pair[0]] != nil,
+                   let unit = small.firstIndex(of: pair[1]), (1...9).contains(unit) {
+                    tokens.append(contentsOf: pair)
+                } else { tokens.append(raw) }
+            } else if !raw.isEmpty { tokens.append(raw) }
+            if suffix, let mark = part.last { tokens.append(String(mark)) }
+        }
+        var words = tokens[...], result = [String]()
+        func belowHundred() -> Int? {
+            guard let word = words.first else { return nil }
+            if let n = small.firstIndex(of: word) { words.removeFirst(); return n }
+            guard let n = tens[word] else { return nil }
+            words.removeFirst()
+            if let digit = words.first, let u = small.firstIndex(of: digit), (1...9).contains(u) {
+                words.removeFirst()
+                return n + u
+            }
+            return n
+        }
+        func group() -> Int? {
+            guard let n = belowHundred() else { return nil }
+            guard (1...9).contains(n), words.first == "hundred" else { return n }
+            words.removeFirst()
+            let tail = words
+            if words.first == "and" { words.removeFirst() }
+            if let units = belowHundred() { return n * 100 + units }
+            words = tail
+            return n * 100
+        }
+        while !words.isEmpty {
+            guard var n = group() else { result.append(words.removeFirst()); continue }
+            var total = 0, previous = Int.max
+            while let word = words.first, let scale = scales[word] {
+                guard n > 0, scale < previous else { return "" }
+                words.removeFirst()
+                total += n * scale
+                previous = scale
+                let tail = words
+                if words.first == "and" { words.removeFirst() }
+                guard let next = group() else { words = tail; n = 0; break }
+                n = next
+            }
+            var value = String(total + n)
+            if words.first == "point" {
+                words.removeFirst()
+                value += "."
+                while let word = words.first, let digit = small.firstIndex(of: word), digit < 10 {
+                    value += String(digit)
+                    words.removeFirst()
+                }
+                if value.last == "." { return "" }
+            }
+            result.append(value)
+        }
+        return result.joined(separator: " ").replacingOccurrences(of: " ,", with: ",")
+            .replacingOccurrences(of: " !", with: "!")
     }
 }
 
