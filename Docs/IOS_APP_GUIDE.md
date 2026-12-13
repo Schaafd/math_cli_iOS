@@ -55,6 +55,8 @@ Open **Library**. The **Commands** page searches the catalog and filters by cate
 
 **Memory** contains variables, functions and open tables. Tap a value to insert it, or hold to copy its value or its reference (for example, `$cost`). A globe marks a shared value. Variables stay in the current notebook unless you turn on **Use in all notebooks** or share one explicitly with `persist radius`. A local variable with the same name takes precedence over a shared value. Removing the local override with `unset radius` reveals the shared value.
 
+To move a single function, open **Library → Memory** and tap the copy button beside the function. Paste the definition into a terminal or another notebook. For example, enter `def twice x = multiply $x 2` and then `twice 9` for **18**. Copying a definition leaves the current draft, other values and history on the device.
+
 **Recipes** offers guided calculations and saved formulas. Choose **Everyday → Split evenly**, enter a total and number of people, then tap **Use calculation**. Use the plus and minus controls to compare group sizes. The diagram shows one person’s share and the preview shows the amount. Press equals to add it to the notebook. Create a recipe with a name and a formula such as `{width} * {height}`. Each distinct name in braces becomes a numeric input. Swipe a saved recipe to edit or delete it. [Free and Pro](PRO.md) explains which tools require a purchase.
 
 ## Work with a table

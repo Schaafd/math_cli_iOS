@@ -280,13 +280,7 @@ struct MemoryView: View {
             }
             Section {
                 ForEach(functions.getAllFunctions(), id: \.name) { function in
-                    Button { model.use(function.name + " ", type: true) } label: {
-                        VStack(alignment: .leading) {
-                            Text("\(function.name)(\(function.parameters.joined(separator: ", ")))")
-                                .font(.system(.body, design: .monospaced))
-                            Text(function.body).font(.subheadline).foregroundStyle(palette.quiet)
-                        }
-                    }
+                    FunctionRow(function: function)
                 }
                 Button { model.use("def double x = multiply $x 2", type: true) } label: { Label("Define a function", systemImage: "plus") }
             } header: { Text("Functions") }
@@ -343,5 +337,47 @@ struct MemoryView: View {
             try TableLibrary.shared.store(frame, as: label)
             tableNames = TableLibrary.shared.names
         } catch { issue = error.localizedDescription }
+    }
+}
+
+private struct FunctionRow: View {
+    @Environment(CalculatorViewModel.self) private var model
+    @Environment(\.palette) private var palette
+    @State private var copied = false
+    let function: UserFunction
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Button {
+                model.use(function.name + (function.parameters.isEmpty ? "" : " "), type: true)
+            } label: {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("\(function.name)(\(function.parameters.joined(separator: ", ")))")
+                        .font(.system(.body, design: .monospaced))
+                    Text(function.body).font(.system(.subheadline, design: .monospaced))
+                        .foregroundStyle(palette.quiet)
+                }
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .accessibilityIdentifier("Function." + function.name)
+            .accessibilityHint("Start a calculation with this function.")
+            Button {
+                UIPasteboard.general.string = function.definitionCommand
+                copied = true
+                UIAccessibility.post(notification: .announcement, argument: "Definition copied")
+            } label: {
+                Image(systemName: copied ? "checkmark" : "doc.on.doc")
+                    .frame(width: 44, height: 44).contentShape(Rectangle())
+            }
+            .accessibilityLabel("Copy definition of " + function.name)
+            .accessibilityIdentifier("CopyFunction." + function.name)
+            .task(id: copied) {
+                guard copied else { return }
+                try? await Task.sleep(for: .seconds(1.3))
+                if !Task.isCancelled { copied = false }
+            }
+        }
+        .buttonStyle(.borderless)
     }
 }

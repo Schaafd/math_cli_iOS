@@ -374,6 +374,22 @@ final class TerminalParityTests: XCTestCase {
     }
 
     @MainActor
+    func testCopiedFunctionDefinitionsWorkAsCommands() throws {
+        let engine = newEngine()
+        let examples: [(String, String, Double)] = [
+            ("def baseline = 7", "baseline", 7),
+            ("def twice x = multiply $x 2", "twice 9", 18),
+            ("def total a b = add $a $b", "total 3 4", 7)
+        ]
+        for (source, call, result) in examples {
+            let function = try CommandText.definition(source)
+            XCTAssertEqual(function.definitionCommand, source)
+            _ = try engine.execute(command: function.definitionCommand)
+            XCTAssertEqual(try engine.execute(command: call).scalar, result)
+        }
+    }
+
+    @MainActor
     func testScopedFunctionsPreviewsAndReopening() throws {
         let engine = newEngine()
         _ = try engine.execute(command: "x = 17")

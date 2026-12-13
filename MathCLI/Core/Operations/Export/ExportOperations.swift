@@ -114,7 +114,7 @@ extension TerminalDocument {
         }
         for key in definitions.keys.sorted() {
             if let fn = definitions[key] {
-                lines.append("def \(fn.name) \(fn.parameters.joined(separator: " ")) = \(fn.body)")
+                lines.append(fn.definitionCommand)
             }
         }
         for line in history ?? [] {

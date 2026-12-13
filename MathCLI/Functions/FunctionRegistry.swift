@@ -6,6 +6,11 @@ struct UserFunction: Codable, Equatable {
     let body: String
     let help: String?
 
+    /// Copy just the definition, without exposing other values or notebook history.
+    var definitionCommand: String {
+        (["def", name] + parameters).joined(separator: " ") + " = " + body
+    }
+
     init(name: String, parameters: [String], body: String, help: String? = nil) {
         self.name = name
         self.parameters = parameters
