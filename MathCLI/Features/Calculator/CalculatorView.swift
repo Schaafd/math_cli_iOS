@@ -293,8 +293,7 @@ struct CalculatorView: View {
             .overlay(Capsule().strokeBorder(.white.opacity(0.13)))
             .fixedSize()
             ZStack(alignment: .trailing) {
-                TextField("", text: Binding(get: { model.input }, set: { model.edit($0) }),
-                          prompt: Text(typing ? "Expression or command" : "").foregroundColor(.white.opacity(0.68)))
+                promptField
                     .font(.system(size: typing && model.input.isEmpty ? 17 : size, weight: .medium, design: face))
                     .multilineTextAlignment(typing ? .leading : .trailing)
                     .textFieldStyle(.plain)
@@ -358,6 +357,22 @@ struct CalculatorView: View {
         }
     }
 
+    @ViewBuilder private var promptField: some View {
+        let text = Binding(get: { model.input }, set: { model.edit($0) })
+        let prompt = Text(typing ? "Expression or command" : "").foregroundColor(.white.opacity(0.68))
+        if #available(iOS 18.0, *) {
+            let caret = Binding<TextSelection?>(
+                get: { model.selection.map { TextSelection(range: $0) } },
+                set: { value in
+                    if case let .selection(range) = value?.indices { model.select(range) }
+                    else { model.select(nil) }
+                })
+            TextField("", text: text, selection: caret, prompt: prompt)
+        } else {
+            TextField("", text: text, prompt: prompt)
+        }
+    }
+
     private func submit() {
         if !model.input.isEmpty {
             model.submit(keypad: !typing)
@@ -368,9 +383,15 @@ struct CalculatorView: View {
         }
     }
 
+    private static let shortcuts: [(symbol: String, title: String)] = [
+        ("ans", "Previous answer"), ("$", "Variable"), ("|", "Pipe"),
+        ("(", "Open parenthesis"), (")", "Close parenthesis"), ("=", "Equals"),
+        (",", "Comma"), ("[", "Open bracket"), ("]", "Close bracket"),
+        ("^", "Power"), ("*", "Multiply"), ("/", "Divide"), ("+", "Add"), ("-", "Subtract")
+    ]
+
     private var commandAccessories: some View {
-        let text = model.input
-        let stage = CommandCompletion(text)
+        let stage = model.completion
         let results = suggestions ? stage.candidates(4) : []
         return ScrollView(.horizontal) {
             HStack(spacing: 8) {
@@ -380,13 +401,12 @@ struct CalculatorView: View {
                 .keyboardShortcut("k", modifiers: .command)
                 .accessibilityIdentifier("OpenLibrary")
                 ForEach(results) { op in
-                    Button(op.name) { model.edit(stage.inserting(op)) }
+                    Button(op.name) { model.complete(op) }
                 }
-                ForEach(["ans", "$", "|", "(", ")", "=", ",", "[", "]", "^"], id: \.self) { symbol in
-                    Button(symbol) {
-                        if symbol == "ans" { model.insertVariable("ans") }
-                        else { model.edit(text + (symbol == "|" ? " | " : symbol)) }
-                    }
+                ForEach(Self.shortcuts, id: \.symbol) { shortcut in
+                    Button(shortcut.symbol) { model.insertSymbol(shortcut.symbol) }
+                        .accessibilityLabel(shortcut.title)
+                        .accessibilityIdentifier("Insert." + shortcut.symbol)
                 }
             }
             .buttonStyle(SuggestionStyle())

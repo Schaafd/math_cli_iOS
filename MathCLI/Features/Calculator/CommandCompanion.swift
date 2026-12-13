@@ -50,7 +50,7 @@ struct CommandCompanion: View {
     private let registry = OperationRegistry.shared
 
     var body: some View {
-        let draft = CommandCompletion(model.input)
+        let draft = model.completion
         let commands = suggestions ? draft.candidates(6) : []
         let pins = CommandCompletion.pins(saved)
         let variables = VariableStore.shared.getAllVariables()
@@ -66,7 +66,7 @@ struct CommandCompanion: View {
                     title("Suggestions", icon: "text.magnifyingglass")
                     ForEach(commands) { op in
                         option(op.name, note: registry.references[op.name]?.usage ?? op.help) {
-                            model.edit(draft.inserting(op))
+                            model.complete(op)
                         }
                     }
                 }
@@ -83,7 +83,7 @@ struct CommandCompanion: View {
                         title("Pinned", icon: "pin")
                         ForEach(pins) { op in
                             option(op.name, note: registry.references[op.name]?.usage ?? op.help) {
-                                model.edit(draft.inserting(op))
+                                model.complete(op)
                             }
                         }
                     } else if suggestions {

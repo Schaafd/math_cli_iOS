@@ -35,6 +35,32 @@ final class MathCLIUITests: XCTestCase {
     }
 
     @MainActor
+    func testKeyboardShortcutsEditTheSelection() {
+        let app = launchCalculator()
+        hit(app, "Keyboard")
+        let field = app.textFields["CalculatorInput"]
+        let tip = app.buttons["Continue"].firstMatch
+        if tip.waitForExistence(timeout: 2), tip.isHittable { tip.tap() }
+        field.typeText("144")
+        let typed = expectation(for: NSPredicate(format: "value == %@", "144"), evaluatedWith: field)
+        wait(for: [typed], timeout: 10)
+        if #available(iOS 18.0, *) {
+            // Double-tap the first digit to select the whole numeric word.
+            let start = field.coordinate(withNormalizedOffset: .zero)
+            start.withOffset(CGVector(dx: 10, dy: field.frame.height / 2)).doubleTap()
+            hit(app, "Insert.(")
+            let wrapped = expectation(for: NSPredicate(format: "value == %@", "(144)"), evaluatedWith: field)
+            wait(for: [wrapped], timeout: 10)
+        }
+        hit(app, "Insert.|")
+        field.typeText("sqrt")
+        hit(app, "ExecuteButton")
+        let result = app.buttons["LatestResult"]
+        XCTAssertTrue(result.waitForExistence(timeout: 7))
+        XCTAssertTrue(result.label.contains("12"))
+    }
+
+    @MainActor
     func testLibraryPinsAndAppliesExample() {
         let app = launchCalculator()
         if app.buttons["ToggleScience"].exists {

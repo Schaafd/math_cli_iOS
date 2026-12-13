@@ -210,6 +210,7 @@ final class CalculatorViewModel {
     }
 
     func edit(_ text: String) {
+        cursor = nil
         sessions.draft = text
         error = nil
         previewSteps = []
@@ -222,6 +223,7 @@ final class CalculatorViewModel {
     }
 
     func resetForSession() {
+        cursor = nil
         error = nil
         previewSteps = []
         copied = false
@@ -251,16 +253,83 @@ final class CalculatorViewModel {
         if type { requestKeyboard &+= 1 }
     }
 
+    // Text selection belongs to this draft alone, never to a saved session.
+    // A missing selection (including iOS 17) inserts at the end.
+    private var cursor: (session: UUID?, text: String, range: Range<String.Index>)?
+
+    var selection: Range<String.Index>? {
+        guard let cursor, cursor.session == sessions.currentSession?.id,
+              cursor.text.utf8.elementsEqual(input.utf8) else { return nil }
+        return cursor.range
+    }
+
+    func select(_ range: Range<String.Index>?) {
+        let text = input
+        guard let range, range.lowerBound >= text.startIndex, range.upperBound <= text.endIndex,
+              let start = String.Index(range.lowerBound, within: text),
+              let end = String.Index(range.upperBound, within: text) else {
+            if cursor != nil { cursor = nil }
+            return
+        }
+        if selection != start..<end { cursor = (sessions.currentSession?.id, text, start..<end) }
+    }
+
+    private var editRange: Range<String.Index> {
+        selection ?? input.endIndex..<input.endIndex
+    }
+
+    private func replace(left: String, right: String) {
+        edit(left + right)
+        let text = input
+        let position = text.index(text.startIndex, offsetBy: left.count, limitedBy: text.endIndex) ?? text.endIndex
+        select(position..<position)
+    }
+
+    var completion: CommandCompletion {
+        CommandCompletion(String(input[..<editRange.lowerBound]))
+    }
+
+    func complete(_ operation: CalculatorOperation) {
+        let stage = completion
+        let left = stage.inserting(operation)
+        var right = input[editRange.upperBound...]
+        if editRange.isEmpty && !stage.fragment.isEmpty {
+            // Completing "mul" in the middle of "mult" replaces the final t.
+            right = right.drop(while: { $0.isLetter || $0.isNumber || $0 == "_" })
+        }
+        if left.last == " ", right.first == " " { right = right.dropFirst() }
+        replace(left: left, right: String(right))
+    }
+
+    func insertSymbol(_ symbol: String) {
+        if symbol == "ans" { insertVariable(symbol); return }
+        let range = editRange
+        let left = String(input[..<range.lowerBound])
+        let right = String(input[range.upperBound...])
+        var token = symbol
+        if symbol == "|" {
+            token = (left.last?.isWhitespace == true ? "" : " ") + "|" +
+                (right.first?.isWhitespace == true ? "" : " ")
+        } else if !range.isEmpty && (symbol == "(" || symbol == "[") {
+            token += String(input[range]) + (symbol == "(" ? ")" : "]")
+        }
+        replace(left: left + token, right: right)
+    }
+
     func insertVariable(_ key: String) {
         let token = key == "ans" ? "ans" : "$" + key
-        let tail = input.last ?? " "
-        if tail.isWhitespace || "+-−*/×÷^%(,=|".contains(tail) { edit(input + token) }
-        else {
-            let stage = CommandCompletion(input)
-            let command = engineCommand(stage.command) || FunctionRegistry.shared.exists(name: stage.command)
-            let isArgument = command && (stage.command == stage.fragment || stage.fragment.contains(where: \.isWhitespace))
-            edit(input + (isArgument ? " " : "×") + token)
+        var left = String(input[..<editRange.lowerBound])
+        let right = String(input[editRange.upperBound...])
+        if left.last == "$" { left.removeLast() }
+        let stage = CommandCompletion(left)
+        let command = engineCommand(stage.command) || FunctionRegistry.shared.exists(name: stage.command)
+        let isArgument = command && (stage.command == stage.fragment || stage.fragment.contains(where: \.isWhitespace))
+        let separator = isArgument ? " " : "×"
+        if let tail = left.last, !tail.isWhitespace && !"+-−*/×÷^%(,=|[".contains(tail) {
+            left += separator
         }
+        let adjacent = right.first.map { $0.isLetter || $0.isNumber || "$(".contains($0) } ?? false
+        replace(left: left + token, right: (adjacent ? separator : "") + right)
     }
 
     private func engineCommand(_ name: String) -> Bool {
