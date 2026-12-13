@@ -265,6 +265,27 @@ final class DisplayTests: XCTestCase {
         XCTAssertEqual(KeypadEdit.insert("%", into: "", continueAnswer: true), "(ans÷100)")
     }
 
+    func testNextKeyAppliesToTheSquareInsteadOfItsExponent() throws {
+        let model = CalculatorViewModel(sessions: try makeManager())
+        for (keys, expected) in [
+            (["2", "x²", "!"], "24"),
+            (["2", "x²", "%"], "0.04"),
+            (["2", "x²", "3"], "12"),
+            (["2", "x²", "x²", "x²"], "256"),
+            (["3", "+", "2", "x²", "±"], "-1"),
+            (["2", "±", "x²", "3"], "12")
+        ] {
+            for key in keys { model.press(key) }
+            model.submit(keypad: true)
+            XCTAssertNil(model.error, keys.joined())
+            XCTAssertEqual(model.last?.result, expected, keys.joined())
+        }
+        // Explicitly typed powers remain right-associative.
+        model.edit("2^3^2")
+        model.submit()
+        XCTAssertEqual(model.last?.result, "512")
+    }
+
     func testKeypadAndErrorRecovery() throws {
         let manager = try makeManager()
         let vm = CalculatorViewModel(sessions: manager)

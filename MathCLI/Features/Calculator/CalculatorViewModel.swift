@@ -141,11 +141,12 @@ enum KeypadEdit {
             // 1 ÷ 50% means 1 ÷ (50 ÷ 100). Appending ÷100 to the
             // expression would divide the whole result by 100 instead.
             if key == "%" { return "\(prefix)(\(operand)÷100)" }
-            let suffix = key == "x²" ? "^2" : "!"
-            if let sign = operand.first, "-−".contains(sign) {
-                return "\(prefix)(\(operand))\(suffix)"
-            }
-            return text + suffix
+            // Group the completed square. A following factorial should
+            // calculate (2^2)! = 24, and a digit should start a new factor.
+            let signed = operand.first.map { "-−".contains($0) } ?? false
+            let base = signed ? "(\(operand))" : String(operand)
+            if key == "x²" { return "\(prefix)(\(base)^2)" }
+            return "\(prefix)\(base)!"
         }
         if key == "." {
             if endings.contains(last) || symbol { return text + "×0." }
