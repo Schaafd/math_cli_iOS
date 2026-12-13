@@ -170,6 +170,13 @@ final class MathCLIUITests: XCTestCase {
         hit(app, "CloseSheet")
         hit(app, "OpenLibrary")
         hit(app, "Memory")
+        let row = app.buttons["Variable.cost"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 8))
+        XCTAssertTrue(row.label.contains("cost") && row.label.contains("7"), row.label)
+        XCTAssertTrue(row.isHittable)
+        XCTAssertGreaterThanOrEqual(row.frame.height, 44)
+        XCTAssertLessThan(row.frame.height, 80, "A short name should fit on one line at the default size")
+        capture("45-recall")
         hit(app, "Variable.cost")
         let input = app.textFields["CalculatorInput"]
         let inserted = expectation(for: NSPredicate(format: "value == %@", "$cost"), evaluatedWith: input)

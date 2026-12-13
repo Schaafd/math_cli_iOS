@@ -237,18 +237,25 @@ struct MemoryView: View {
                         } label: {
                             let shared = variables.isShared(key)
                             let display = String(value.summary(places: places).prefix(100))
-                            ViewThatFits(in: .horizontal) {
-                                HStack(spacing: 12) {
-                                    variableName(key, shared: shared).fixedSize()
-                                    Spacer(minLength: 0)
-                                    variableValue(display).fixedSize()
+                            // List styles can pull the icon out of a nested Label.
+                            // Keep the symbol separate when measuring the two texts.
+                            HStack(spacing: 12) {
+                                Image(systemName: shared ? "globe" : (key == "ans" ? "equal.circle" : "x.squareroot"))
+                                    .frame(width: 24).accessibilityHidden(true)
+                                ViewThatFits(in: .horizontal) {
+                                    HStack(spacing: 0) {
+                                        variableName(key).fixedSize()
+                                        Spacer(minLength: 12)
+                                        variableValue(display).fixedSize()
+                                    }
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        variableName(key).fixedSize(horizontal: false, vertical: true)
+                                        variableValue(display).lineLimit(3)
+                                    }
                                 }
-                                VStack(alignment: .leading, spacing: 4) {
-                                    variableName(key, shared: shared)
-                                    variableValue(display).lineLimit(3)
-                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
                             }
-                            .frame(maxWidth: .infinity, minHeight: 34, alignment: .leading)
+                            .frame(minHeight: 32)
                             .contentShape(Rectangle())
                         }
                         .accessibilityLabel("\(key), \(value.summary(places: places))")
@@ -312,8 +319,8 @@ struct MemoryView: View {
         } message: { Text(issue ?? "") }
     }
 
-    private func variableName(_ key: String, shared: Bool) -> some View {
-        Label(key, systemImage: shared ? "globe" : (key == "ans" ? "equal.circle" : "x.squareroot"))
+    private func variableName(_ key: String) -> some View {
+        Text(verbatim: key)
             .font(.system(.body, design: .monospaced, weight: .medium))
     }
 
