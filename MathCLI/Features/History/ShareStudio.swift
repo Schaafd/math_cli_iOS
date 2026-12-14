@@ -225,14 +225,8 @@ struct ShareStudio: View {
                     options.page = 0
                 } label: {
                     VStack(spacing: 6) {
-                        Text("∑")
-                            .font(.system(size: 23, weight: .medium, design: .serif))
-                            .foregroundStyle(style == .midnight ? Color.white : Color(rgb: 0x102631))
-                            .frame(maxWidth: .infinity, minHeight: 42)
-                            .background {
-                                if style == .clear { TransparencyGrid() }
-                                else { Color(rgb: style == .midnight ? 0x0B222B : 0xFFFBF2) }
-                            }
+                        EquationSwatch(style: style)
+                            .frame(height: 42)
                             .clipShape(RoundedRectangle(cornerRadius: 10))
                             .overlay(alignment: .topTrailing) {
                                 if active {
@@ -530,6 +524,28 @@ private struct TransparencyGrid: View {
             }
         }
         .clipped().accessibilityHidden(true)
+    }
+}
+
+/// VoiceOver reads the button's style and selection. The sample shows
+/// the actual paper and two periods of the wave used on exported pages.
+private struct EquationSwatch: View {
+    let style: LaTeXStyle
+
+    var body: some View {
+        Canvas { context, size in
+            let width = max(0, min(78, size.width - 42))
+            let start = CGPoint(x: (size.width - width) / 2, y: size.height / 2)
+            var wave = Path()
+            wave.addLines(LaTeXStyle.wave(from: start, width: width, amplitude: -width * 11 / 96))
+            let ink = style == .clear ? Color.black : Color(cgColor: style.accent)
+            context.stroke(wave, with: .color(ink),
+                           style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
+        }
+        .background {
+            if let paper = style.paper { Color(cgColor: paper) }
+            else { TransparencyGrid() }
+        }
     }
 }
 

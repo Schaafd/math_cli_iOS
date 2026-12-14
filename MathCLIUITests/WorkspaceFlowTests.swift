@@ -184,6 +184,19 @@ final class WorkspaceFlowTests: XCTestCase {
 }
 
 final class ShareFlowTests: XCTestCase {
+    // Collect every issue in the sheet before returning to the normal
+    // fail-fast setting. No audit findings are waived.
+    @MainActor
+    private func checkContrast(_ app: XCUIApplication) throws {
+        let previous = continueAfterFailure
+        continueAfterFailure = true
+        defer { continueAfterFailure = previous }
+        try app.performAccessibilityAudit(for: [.contrast]) { issue in
+            print("Accessibility audit: \(issue.detailedDescription) — \(issue.element?.debugDescription ?? "No matching element")")
+            return false
+        }
+    }
+
     @MainActor
     func testHistoryToPaperAndText() throws {
         let app = launchCalculator()
@@ -201,10 +214,7 @@ final class ShareFlowTests: XCTestCase {
         hit(app, "ZoomIn")
         hit(app, "ResetZoom")
         capture("45-proof")
-        try app.performAccessibilityAudit(for: [.contrast]) { issue in
-            print("Accessibility audit: \(issue.detailedDescription) — \(issue.element?.debugDescription ?? "No matching element")")
-            return false
-        }
+        try checkContrast(app)
         hit(app, "CloseProof")
         hit(app, "ChooseRows")
         hit(app, "SelectAllRows")
@@ -316,10 +326,13 @@ final class ShareFlowTests: XCTestCase {
         hit(app, "LaTeX.Midnight")
         XCTAssertTrue(calculatorButton(app, "ShareLaTeXPDF").waitForExistence(timeout: 12))
         capture("88-latex-integral")
-        try app.performAccessibilityAudit(for: [.contrast]) { issue in
-            print("Accessibility audit: \(issue.detailedDescription) — \(issue.element?.debugDescription ?? "No matching element")")
-            return false
-        }
+        try checkContrast(app)
+        let selected = calculatorButton(app, "LaTeX.Midnight")
+        XCTAssertTrue(selected.isSelected)
+        XCTAssertEqual(selected.label, "Midnight paper")
+        let clear = calculatorButton(app, "LaTeX.Clear")
+        XCTAssertFalse(clear.isSelected)
+        XCTAssertEqual(clear.label, "Clear, transparent background")
         hit(app, "LaTeXSource")
         let source = app.descendants(matching: .any).matching(identifier: "LaTeXCode").firstMatch
         XCTAssertTrue(source.waitForExistence(timeout: 8))

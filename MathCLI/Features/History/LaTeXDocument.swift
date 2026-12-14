@@ -15,7 +15,7 @@ enum LaTeXStyle: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .ivory: "Ivory paper"
         case .midnight: "Midnight paper"
-        case .clear: "Transparent background"
+        case .clear: "Clear, transparent background"
         }
     }
     fileprivate var ink: MTColor {
@@ -25,9 +25,25 @@ enum LaTeXStyle: String, CaseIterable, Identifiable, Sendable {
         case .clear: MTColor.black
         }
     }
-    fileprivate var accent: CGColor {
+    var paper: CGColor? {
+        switch self {
+        case .ivory: CGColor(red: 1.0, green: 0.985, blue: 0.95, alpha: 1)
+        case .midnight: CGColor(red: 0.045, green: 0.135, blue: 0.17, alpha: 1)
+        case .clear: nil
+        }
+    }
+    var accent: CGColor {
         self == .midnight ? CGColor(red: 0.43, green: 0.93, blue: 0.85, alpha: 1)
                            : CGColor(red: 0.0, green: 0.39, blue: 0.36, alpha: 1)
+    }
+
+    /// Reuse the page ornament on the style buttons. Positive y runs
+    /// upward in a PDF and downward in a SwiftUI canvas.
+    static func wave(from start: CGPoint, width: CGFloat, amplitude: CGFloat) -> [CGPoint] {
+        (0...96).map { index in
+            let x = CGFloat(index) / 96
+            return CGPoint(x: start.x + width * x, y: start.y + amplitude * sin(x * 4 * .pi))
+        }
     }
 }
 
@@ -268,9 +284,7 @@ struct LaTeXDocument: Sendable {
         }
 
         func heading(page: Int, total: Int) {
-            let night = style == .midnight
-            let background = night ? CGColor(red: 0.045, green: 0.135, blue: 0.17, alpha: 1)
-                                   : CGColor(red: 1.0, green: 0.985, blue: 0.95, alpha: 1)
+            guard let background = style.paper else { return }
             context.setFillColor(background)
             context.fill(CGRect(x: 0, y: 0, width: width, height: height))
             let base = height - 66
@@ -293,11 +307,8 @@ struct LaTeXDocument: Sendable {
             } else {
                 context.setLineWidth(2.8)
                 context.setStrokeColor(style.accent)
-                let wave = (0...96).map { i -> CGPoint in
-                    let x = CGFloat(i) / 96
-                    return CGPoint(x: width - 144 + 96 * x, y: base + 8 + 11 * sin(x * 4 * .pi))
-                }
-                context.addLines(between: wave)
+                let start = CGPoint(x: width - 144, y: base + 8)
+                context.addLines(between: LaTeXStyle.wave(from: start, width: 96, amplitude: 11))
                 context.strokePath()
             }
         }
