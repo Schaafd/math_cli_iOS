@@ -72,6 +72,10 @@ final class DiscoveryTests: XCTestCase {
     }
 
     func testSpotlightHasPublicMetadataAndStrictRoundTripsOnly() throws {
+        // ShortcutsLink can use the product's short name instead of the Home Screen label.
+        XCTAssertEqual(Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String, "Math Zen")
+        XCTAssertEqual(Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String, "Math Zen")
+        XCTAssertEqual(Bundle.main.bundleIdentifier, "com.codingzen.MathCLI")
         let cards = MathDiscovery.cards
         XCTAssertEqual(cards.count, OperationRegistry.shared.count + 2)
         XCTAssertEqual(Set(cards.map(\.id)).count, cards.count)
@@ -79,7 +83,7 @@ final class DiscoveryTests: XCTestCase {
             XCTAssertEqual(MathDiscovery.destination(for: card.id), card.destination)
             XCTAssertFalse(card.title.isEmpty)
             XCTAssertFalse(card.summary.isEmpty)
-            XCTAssertTrue(card.keywords.contains("Math CLI"))
+            XCTAssertTrue(card.keywords.contains("Math Zen"))
         }
         XCTAssertTrue(try QuickMath.reference("√").contains("sqrt"))
         for invalid in ["", "com.example.fake", MathDiscovery.prefix + "command.unknown",

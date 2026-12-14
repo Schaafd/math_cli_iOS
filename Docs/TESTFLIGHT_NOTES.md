@@ -1,14 +1,14 @@
-New in Math CLI
+Introducing Math Zen
 
-• Try every Pro feature for seven days. Choose Start 7-day trial on the welcome screen or in Settings. It starts only after Apple confirms it, ends automatically and never charges you. Lifetime Pro is still a separate one-time purchase. If you already own Pro, the offer stays hidden.
-• Tap ƒx, then the layer name or swipe for eight scientific layers. Try DEG → sin → 30 → = for 0.5. Explore statistics, constants, combinations, powers and per-notebook memory.
-• Open Graph to plot two Cartesian curves for free. Try sin(x) and x^2-1. Trace, zoom, find intersections, inspect the table, export CSV and share an image. The trial and Pro add six-curve capacity, polar and parametric graphs. For a five-petal flower, try 3*cos(5*theta) in Polar.
-• Try Liquid Glass on the keypad and graph controls. Check the solid fallback with Reduce Transparency, large text and both Duo orientations.
-• Launch the app once. Ask Siri “Calculate with Math CLI” then “15 times 8” or “sine of thirty degrees”. Try “Open graphs in Math CLI” or search Spotlight for “Mean”. Five Shortcuts actions cover calculation, formatting, reference, science and graphs. Notebooks and history stay out of search.
-• Sign in with Apple is only needed for sync. Back up your notebooks first. In Terminal, run math sync login and math sync on with the updated CLI. On iPhone, tap the notebook name → iCloud Drive → Sign in with Apple → Choose iCloud Drive folder. Reconnect your private Math CLI folder. All notebooks and deletions sync both ways. Graph drafts and the memory register stay local and are included in native backups.
+Math CLI has a new name. Look for Math Zen Calculator in TestFlight and Math Zen on your Home Screen. Install this update over the existing app. Your notebooks, history, trial end date and lifetime Pro purchase should carry over.
 
 What to test
 
-Use a US sandbox account with no prior trial or Pro purchase. Relaunch and check the end date in Settings. Try Restore Purchases on a second device with the same App Store account. It should keep the original date. Try the separate lifetime upgrade. Signing out of sync should leave your saved work and purchases alone.
+• Open an existing notebook. Check your history, bookmarks, saved variables and last answer. Try a calculation and share a receipt, a napkin or a graph. Look for the Math Zen name.
+• Launch the app once. Say “Calculate with Math Zen” and, when asked, “15 times 8”. Expect 120. Try “Open graphs in Math Zen” or search Spotlight for “Mean”. Only the built-in catalog and calculators appear in search.
+• For sync, back up your notebooks and use the same private iCloud Drive account on both devices. Run math sync status in the terminal. If sync is off, run math sync login and math sync on. On iPhone, tap the notebook name → iCloud Drive → Sign in with Apple → Choose iCloud Drive folder. Choose the folder shown by the terminal. New connections use Math Zen. Keep an existing connection if it already works. Edits and deletions sync both ways.
+• Use the calculator without signing in. Open Settings to check Math Zen Pro or restore your purchase. A fresh US sandbox account can start a free seven-day trial. It ends automatically. Lifetime Pro remains a separate one-time purchase.
+• Tap ƒx and try the eight scientific layers. In DEG, check sin(30) = 0.5. Plot sin(x) and x^2-1, trace both curves and export a table. Try a polar rose with 3*cos(5*theta) during the trial or with Pro.
+• On a Mac with Apple silicon, eligible testers can also try this iPad build in TestFlight. The separate native Mac companion, terminal and local MCP tools are installed separately.
 
-Please report any inaccurate graph, missed command, clipped control or sync issue with the equation, device and steps to reproduce.
+Please report the device, steps, equation and any unexpected result.

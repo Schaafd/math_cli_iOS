@@ -94,7 +94,7 @@ final class SessionManager {
                 createSession(name: "Scratchpad")
             }
         } catch {
-            history.saveError = "Notebooks couldn’t be read. Please reopen Math CLI. Your saved data hasn’t been replaced."
+            history.saveError = "Notebooks couldn’t be read. Please reopen Math Zen. Your saved data hasn’t been replaced."
         }
     }
 

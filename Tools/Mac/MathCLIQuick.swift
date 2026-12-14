@@ -41,7 +41,10 @@ struct MathCLIQuick: App {
             desk.degrees = true
             for key in ["sin", "3", "0", "=", "MS", "×", "8", "="] { desk.press(key) }
             defaults.removePersistentDomain(forName: domain)
-            guard desk.answer == "4", abs((desk.memory ?? 0) - 0.5) < 1e-12 else {
+            guard Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String == "Math Zen",
+                  Bundle.main.bundleIdentifier == "com.codingzen.MathCLI.Quick",
+                  cards.allSatisfy({ $0.keywords.contains("Math Zen") }),
+                  desk.answer == "4", abs((desk.memory ?? 0) - 0.5) < 1e-12 else {
                 print("Scientific keypad failed the degree, memory or equals check.")
                 exit(1)
             }
@@ -53,13 +56,13 @@ struct MathCLIQuick: App {
                   QuickServices.transform("pi*x^2", format: true)?.contains("π") == true,
                   QuickServices.transform("run demo", format: false) == nil
             else { exit(1) }
-            print("Math CLI · 307 operations, 309 Spotlight entries, 5 App Shortcuts, 2 Services")
+            print("Math Zen · 307 operations, 309 Spotlight entries, 5 App Shortcuts, 2 Services")
             exit(0)
         }
     }
 
     var body: some Scene {
-        Window("Math CLI", id: "math") {
+        Window("Math Zen", id: "math") {
             QuickDesk()
                 .onContinueUserActivity(CSSearchableItemActionType, perform: CatalogSpotlight.open)
         }

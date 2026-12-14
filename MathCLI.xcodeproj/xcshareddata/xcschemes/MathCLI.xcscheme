@@ -16,7 +16,7 @@
             <BuildableReference
                BuildableIdentifier = "primary"
                BlueprintIdentifier = "EB937D012EB714A000544AFD"
-               BuildableName = "MathCLI.app"
+               BuildableName = "Math Zen.app"
                BlueprintName = "MathCLI"
                ReferencedContainer = "container:MathCLI.xcodeproj">
             </BuildableReference>
@@ -69,7 +69,7 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "EB937D012EB714A000544AFD"
-            BuildableName = "MathCLI.app"
+            BuildableName = "Math Zen.app"
             BlueprintName = "MathCLI"
             ReferencedContainer = "container:MathCLI.xcodeproj">
          </BuildableReference>
@@ -89,7 +89,7 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "EB937D012EB714A000544AFD"
-            BuildableName = "MathCLI.app"
+            BuildableName = "Math Zen.app"
             BlueprintName = "MathCLI"
             ReferencedContainer = "container:MathCLI.xcodeproj">
          </BuildableReference>

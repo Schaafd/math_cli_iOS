@@ -15,7 +15,7 @@ The tool shares the iPhone’s Swift sources. It does not test SwiftUI, SwiftDat
 
 ## Compare with the terminal
 
-Use a trusted checkout of [Math CLI](https://github.com/Schaafd/math_cli). The reference commit is stored in [Terminal.json](../MathCLITests/Fixtures/Terminal.json). These commands create a separate checkout in a temporary directory. Avoid reusing a terminal checkout with uncommitted work.
+Use a trusted checkout of [Math Zen](https://github.com/Schaafd/math_cli). The reference commit is stored in [Terminal.json](../MathCLITests/Fixtures/Terminal.json). These commands create a separate checkout in a temporary directory. Avoid reusing a terminal checkout with uncommitted work.
 
 ~~~sh
 work=$(mktemp -d)
@@ -69,7 +69,7 @@ Use [Device Hub](https://developer.apple.com/documentation/xcode/interacting-wit
 
 Open **Graph → Window → Trigonometric window**. A sine plot has five zeros including the endpoints at ±2π. Check the integral of `sqrt(x)` from 0 to 1, approximately 0.66666667. Check that a pole in `1/(x-1/3)` gives no reliable result from 0 to 1. The tests also exercise repeated roots, corners, small positive minima, numerical derivatives, inverse angle keys and the free/Pro graph boundary.
 
-On a signed device open Math CLI once. Search in Spotlight, then run a calculation in Shortcuts. A command opens its reference without recording a calculation. Verify that no history text appears in search. Test sync first signed out, then with Sign in with Apple and a dedicated private folder. Disconnect or sign out and confirm that local work remains available. Tests inject credentials and use temporary folders. Real Apple Account and iCloud delivery checks require signed devices.
+On a signed device open Math Zen once. Search in Spotlight, then run a calculation in Shortcuts. A command opens its reference without recording a calculation. Verify that no history text appears in search. Test sync first signed out, then with Sign in with Apple and a dedicated private folder. Disconnect or sign out and confirm that local work remains available. Tests inject credentials and use temporary folders. Real Apple Account and iCloud delivery checks require signed devices.
 
 ## Verify purchases and migration
 

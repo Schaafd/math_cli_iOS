@@ -145,7 +145,7 @@
 		B17774D3110C62326056E884 /* ExtendedStatistics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExtendedStatistics.swift; sourceTree = "<group>"; };
 		B75D19CBF7349E0CE61A0135 /* AdditionalOperations.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdditionalOperations.swift; sourceTree = "<group>"; };
 		EB877A492EC041C7003BF8AD /* Session.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Session.swift; sourceTree = "<group>"; };
-		EB937D022EB714A000544AFD /* MathCLI.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MathCLI.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		EB937D022EB714A000544AFD /* Math Zen.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Math Zen.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		EB937D132EB714A100544AFD /* MathCLITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = MathCLITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		EB937D1D2EB714A100544AFD /* MathCLIUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = MathCLIUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		EBB62D7F2EB7C95500DCAECA /* OperationExecutor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OperationExecutor.swift; sourceTree = "<group>"; };
@@ -233,7 +233,7 @@
 		EB937D032EB714A000544AFD /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				EB937D022EB714A000544AFD /* MathCLI.app */,
+				EB937D022EB714A000544AFD /* Math Zen.app */,
 				EB937D132EB714A100544AFD /* MathCLITests.xctest */,
 				EB937D1D2EB714A100544AFD /* MathCLIUITests.xctest */,
 			);
@@ -588,8 +588,8 @@
 			name = MathCLI;
 			packageProductDependencies = (
 			);
-			productName = MathCLI;
-			productReference = EB937D022EB714A000544AFD /* MathCLI.app */;
+			productName = "Math Zen";
+			productReference = EB937D022EB714A000544AFD /* Math Zen.app */;
 			productType = "com.apple.product-type.application";
 		};
 		EB937D122EB714A100544AFD /* MathCLITests */ = {
@@ -838,7 +838,7 @@
 				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "";
-				INFOPLIST_KEY_CFBundleDisplayName = "Math CLI";
+				INFOPLIST_KEY_CFBundleDisplayName = "Math Zen";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = YES;
@@ -855,7 +855,8 @@
 				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "@executable_path/../Frameworks";
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.codingzen.MathCLI;
-				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_MODULE_NAME = MathCLI;
+				PRODUCT_NAME = "Math Zen";
 				PROVISIONING_PROFILE_SPECIFIER = "";
 				REGISTER_APP_GROUPS = YES;
 				SDKROOT = auto;
@@ -892,7 +893,7 @@
 				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "";
-				INFOPLIST_KEY_CFBundleDisplayName = "Math CLI";
+				INFOPLIST_KEY_CFBundleDisplayName = "Math Zen";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = YES;
@@ -909,7 +910,8 @@
 				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "@executable_path/../Frameworks";
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.codingzen.MathCLI;
-				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_MODULE_NAME = MathCLI;
+				PRODUCT_NAME = "Math Zen";
 				PROVISIONING_PROFILE_SPECIFIER = "";
 				REGISTER_APP_GROUPS = YES;
 				SDKROOT = auto;
@@ -1063,7 +1065,7 @@
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/MathCLI.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/MathCLI";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Math Zen.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Math Zen";
 			};
 			name = Debug;
 		};
@@ -1087,7 +1089,7 @@
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/MathCLI.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/MathCLI";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Math Zen.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Math Zen";
 			};
 			name = Release;
 		};

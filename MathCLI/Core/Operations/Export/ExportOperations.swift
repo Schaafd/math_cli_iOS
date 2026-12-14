@@ -127,6 +127,6 @@ extension TerminalDocument {
             return "\\documentclass{article}\n\\begin{document}\n\\begin{verbatim}\n\(escaped)\n\\end{verbatim}\n\\end{document}\n"
         }
         let fence = String(repeating: "\u{60}", count: max(3, (content.split { $0 != "\u{60}" }.map(\.count).max() ?? 0) + 1))
-        return "# Math CLI\n\n\(fence)text\n\(content)\n\(fence)\n"
+        return "# Math Zen\n\n\(fence)text\n\(content)\n\(fence)\n"
     }
 }

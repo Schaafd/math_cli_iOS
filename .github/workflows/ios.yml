@@ -28,8 +28,8 @@ jobs:
         run: bash Tools/Mac/build.sh "$RUNNER_TEMP/Mac"
       - uses: actions/upload-artifact@v6
         with:
-          name: Math-CLI-Mac
-          path: ${{ runner.temp }}/Mac/Math-CLI-Mac.zip
+          name: Math-Zen-Mac
+          path: ${{ runner.temp }}/Mac/Math-Zen-Mac.zip
           retention-days: 7
           if-no-files-found: error
   release:
@@ -45,12 +45,12 @@ jobs:
           xcodebuild -quiet build -project MathCLI.xcodeproj -scheme MathCLI \
             -destination 'generic/platform=iOS' -configuration Release \
             -derivedDataPath "$RUNNER_TEMP/Release" CODE_SIGNING_ALLOWED=NO
-          app="$RUNNER_TEMP/Release/Build/Products/Release-iphoneos/MathCLI.app"
-          test -x "$app/MathCLI"
+          app="$RUNNER_TEMP/Release/Build/Products/Release-iphoneos/Math Zen.app"
+          test -x "$app/Math Zen"
           test -f "$app/PrivacyInfo.xcprivacy"
           bash Tools/prepare-entitlements.sh "$app"
           test ! -e "$app/MathCLI.storekit"
-          if LC_ALL=C grep -aqE "SimulatorHinge|IOHIDVirtualServiceClient|hinge-slider-control|orientation-picker-control" "$app/MathCLI"; then
+          if LC_ALL=C grep -aqE "SimulatorHinge|IOHIDVirtualServiceClient|hinge-slider-control|orientation-picker-control" "$app/Math Zen"; then
             echo "The simulator-only hinge helper must never ship"
             exit 1
           fi

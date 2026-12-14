@@ -168,7 +168,7 @@ struct CalculatorView: View {
                 HStack(spacing: 9) {
                     MathMark().frame(width: 30, height: 28)
                     if !narrow {
-                        Text(sessions.currentSession?.name ?? "Math CLI")
+                        Text(sessions.currentSession?.name ?? "Math Zen")
                             .font(.system(.headline, design: .rounded, weight: .bold))
                             .foregroundStyle(.white)
                             .lineLimit(1)

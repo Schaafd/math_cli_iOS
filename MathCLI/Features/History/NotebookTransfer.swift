@@ -143,7 +143,7 @@ func makeMathCLIJSONDocument(from sessions: [Session], selected: UUID? = nil) th
 @MainActor
 func makeMathCLIMarkdownDocument(from sessions: [Session]) -> MathCLITextDocument {
     let dateFormatter = ISO8601DateFormatter()
-    var markdown = "# MathCLI Sessions\n\n"
+    var markdown = "# Math Zen Sessions\n\n"
     markdown += "Exported: \(dateFormatter.string(from: Date()))\n\n"
 
     for session in sessions.sorted(by: { $0.createdAt < $1.createdAt }) {
@@ -213,14 +213,14 @@ enum NotebookTransfer {
     static func decode(_ data: Data) throws -> [NotebookCopy] {
         guard data.count <= byteLimit else { throw OperationError.importError("Choose a notebook under 32 MB") }
         guard let envelope = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            throw OperationError.importError("Choose a Math CLI JSON notebook or session")
+            throw OperationError.importError("Choose a Math Zen JSON notebook or session")
         }
         if envelope["sessions"] == nil { return [try fromTerminal(TerminalDocument.decode(data))] }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         let archive = try decoder.decode(MathCLISessionArchive.self, from: data)
         guard archive.version == 1, !archive.sessions.isEmpty, archive.sessions.count <= 500 else {
-            throw OperationError.importError("This is not a supported Math CLI notebook archive")
+            throw OperationError.importError("This is not a supported Math Zen notebook archive")
         }
         let active = archive.sessions.firstIndex { $0.id == archive.selectedSessionID }
             ?? archive.sessions.firstIndex(where: \.isActive) ?? 0

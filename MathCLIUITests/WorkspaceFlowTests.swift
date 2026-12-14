@@ -32,7 +32,7 @@ extension XCTestCase {
     @MainActor
     func dismissKeyboardTip(in app: XCUIApplication) {
         // The first-use tip can sit outside the keyboard subtree. Its
-        // Continue button has a system label, not a Math CLI identifier.
+        // Continue button has a system label, not a Math Zen identifier.
         // Absence is normal. Avoid a diagnostic tree dump on every keyboard
         // launch by waiting for the optional prompt with a separate waiter.
         let tip = app.buttons.matching(NSPredicate(format: "label == %@", "Continue")).firstMatch

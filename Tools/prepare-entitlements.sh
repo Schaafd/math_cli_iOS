@@ -3,10 +3,13 @@
 # Carry the one capability through the otherwise unsigned CI archive. This
 # temporary local signature is replaced by Apple's distribution signing step.
 set -euo pipefail
-app="${1:?Pass the archived MathCLI.app}"
+app="${1:?Pass the archived Math Zen.app}"
 plist=MathCLI/Resources/MathCLI.entitlements
-test -x "$app/MathCLI"
+test -x "$app/Math Zen"
+test "$(plutil -extract CFBundleExecutable raw "$app/Info.plist")" = "Math Zen"
 test "$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")" = com.codingzen.MathCLI
+test "$(plutil -extract CFBundleName raw "$app/Info.plist")" = "Math Zen"
+test "$(plutil -extract CFBundleDisplayName raw "$app/Info.plist")" = "Math Zen"
 python3 Tools/check_actions.py "$app"
 python3 - "$plist" <<'PY'
 import plistlib, sys

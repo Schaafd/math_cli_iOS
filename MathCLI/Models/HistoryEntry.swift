@@ -149,7 +149,7 @@ final class HistoryManager {
             saveError = nil
             return true
         } catch {
-            saveError = "Changes couldn’t be saved. Check device storage and export your calculations before closing Math CLI."
+            saveError = "Changes couldn’t be saved. Check device storage and export your calculations before closing Math Zen."
             return false
         }
     }

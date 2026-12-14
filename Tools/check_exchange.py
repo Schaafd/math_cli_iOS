@@ -1,4 +1,4 @@
-"""Round-trip a real Math CLI notebook through the iPhone Swift sources.
+"""Round-trip a real Math Zen notebook through the iPhone Swift sources.
 
 Run with the trusted terminal checkout's Python virtualenv on macOS.
 """

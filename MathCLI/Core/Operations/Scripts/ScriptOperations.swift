@@ -19,7 +19,7 @@ enum WorkspaceFiles {
         let result = URL(fileURLWithPath: path, relativeTo: directory).standardizedFileURL.resolvingSymlinksInPath()
         let allowed = [directory, manager.temporaryDirectory].map { $0.resolvingSymlinksInPath().path + "/" }
         guard allowed.contains(where: { result.path.hasPrefix($0) }) else {
-            throw OperationError.invalidValue("Choose a file inside Math CLI in Files")
+            throw OperationError.invalidValue("Choose a file inside Math Zen in Files")
         }
         return result
         #else

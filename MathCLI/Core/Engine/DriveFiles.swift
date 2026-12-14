@@ -1,6 +1,6 @@
 import Foundation
 
-/// Only access files with Math CLI's two-ID filename in the directory the
+/// Only access files with Math Zen's two-ID filename in the directory the
 /// user picked. All provider I/O is coordinated and runs off the main actor.
 nonisolated struct DriveFiles: Sendable {
     typealias Copies = [String: [String: NotebookReplica]]
