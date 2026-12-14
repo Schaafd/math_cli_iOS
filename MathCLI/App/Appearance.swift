@@ -156,6 +156,7 @@ struct InstrumentPalette {
     var glow: Color { Color(rgb: line) }
     var highlight: Color { Color(rgb: action) }
     var tint: Color { night ? glow : Color(rgb: brand) }
+    var onTint: Color { night ? .black : .white }
     var deck: Color { contrast ? .black : (night ? Color(rgb: 0x101D22) : Color(rgb: 0xE8EEED)) }
     var key: Color { contrast ? .black : (night ? Color(rgb: 0x26363C) : Color(rgb: 0xFDFEFE)) }
     var symbolKey: Color { night ? glow.opacity(0.18) : Color(rgb: wash) }
@@ -188,19 +189,35 @@ extension EnvironmentValues {
     }
 }
 
-/// Use the same high-contrast text as the digits inside the system toolbar.
-/// The night accent alone can wash out against translucent sheet chrome.
-struct SheetDone: View {
+/// Keep the confirmation mark legible over every page, including transparent
+/// equations. Use one opaque circle instead of a second, system glass layer.
+struct SheetDone: ToolbarContent {
     @Environment(\.palette) private var palette
+    let identifier: String
     let action: () -> Void
 
-    var body: some View {
-        Button(action: action) {
-            Text("Done").fontWeight(.semibold).foregroundStyle(palette.digit)
-                .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+    var body: some ToolbarContent {
+        if #available(iOS 26, macOS 26, *) {
+            item.sharedBackgroundVisibility(.hidden)
+        } else {
+            item
         }
-        .buttonStyle(.plain)
-        .tint(palette.digit)
+    }
+
+    private var item: some ToolbarContent {
+        ToolbarItem(placement: .confirmationAction) {
+            Button(action: action) {
+                Label("Done", systemImage: "checkmark")
+                    .labelStyle(.iconOnly)
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundStyle(palette.deck)
+                    .frame(width: 44, height: 44)
+                    .background(palette.digit, in: Circle())
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier(identifier)
+        }
     }
 }
 

@@ -223,9 +223,7 @@ struct GraphWorkspace: View {
             GraphExport(lines: active, draft: draft, trace: trace, area: area, selected: selected?.id, aspect: aspect)
         case .equations(let rows):
             ShareStudio(rows: rows, startWithLaTeX: true)
-                .toolbar { ToolbarItem(placement: .confirmationAction) {
-                    SheetDone { route = nil }.accessibilityIdentifier("CloseEquations")
-                } }
+                .toolbar { SheetDone(identifier: "CloseEquations") { route = nil } }
         case .pro:
             UpgradeView().toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { route = nil } } }
         }

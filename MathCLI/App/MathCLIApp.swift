@@ -218,10 +218,7 @@ struct ContentView: View {
                     }
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
-                        ToolbarItem(placement: .confirmationAction) {
-                            SheetDone { model.sheet = nil }
-                                .accessibilityIdentifier("CloseSheet")
-                        }
+                        SheetDone(identifier: "CloseSheet") { model.sheet = nil }
                     }
                 }
                 .environment(\.palette, palette)

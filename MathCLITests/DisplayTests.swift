@@ -47,10 +47,10 @@ final class DisplayTests: XCTestCase {
         for theme in MathCLITheme.allCases {
             for scheme in [ColorScheme.light, ColorScheme.dark] {
                 let p = theme.palette(scheme)
-                func check(_ role: String, _ ink: Color, _ face: Color, wash: Double = 0) {
+                func check(_ role: String, _ ink: Color, _ face: Color, wash: Double = 0, minimum: Double = 4.5) {
                     let a = luminance(ink, over: p.deck), b = luminance(face, over: p.deck, white: wash)
                     let ratio = (max(a, b) + 0.05) / (min(a, b) + 0.05)
-                    XCTAssertGreaterThanOrEqual(ratio, 4.5, "\(theme) \(scheme) \(role)")
+                    XCTAssertGreaterThanOrEqual(ratio, minimum, "\(theme) \(scheme) \(role)")
                 }
                 // Check both ends of each key's subtle highlight gradient.
                 for wash in [0.0, p.night ? 0.04 : 0.16] {
@@ -60,6 +60,12 @@ final class DisplayTests: XCTestCase {
                     check("function", p.tint, p.utilityKey, wash: wash)
                     check("equals", Color(rgb: 0x192023), p.highlight, wash: wash)
                 }
+                // The footer floats on a material. Its own colors must work
+                // without borrowing contrast from whatever is behind it.
+                check("export", p.onTint, p.tint, minimum: 7)
+                check("sheet confirmation", p.deck, p.digit, minimum: 7)
+                check("PDF and copy", p.digit, p.utilityKey, minimum: 7)
+                check("source", p.digit, p.key, minimum: 7)
                 check("quick", p.quiet, p.deck)
                 check("sheet detail", p.quiet, Color(rgb: p.night ? 0x2C2C2E : 0xFFFFFF))
                 check("sheet footer", p.quiet, Color(rgb: p.night ? 0x1C1C1E : 0xF2F2F7))

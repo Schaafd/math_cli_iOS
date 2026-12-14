@@ -198,7 +198,7 @@ struct ShareStudio: View {
                     Label("\(options.selection.count) of \(rows.count)", systemImage: "checklist")
                         .font(.subheadline.weight(.semibold)).monospacedDigit().fixedSize()
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(.bordered).tint(palette.digit)
                 .accessibilityLabel("Choose calculations, \(options.selection.count) of \(rows.count)")
                 .accessibilityIdentifier("ChooseRows")
             }
@@ -339,7 +339,7 @@ struct ShareStudio: View {
             Text("\(options.page + 1) / \(total)").font(.callout.monospacedDigit())
             Button { options.page += 1 } label: { Label("Next page", systemImage: "chevron.forward") }
                 .disabled(options.page + 1 >= total).accessibilityIdentifier("NextSharePage")
-        }.labelStyle(.iconOnly).buttonStyle(.bordered)
+        }.labelStyle(.iconOnly).buttonStyle(.bordered).tint(palette.digit)
     }
 
     private var controls: some View {
@@ -362,8 +362,11 @@ struct ShareStudio: View {
                         Label("LaTeX source", systemImage: "chevron.left.forwardslash.chevron.right")
                         Spacer()
                         Image(systemName: "chevron.right").font(.footnote.weight(.bold))
-                    }.frame(minHeight: 44).fullControlArea()
+                    }
+                    .foregroundStyle(palette.digit)
+                    .frame(minHeight: 44).fullControlArea()
                 }
+                .buttonStyle(.plain)
                 .accessibilityIdentifier("LaTeXSource")
                 if book.fallbackCount > 0 {
                     Label("Some lines are shown as typed. Check for unfinished math or unsupported commands.",
@@ -378,9 +381,15 @@ struct ShareStudio: View {
         }.padding(16).background(palette.key, in: RoundedRectangle(cornerRadius: 18))
     }
 
-    // Night palettes use a luminous accent. System prominent buttons may
-    // otherwise draw white on pale blue, even with increased contrast.
-    private var actionInk: Color { palette.night ? .black : .white }
+    // The footer sits on glass. Keep the labels on opaque faces so an
+    // equation or the keyboard behind the sheet cannot change their contrast.
+    private var primaryAction: ProofControl {
+        ProofControl(fill: palette.tint, ink: palette.onTint, inset: 9)
+    }
+
+    private var secondaryAction: ProofControl {
+        ProofControl(fill: palette.utilityKey, ink: palette.digit, inset: 9)
+    }
 
     @ViewBuilder private func actions(_ output: StudioPreview) -> some View {
         let layout = typeSize >= .xxLarge ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
@@ -390,22 +399,22 @@ struct ShareStudio: View {
                 let many = book.pages.count > 1
                 ShareLink(item: PaperImage(image: image), preview: SharePreview("Equation", image: cover)) {
                     Label(many ? "Page" : "Image", systemImage: "photo")
-                        .foregroundStyle(actionInk).frame(maxWidth: .infinity, minHeight: 34)
+                        .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(primaryAction)
                 .accessibilityLabel(many ? "Share this page as PNG" : "Share equation as PNG")
                 .accessibilityIdentifier("ShareLaTeXPNG")
                 ShareLink(item: EquationPDF(data: book.pdf), preview: SharePreview("Calculations", image: cover)) {
-                    Label("PDF", systemImage: "doc.richtext").frame(maxWidth: .infinity, minHeight: 34)
+                    Label("PDF", systemImage: "doc.richtext").frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(secondaryAction)
                 .accessibilityLabel("Share full PDF")
                 .accessibilityIdentifier("ShareLaTeXPDF")
                 Button { copyTeX(book) } label: {
                     Label(copied ? "Copied" : "TeX", systemImage: copied ? "checkmark" : "doc.on.doc")
-                        .frame(maxWidth: .infinity, minHeight: 34)
+                        .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(secondaryAction)
                 .accessibilityLabel(copied ? "LaTeX copied" : "Copy LaTeX")
                 .accessibilityIdentifier("CopyTeX")
             } else if let image = output.image, let paper = output.paper {
@@ -413,11 +422,11 @@ struct ShareStudio: View {
                 let cover = Image(decorative: image, scale: 2)
                 ShareLink(item: PaperImage(image: image), preview: SharePreview(paper.style.name, image: cover)) {
                     Label(many ? "This page" : "Image", systemImage: "photo")
-                        .foregroundStyle(actionInk).frame(maxWidth: .infinity)
-                }.buttonStyle(.borderedProminent).accessibilityIdentifier("SharePNG")
+                        .frame(maxWidth: .infinity)
+                }.buttonStyle(primaryAction).accessibilityIdentifier("SharePNG")
                 ShareLink(item: PaperPDF(document: paper), preview: SharePreview("Calculations", image: cover)) {
                     Label(many ? "Full PDF" : "PDF", systemImage: "doc.richtext").frame(maxWidth: .infinity)
-                }.buttonStyle(.bordered).accessibilityIdentifier("SharePDF")
+                }.buttonStyle(secondaryAction).accessibilityIdentifier("SharePDF")
             } else {
                 Button {
                     UIPasteboard.general.string = output.text
@@ -425,15 +434,14 @@ struct ShareStudio: View {
                 } label: {
                     Label(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc")
                         .frame(maxWidth: .infinity)
-                }.buttonStyle(.bordered).accessibilityIdentifier("CopyFormatted")
+                }.buttonStyle(secondaryAction).accessibilityIdentifier("CopyFormatted")
                 ShareLink(item: output.text) {
                     Label("Share", systemImage: "square.and.arrow.up")
-                        .foregroundStyle(actionInk).frame(maxWidth: .infinity)
-                }.buttonStyle(.borderedProminent).accessibilityIdentifier("ShareText")
+                        .frame(maxWidth: .infinity)
+                }.buttonStyle(primaryAction).accessibilityIdentifier("ShareText")
             }
         }
-        .controlSize(output.book == nil ? .large : .regular)
-        .font(.headline).lineLimit(1).minimumScaleFactor(0.75)
+        .lineLimit(1).minimumScaleFactor(0.75)
     }
 
     private func copyTeX(_ book: LaTeXDocument) {
@@ -450,27 +458,26 @@ struct ShareStudio: View {
                         .font(.subheadline).foregroundStyle(palette.quiet)
                     Text(verbatim: book.source)
                         .font(.system(.body, design: .monospaced))
+                        .foregroundStyle(palette.digit)
                         .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(18).background(palette.key, in: RoundedRectangle(cornerRadius: 16))
                         .accessibilityIdentifier("LaTeXCode")
                     Button { copyTeX(book) } label: {
                         Label(copied ? "Copied" : "Copy LaTeX", systemImage: copied ? "checkmark" : "doc.on.doc")
-                            .foregroundStyle(actionInk).frame(maxWidth: .infinity)
-                    }.buttonStyle(.borderedProminent)
+                            .frame(maxWidth: .infinity)
+                    }.buttonStyle(primaryAction)
                     ShareLink(item: EquationFile(source: book.texFile), preview: SharePreview("Math Zen.tex")) {
                         Label("Share .tex file", systemImage: "square.and.arrow.up").frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.bordered).accessibilityIdentifier("ShareTeXFile")
+                    .buttonStyle(secondaryAction).accessibilityIdentifier("ShareTeXFile")
                 }
-                .controlSize(.large).padding(20)
+                .padding(20)
             }
             .background(palette.deck.ignoresSafeArea())
             .navigationTitle("LaTeX source")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) {
-                SheetDone { showSource = false }.accessibilityIdentifier("CloseTeX")
-            } }
+            .toolbar { SheetDone(identifier: "CloseTeX") { showSource = false } }
         }
         .tint(palette.tint)
         .presentationDragIndicator(.visible)
@@ -680,18 +687,18 @@ private struct PaperLoupe: View {
     }
 }
 
-/// Give the viewer its own opaque controls. Material and inherited tints
-/// otherwise change contrast as the user pans between dark and light stock.
+/// Keep the same contrast in the share sheet and the full-screen proof.
 private struct ProofControl: ButtonStyle {
     @Environment(\.isEnabled) private var enabled
     let fill: Color
     let ink: Color
+    var inset: CGFloat = 16
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.body.weight(.semibold))
             .foregroundStyle(enabled ? ink : Color(white: 0.68))
-            .padding(.horizontal, 16).padding(.vertical, 8)
+            .padding(.horizontal, inset).padding(.vertical, 8)
             .frame(minWidth: 56, minHeight: 46)
             .background(enabled ? fill : Color(white: 0.08), in: Capsule())
             .contentShape(Capsule())
