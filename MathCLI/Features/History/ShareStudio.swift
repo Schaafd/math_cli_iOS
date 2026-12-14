@@ -129,7 +129,12 @@ struct ShareStudio: View {
 
     var body: some View {
         GeometryReader { bounds in
-            let split = options.output != .text && bounds.size.width >= 520 && typeSize <= .xLarge
+            // A short equation page is landscape. Use the width of a tall
+            // sheet for it, leaving two columns for longer notebook pages
+            // and shallow windows where the controls need to stay beside it.
+            let fullWidthMath = options.output == .latex && options.selection.count <= 3
+                && bounds.size.height >= max(468, bounds.size.width * 0.8)
+            let split = options.output != .text && !fullWidthMath && bounds.size.width >= 520 && typeSize <= .xLarge
             let reserve: CGFloat = split ? 110 : (options.output == .latex ? 358 : 332)
             let height = max(182, min(570, bounds.size.height - reserve))
             ScrollView {
