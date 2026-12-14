@@ -14,8 +14,11 @@ struct LaTeXEquation: Sendable {
         let parts = input.components(separatedBy: "=")
         let assigned = parts.count == 2 ? parts.last?.trimmingCharacters(in: .whitespaces) : nil
         let result = answer == assigned ? nil : answer
-        let hasRelation = input.contains("=")
-        description = input + (result.map { (hasRelation ? " → " : " = ") + $0 } ?? "")
+        // Symbolic integration returns one antiderivative. An arrow reports
+        // that saved choice without claiming it is the whole family F(x) + C.
+        let operation = input.prefix { !$0.isWhitespace && $0 != "(" }
+        let showsOutput = input.contains("=") || operation.lowercased() == "integrate_symbolic"
+        description = input + (result.map { (showsOutput ? " → " : " = ") + $0 } ?? "")
         if let result, let expanded = FormulaPrint.factorization(input, result: result) {
             literal = nil
             source = expanded
@@ -28,7 +31,7 @@ struct LaTeXEquation: Sendable {
             let text = imaginary ? String(answer.dropLast()) + "j" : answer
             return Self.convert(text, allowMathInput: false) ?? Self.terminalAnswer(answer, command: input)
         }
-        if !hasRelation, result == nil || value != nil,
+        if !showsOutput, result == nil || value != nil,
            let conversion = FormulaPrint.conversion(input, result: value) {
             literal = nil
             source = conversion
@@ -45,7 +48,7 @@ struct LaTeXEquation: Sendable {
             source = expression
             return
         }
-        source = expression + (value.map { (hasRelation ? " \\Rightarrow " : " = ") + $0 } ?? "")
+        source = expression + (value.map { (showsOutput ? " \\Rightarrow " : " = ") + $0 } ?? "")
     }
 
     private init(literal: String) {
@@ -607,7 +610,9 @@ private struct MathInput {
         }
         if args.count == 2 {
             let x = args[1].text
-            let inner = args[0].grouped(20)
+            // Show the full operand of a differential operator. Without
+            // parentheses d/dx (x × x) can be misread as (d/dx x) × x.
+            let inner = args[0].grouped(name == "integrate_symbolic" ? 20 : 31)
             switch name {
             case "integrate_symbolic":
                 if args[1].variable { return Piece("\\int " + inner + "\\,\\mathrm{d}" + x, 20) }
