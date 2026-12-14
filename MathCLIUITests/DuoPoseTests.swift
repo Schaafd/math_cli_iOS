@@ -90,7 +90,7 @@ final class DuoPoseTests: XCTestCase {
         hit(app, "GraphTrace")
         let inspection = app.descendants(matching: .any).matching(identifier: "TraceReadout").firstMatch
         XCTAssertTrue(inspection.waitForExistence(timeout: 8))
-        XCTAssertFalse(equals.isHittable)
+        XCTAssertFalse(equals.exists && equals.isHittable)
         captureWindow(window, name: "70-cover-graph", wide: false)
         try pose(180)
         func verifyDock(_ name: String, _ draft: String) {
@@ -108,7 +108,7 @@ final class DuoPoseTests: XCTestCase {
         hit(app, "GraphTrace")
         hit(app, "ExpandGraph")
         XCTAssertTrue(calculatorButton(app, "DockGraph").waitForExistence(timeout: 10))
-        XCTAssertFalse(equals.isHittable)
+        XCTAssertFalse(equals.exists && equals.isHittable)
         captureWindow(window, name: "72-expanded-graph")
         hit(app, "DockGraph")
         verifyDock("73-dock-graph", "7+9")
@@ -125,7 +125,7 @@ final class DuoPoseTests: XCTestCase {
         XCTAssertTrue(calculatorButton(app, "LatestResult").label.contains("16"))
         try pose(0)
         XCTAssertTrue(close.waitForExistence(timeout: 10))
-        XCTAssertFalse(equals.isHittable)
+        XCTAssertFalse(equals.exists && equals.isHittable)
         hit(app, "CloseGraph")
         XCTAssertTrue(calculatorButton(app, "LatestResult").waitForExistence(timeout: 10))
         XCTAssertTrue(calculatorButton(app, "LatestResult").label.contains("16"))

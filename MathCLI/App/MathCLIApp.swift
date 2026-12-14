@@ -213,6 +213,7 @@ struct ContentView: View {
                         case .pro: UpgradeView()
                         case .detail(let id): CalculationRoute(id: id)
                         case .share(let rows): ShareStudio(rows: rows)
+                        case .latex(let row): ShareStudio(rows: [row], startWithLaTeX: true)
                         }
                     }
                     .navigationBarTitleDisplayMode(.inline)

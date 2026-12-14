@@ -6,6 +6,12 @@ enum ScientificLayer: String, CaseIterable, Identifiable {
     case primary, inverse, powers, hyperbolic, statistics, counting, constants, memory
     var id: Self { self }
 
+    func advanced(by delta: Int) -> Self {
+        let layers = Self.allCases
+        let index = (layers.firstIndex(of: self) ?? 0) + delta % layers.count
+        return layers[(index + layers.count) % layers.count]
+    }
+
     var title: String {
         switch self {
         case .primary: "1st"

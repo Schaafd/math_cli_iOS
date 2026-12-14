@@ -16,23 +16,6 @@ final class MathCLIUITests: XCTestCase {
     }
 
     @MainActor
-    private func promptForTyping(in app: XCUIApplication) -> XCUIElement {
-        hit(app, "Keyboard")
-        let toggle = calculatorButton(app, "Keyboard")
-        let typing = expectation(for: NSPredicate(format: "label == %@", "Show keypad"), evaluatedWith: toggle)
-        wait(for: [typing], timeout: 12)
-        dismissKeyboardTip(in: app)
-        // The first keyboard can still be animating on a fresh simulator.
-        // Confirm the prompt is on screen and explicitly focus it before typing.
-        let field = app.textFields["CalculatorInput"]
-        XCTAssertTrue(field.waitForExistence(timeout: 10))
-        XCTAssertTrue(field.isHittable)
-        field.tap()
-        XCTAssertEqual(toggle.label, "Show keypad")
-        return field
-    }
-
-    @MainActor
     func testCommandsTypingAndBookmarks() {
         let app = launchCalculator()
         let field = promptForTyping(in: app)

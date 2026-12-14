@@ -387,6 +387,154 @@ final class DriveAndPaperTests: XCTestCase {
         }
     }
 
+    func testDisplayMathRespectsTheCalculatorGrammarAndOriginalPrecision() {
+        func check(_ text: String, _ expected: String, file: StaticString = #filePath, line: UInt = #line) {
+            XCTAssertEqual(LaTeXEquation(.init(expression: text)).source, expected, text, file: file, line: line)
+        }
+        check("(1 + sqrt(5)) / 2", #"\frac{1 + \sqrt{5}}{2}"#)
+        check("1/(2/3)", #"\frac{1}{\frac{2}{3}}"#)
+        check("2^3^2", "2^{3^{2}}")
+        check("(2^3)^2", #"\left(2^{3}\right)^{2}"#)
+        check("(-3)^2", #"\left(-3\right)^{2}"#)
+        check("-(1+2)^2", #"-\left(1 + 2\right)^{2}"#)
+        check("3-(1-2)", #"3 - \left(1 - 2\right)"#)
+        check("sin(to_radians(30))", #"\sin\left(30^{\circ}\right)"#)
+        check("sqrt(x² + y²)", #"\sqrt{x^{2} + y^{2}}"#)
+        check("3.0000000000000001e-12", #"3.0000000000000001 \times 10^{-12}"#)
+        check("divide 31 8", #"\frac{31}{8}"#)
+        check("x = 1/2", #"x = \frac{1}{2}"#)
+        check("log(81,3)", #"\log_{3}\left(81\right)"#)
+        check("combinations(8,2)", #"\binom{8}{2}"#)
+        check("[[1,2],[3,4]]", #"\begin{bmatrix}1 & 2 \\ 3 & 4\end{bmatrix}"#)
+        check("sin -2", #"\sin\left(-2\right)"#)
+        check("log (81,3)", #"\log_{3}\left(81\right)"#)
+        check("mod 11 7", #"11 \bmod 7"#)
+        check("std_dev 1 2 3", #"\operatorname{std\_dev}\left(1, 2, 3\right)"#)
+        check("sin (x + 2)", #"\sin\left(x + 2\right)"#)
+        check("$$x^2+y^2=z^2$$", "x^2+y^2=z^2")
+        check("x_{1}=x^{2}", "x_{1}=x^{2}")
+        check(#"\begin{bmatrix}1&2\\3&4\end{bmatrix}"#, #"\begin{bmatrix}1&2\\3&4\end{bmatrix}"#)
+        check(#"\begin{gathered}1+2=3\\2+2=4\end{gathered}"#, #"\begin{gathered}1+2=3\\2+2=4\end{gathered}"#)
+        check(#"\begin{aligned}x&=4\\y&=8\end{aligned}"#, #"\begin{aligned}x&=4\\y&=8\end{aligned}"#)
+        check("cos(2*πx)", #"\cos\left(2 \times \pi \times x\right)"#)
+        check("x(t) = cos(t)", #"x\left(t\right) = \cos\left(t\right)"#)
+        check("r = cos(3*theta)", #"r = \cos\left(3 \times \theta\right)"#)
+        check("integrate 'x^2' 0 3", #"\int_{0}^{3} x^{2}\,\mathrm{d}x"#)
+        check("integrate_symbolic 'sin(x)' x", #"\int \sin\left(x\right)\,\mathrm{d}x"#)
+        check("derivative 'x^3 + 2*x' x", #"\frac{\mathrm{d}}{\mathrm{d}x}\left(x^{3} + 2 \times x\right)"#)
+        check("derivative2 'x^3' x", #"\frac{\mathrm{d}^{2}}{\mathrm{d}x^{2}}x^{3}"#)
+        check("limit 'sin(x)/x' x 0", #"\lim_{x\to 0} \frac{\sin\left(x\right)}{x}"#)
+        check("partial 'x*y' x", #"\frac{\partial}{\partial x}x \times y"#)
+        check("𝜃^2 + α", #"\theta^{2} + \alpha"#)
+        check("(1/3)^2", #"\left(\frac{1}{3}\right)^{2}"#)
+        check("derivative 3 2 4", #"\left.\frac{\mathrm{d}}{\mathrm{d}x}\left(3\,x^{2}\right)\right|_{x=4}"#)
+        check("pi - 2", #"\pi - 2"#)
+        check("x=3/8", #"x = \frac{3}{8}"#)
+        let row = LaTeXEquation(.init(expression: "x=5", answer: "5"))
+        XCTAssertEqual(row.source, "x = 5")
+        XCTAssertEqual(LaTeXEquation(.init(expression: "7+", answer: nil)).literal, "7+")
+    }
+
+    func testLaTeXRecognizesMathOnlyAndNeverRunsNotebookOrTeXCommands() {
+        let draft = #"\[\int_0^\pi \sin(x)\,dx\]"#
+        let row = LaTeXEquation(.init(expression: draft))
+        XCTAssertEqual(row.source, #"\int_0^\pi \sin(x)\,dx"#)
+        XCTAssertNil(row.literal)
+        let marked = LaTeXEquation(.init(expression: "\\\u{0301}%\u{0301}{\u{0301}a}"))
+        XCTAssertNotNil(marked.literal)
+        XCTAssertTrue(marked.source.contains(#"\textbackslash{}"#))
+        XCTAssertTrue(marked.source.contains(#"\%"#))
+        XCTAssertTrue(marked.source.contains(#"\{"#))
+        let privateText = "omitted-answer"
+        for raw in [#"\int_0^"#, #"\sin{x_}"#, #"\begin{itemize}x\end{itemize}"#,
+                    #"\begin{bmatrix}1&2\end{pmatrix}"#, #"\begin{matrix}1&\input{file}\end{matrix}"#,
+                    #"\begin{aligned}x&=4"#, #"\frac{x}{\begin{gathered}x}\end{gathered}"#,
+                    #"\input{private}"#, #"\sqrt{\write18{bad}}"#, #"\frac{1}{2}%\end{document}"#,
+                    #"\def\X{foo}"#, #"\frac{1}{2}^^5cinput"#, "save_data 'private/file'",
+                    String(repeating: "{", count: 100) + "x" + String(repeating: "}", count: 100)] {
+            let draft = LaTeXEquation(.init(expression: raw))
+            XCTAssertNotNil(draft.literal, raw)
+            let item = LaTeXEquation(.init(expression: raw, answer: privateText), answers: false)
+            XCTAssertNotNil(item.literal)
+            XCTAssertFalse(item.source.contains(privateText))
+            XCTAssertFalse(item.source.contains(#"\input"#))
+            XCTAssertFalse(item.source.contains(#"\write"#))
+            XCTAssertFalse(item.source.contains(#"\def"#))
+            XCTAssertFalse(item.source.contains(#"\end{document}"#))
+            XCTAssertFalse(item.source.contains("^^"))
+        }
+    }
+
+    func testGraphTeXKeepsBothAxesWithoutRepeatingSuppliedLabels() {
+        let orbit = CurveSpec(expression: "x(t) = cos(t)", mode: .parametric, secondary: "sin(t)")
+        XCTAssertEqual(orbit.equations, ["x(t) = cos(t)", "y(t) = sin(t)"])
+        let rows = orbit.equations.map { LaTeXEquation(.init(expression: $0)) }
+        XCTAssertEqual(rows.map(\.source), [#"x\left(t\right) = \cos\left(t\right)"#,
+                                           #"y\left(t\right) = \sin\left(t\right)"#])
+        XCTAssertEqual(CurveSpec(expression: "sin(x)").equations, ["y = sin(x)"])
+        let polar = CurveSpec(expression: "cos(3*theta)", mode: .polar)
+        XCTAssertEqual(LaTeXEquation(.init(expression: polar.equations[0])).source,
+                       #"r = \cos\left(3 \times \theta\right)"#)
+    }
+
+    func testLaTeXPagesUseTheSameMathInPreviewImagePDFAndSource() async throws {
+        let rows = (1...18).map { SharedCalculation(expression: "(1+sqrt(\($0)))/2", answer: "omitted-answer") }
+        for style in LaTeXStyle.allCases {
+            let book = try await LaTeXDocument.render(rows: rows, style: style, answers: false)
+            XCTAssertGreaterThan(book.pages.count, 1)
+            XCTAssertEqual(book.pages.flatMap(\.descriptions).count, rows.count)
+            XCTAssertEqual(book.equations.count, rows.count)
+            XCTAssertFalse(book.source.contains("omitted-answer"))
+            XCTAssertTrue(book.source.contains(#"\frac{1 + \sqrt{18}}{2}"#))
+            XCTAssertTrue(book.texFile.contains(#"\begin{document}"#))
+            XCTAssertFalse(book.texFile.contains("omitted-answer"))
+            let provider = try XCTUnwrap(CGDataProvider(data: book.pdf as CFData))
+            XCTAssertEqual(CGPDFDocument(provider)?.numberOfPages, book.pages.count)
+            XCTAssertEqual(book.fallbackCount, 0)
+            let image = try book.image(page: 0)
+            XCTAssertGreaterThanOrEqual(image.width, 1500)
+            XCTAssertThrowsError(try book.image(page: book.pages.count))
+            XCTAssertFalse(try PaperImage(image: image).png().isEmpty)
+            if #available(iOS 18.2, *) {
+                let pdf = try await EquationPDF(data: book.pdf).exported(as: .pdf)
+                let type = UTType(filenameExtension: "tex", conformingTo: .text) ?? .plainText
+                let source = try await EquationFile(source: book.texFile).exported(as: type)
+                XCTAssertEqual(pdf, book.pdf)
+                XCTAssertEqual(source, Data(book.texFile.utf8))
+            }
+        }
+        let plain = try await LaTeXDocument.render(rows: [.init(expression: "x +"), .init(expression: "sqrt(16)", answer: "4")],
+                                                  style: .ivory, answers: true)
+        XCTAssertEqual(plain.fallbackCount, 1)
+        XCTAssertTrue(plain.source.contains(#"\sqrt{16} = 4"#))
+        XCTAssertTrue(plain.pages[0].descriptions.joined().contains("x +"))
+    }
+
+    func testTheFractionBarIsPresentInTheActualTransparentImage() async throws {
+        // Glyphs are Core Text, rules are Bezier paths. A missing drawing
+        // context can leave the digits intact but erase the division bar.
+        let document = try await LaTeXDocument.render(rows: [.init(expression: "11111 / 22222")],
+                                                      style: .clear, answers: true)
+        let image = try document.image(page: 0)
+        let width = image.width, height = image.height
+        XCTAssertLessThan(width, 1800, "An isolated formula should crop to its content")
+        let context = try XCTUnwrap(CGContext(data: nil, width: width, height: height,
+                                              bitsPerComponent: 8, bytesPerRow: width,
+                                              space: CGColorSpaceCreateDeviceGray(),
+                                              bitmapInfo: CGImageAlphaInfo.none.rawValue))
+        context.setFillColor(gray: 1, alpha: 1)
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        let bytes = try XCTUnwrap(context.data?.assumingMemoryBound(to: UInt8.self))
+        let hasBar = (0..<height).contains { y in
+            (width/5..<(width * 4/5)).allSatisfy { x in bytes[y * width + x] < 80 }
+        }
+        XCTAssertTrue(hasBar)
+        let rgba = try XCTUnwrap(image.dataProvider?.data)
+        let data = try XCTUnwrap(CFDataGetBytePtr(rgba))
+        XCTAssertTrue((0..<4).allSatisfy { data[$0] == 0 }, "Clear must preserve the transparent edge")
+    }
+
     func testLongTextIsNeverEllipsizedAndDraftIsNotEvaluated() throws {
         let answer = String(repeating: "1234567890", count: 300)
         let rows = [SharedCalculation(expression: "save_data 'not/a/file'", answer: answer)]

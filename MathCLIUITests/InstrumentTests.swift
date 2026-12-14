@@ -110,6 +110,16 @@ final class InstrumentTests: XCTestCase {
         XCTAssertTrue(app.buttons["GraphTableDone"].waitForExistence(timeout: 8))
         capture("56-table")
         hit(app, "GraphTableDone")
+        hit(app, "GraphOptions")
+        let typeset = app.buttons["Format equations in LaTeX"].firstMatch
+        XCTAssertTrue(typeset.waitForExistence(timeout: 8))
+        typeset.tap()
+        let image = calculatorButton(app, "LaTeXPreview")
+        XCTAssertTrue(image.waitForExistence(timeout: 12))
+        XCTAssertTrue(image.label.contains("y = sin(x)"))
+        XCTAssertFalse(app.switches["IncludeAnswers"].exists)
+        capture("87-latex-curve")
+        hit(app, "CloseEquations")
         hit(app, "CloseGraph")
         XCTAssertEqual(app.textFields["CalculatorInput"].value as? String, "8")
     }

@@ -49,6 +49,8 @@ jobs:
           test -x "$app/Math Zen"
           test -f "$app/PrivacyInfo.xcprivacy"
           test -s "$app/GraphSnap.wav"
+          test -s "$app/SwiftMath-LICENSE.txt"
+          test -n "$(find "$app" -name latinmodern-math.otf -print -quit)"
           bash Tools/prepare-entitlements.sh "$app"
           test ! -e "$app/MathCLI.storekit"
           if LC_ALL=C grep -aqE "SimulatorHinge|IOHIDVirtualServiceClient|hinge-slider-control|orientation-picker-control" "$app/Math Zen"; then
@@ -206,14 +208,19 @@ jobs:
               if targets != [device] or report["result"] != "Passed" or not report["passedTests"] or report["skippedTests"]:
                   raise SystemExit(f"{file.name}: incomplete test run on {targets}")
               print(f'{device} {file.stem}: {report["passedTests"]} passed')
-          if workspace and device == "iPhone Duo":
+          if workspace:
               captures = json.loads((root / "Captures/manifest.json").read_text())
               names = {a["suggestedHumanReadableName"].split("_")[0] for case in captures for a in case["attachments"]}
-              expected = {"31-closed", "32-unfolded", "33-partial", "34-rotated", "40-duo-typing", "35-refolded", "36-done"}
-              expected.update({"63-layer-list", "70-cover-graph", "71-open-with-graph", "72-expanded-graph",
-                               "73-dock-graph", "74-wide-calculator", "75-graph-from-keypad", "76-book-with-graph"})
+              expected = {"63-layer-list", "81-latex-notebook", "82-latex-source", "83-latex-worksheet",
+                          "84-latex-fraction", "85-latex-clear", "86-latex-result", "87-latex-curve",
+                          "88-latex-integral"}
+              if device == "iPhone Duo":
+                  expected.update({"31-closed", "32-unfolded", "33-partial", "34-rotated", "40-duo-typing",
+                                   "35-refolded", "36-done", "70-cover-graph", "71-open-with-graph",
+                                   "72-expanded-graph", "73-dock-graph", "74-wide-calculator",
+                                   "75-graph-from-keypad", "76-book-with-graph"})
               if expected - names:
-                  raise SystemExit(f"Missing live Duo captures: {sorted(expected - names)}")
+                  raise SystemExit(f"Missing {device} captures: {sorted(expected - names)}")
           PY
   return-to-terminal:
     needs: [parity, simulator]

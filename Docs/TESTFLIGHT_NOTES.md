@@ -1,14 +1,15 @@
-Introducing Math Zen
-
-Math CLI has a new name. Look for Math Zen Calculator in TestFlight and Math Zen on your Home Screen. Install this update over the existing app. Your notebooks, history, trial end date and lifetime Pro purchase should carry over.
+Math Zen · One screen or two
 
 What to test
 
-• Open an existing notebook. Check your history, bookmarks, saved variables and last answer. Try a calculation and share a receipt, a napkin or a graph. Look for the Math Zen name.
-• Launch the app once. Say “Calculate with Math Zen” and, when asked, “15 times 8”. Expect 120. Try “Open graphs in Math Zen” or search Spotlight for “Mean”. Only the built-in catalog and calculators appear in search.
-• For sync, back up your notebooks and use the same private iCloud Drive account on both devices. Run math sync status in the terminal. If sync is off, run math sync login and math sync on. On iPhone, tap the notebook name → iCloud Drive → Sign in with Apple → Choose iCloud Drive folder. Choose the folder shown by the terminal. New connections use Math Zen. Keep an existing connection if it already works. Edits and deletions sync both ways.
-• Use the calculator without signing in. Open Settings to check Math Zen Pro or restore your purchase. A fresh US sandbox account can start a free seven-day trial. It ends automatically. Lifetime Pro remains a separate one-time purchase.
-• Tap ƒx and try the eight scientific layers. In DEG, check sin(30) = 0.5. Plot sin(x) and x^2-1, trace both curves and export a table. Try a polar rose with 3*cos(5*theta) during the trial or with Pro.
-• On a Mac with Apple silicon, eligible testers can also try this iPad build in TestFlight. The separate native Mac companion, terminal and local MCP tools are installed separately.
+• On iPhone Duo, choose Settings → Workspace → Automatic. Start a calculation on the cover, then unfold. The scientific calculator should fill the screen. Tap Graph and check that the calculator slides to the right, the graph appears on the left and you feel and hear one click as the panes settle.
 
-Please report the device, steps, equation and any unexpected result.
+• Try the reverse. Open Graph on the cover first, zoom in and tap Trace. Unfold and check your point and calculator draft. Expand the graph, show the calculator beside it again, then close the graph. Try the hinge partly open, too. Change Graph snap sound and Haptic feedback separately in Settings. With Reduce Motion on, the change should be immediate.
+
+• Tap ƒx if the scientific keys are hidden. Tap the layer name to advance. Tap just the arrow and jump to Memory and rounding. Return to 1st with one tap. Check that your draft and angle unit survive.
+
+• Enter (1+sqrt(5))/2. Tap the superscript icon or LaTeX before pressing equals. Check the fraction and radical. Try Ivory, Midnight and Clear. Zoom in, send a transparent image or a PDF, and open LaTeX source to share an editable .tex file. Return to the same draft and calculate it.
+
+• Pick several calculations in History → Share history → LaTeX. Turn off Include results to make a worksheet. Try Graph → … → Format equations in LaTeX and check that hidden curves stay out.
+
+Install over your previous build to keep your notebooks and Pro access. You can use the calculator without signing in. Please report the device, orientation, equation and steps if something looks off.

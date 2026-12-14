@@ -3,7 +3,7 @@ import SwiftData
 import UIKit
 
 private enum GraphRoute: Identifiable {
-    case editor(CurveSpec), table, analysis, window, share, pro
+    case editor(CurveSpec), table, analysis, window, share, equations([SharedCalculation]), pro
     var id: String {
         switch self {
         case .editor(let curve): curve.id.uuidString
@@ -11,6 +11,7 @@ private enum GraphRoute: Identifiable {
         case .analysis: "analysis"
         case .window: "window"
         case .share: "share"
+        case .equations: "equations"
         case .pro: "pro"
         }
     }
@@ -60,7 +61,11 @@ struct GraphWorkspace: View {
     }
 
     private var pro: Bool { store.access.pro }
-    private var active: [GraphLine] { lines.filter { draft.allows($0.curve.spec, pro: pro) } }
+    private var active: [GraphLine] {
+        // A new sample may still be running after an edit or visibility change.
+        let visible = draft.curves.filter { $0.visible && draft.allows($0, pro: pro) }
+        return lines.filter { visible.contains($0.curve.spec) }
+    }
     private var selected: GraphLine? { active.first { $0.id == draft.selected } ?? active.first }
     private var trace: GraphPoint? { traceValue.flatMap { selected?.curve.point($0) } }
     private var aspect: Double { max(0.05, canvasSize.width / max(1, canvasSize.height)) }
@@ -212,6 +217,11 @@ struct GraphWorkspace: View {
                         grid: $draft.grid, labels: $draft.labels, aspect: aspect)
         case .share:
             GraphExport(lines: active, draft: draft, trace: trace, area: area, selected: selected?.id, aspect: aspect)
+        case .equations(let rows):
+            ShareStudio(rows: rows, startWithLaTeX: true)
+                .toolbar { ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { route = nil }.accessibilityIdentifier("CloseEquations")
+                } }
         case .pro:
             UpgradeView().toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { route = nil } } }
         }
@@ -276,6 +286,15 @@ struct GraphWorkspace: View {
                     Menu {
                         Button { pin() } label: { Label("Save curve to history", systemImage: "clock.badge.checkmark") }
                             .disabled(selected?.points.isEmpty != false)
+                        Button {
+                            // Freeze only plotted, visible curves. A hidden or
+                            // Pro-locked definition must not join the export.
+                            let rows = active.flatMap { $0.curve.spec.equations }
+                                .map { SharedCalculation(expression: $0) }
+                            if !rows.isEmpty { route = .equations(rows) }
+                        } label: { Label("Format equations in LaTeX", systemImage: "textformat.superscript") }
+                        .disabled(active.isEmpty)
+                        .accessibilityIdentifier("FormatCurves")
                         Button { squareScale() } label: { Label("Equal axis scale", systemImage: "square") }
                         Toggle("Grid", isOn: $draft.grid)
                         Toggle("Axis labels", isOn: $draft.labels)

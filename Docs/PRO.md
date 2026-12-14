@@ -11,7 +11,7 @@ Keep the math portable. An expression from the terminal should run on a free pho
 | Live graph workspace | Two Cartesian curves, trace, numerical analysis and tables | Six curves including polar and parametric |
 | Siri, Shortcuts and Spotlight | All | Same |
 | Notebooks, history, bookmarks, variables and functions | All, including shared values | Same |
-| iCloud Drive, paper styles, image, PDF and formatted text sharing | All | Same |
+| iCloud Drive, paper styles, LaTeX, image, PDF and formatted text sharing | All | Same |
 | Files, scripts, accessibility and Duo | All | Same |
 | Guided packs | Everyday | Everyday, Geometry, Data analysis and Motion |
 | Guided calculators | Percentage change, share of a total and splitting evenly | Also 4 geometry, 3 analysis and 3 motion calculators |

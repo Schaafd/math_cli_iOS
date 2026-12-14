@@ -30,6 +30,23 @@ extension XCTestCase {
     }
 
     @MainActor
+    func promptForTyping(in app: XCUIApplication) -> XCUIElement {
+        hit(app, "Keyboard")
+        let toggle = calculatorButton(app, "Keyboard")
+        let typing = expectation(for: NSPredicate(format: "label == %@", "Show keypad"), evaluatedWith: toggle)
+        wait(for: [typing], timeout: 12)
+        dismissKeyboardTip(in: app)
+        // The first keyboard can still be animating on a fresh simulator.
+        // Confirm the prompt is on screen and explicitly focus it before typing.
+        let field = app.textFields["CalculatorInput"]
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        XCTAssertTrue(field.isHittable)
+        field.tap()
+        XCTAssertEqual(toggle.label, "Show keypad")
+        return field
+    }
+
+    @MainActor
     func dismissKeyboardTip(in app: XCUIApplication) {
         // The first-use tip can sit outside the keyboard subtree. Its
         // Continue button has a system label, not a Math Zen identifier.
@@ -199,13 +216,92 @@ final class ShareFlowTests: XCTestCase {
         hit(app, "CopyFormatted")
         XCTAssertTrue(app.buttons["ShareText"].exists)
         capture("43-typeset")
-        let latex = app.segmentedControls.buttons["LaTeX"].firstMatch
+        let latex = app.segmentedControls.buttons["TeX"].firstMatch
         XCTAssertTrue(latex.waitForExistence(timeout: 5))
         latex.tap()
         let output = app.descendants(matching: .any)["TextPreview"].firstMatch
         let visible = NSPredicate(format: "label CONTAINS %@", "\\times")
         wait(for: [expectation(for: visible, evaluatedWith: output)], timeout: 8)
         capture("46-latex")
+
+        app.segmentedControls.firstMatch.buttons["LaTeX"].tap()
+        let image = calculatorButton(app, "LaTeXPreview")
+        XCTAssertTrue(image.waitForExistence(timeout: 12))
+        XCTAssertTrue(image.label.contains("25"))
+        XCTAssertTrue(image.label.contains("100"))
+        hit(app, "LaTeX.Midnight")
+        XCTAssertTrue(calculatorButton(app, "ShareLaTeXPDF").waitForExistence(timeout: 12))
+        capture("81-latex-notebook")
+        hit(app, "CopyTeX")
+        hit(app, "LaTeXSource")
+        let source = app.descendants(matching: .any).matching(identifier: "LaTeXCode").firstMatch
+        XCTAssertTrue(source.waitForExistence(timeout: 8))
+        XCTAssertTrue(source.label.contains("\\times"))
+        XCTAssertTrue(source.label.contains("100"))
+        XCTAssertTrue(calculatorButton(app, "ShareTeXFile").exists)
+        capture("82-latex-source")
+        hit(app, "CloseTeX")
+        let include = app.switches["IncludeAnswers"].firstMatch
+        XCTAssertTrue(include.waitForExistence(timeout: 8))
+        include.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        wait(for: [expectation(for: NSPredicate(format: "exists == true AND NOT (label CONTAINS '100')"),
+                               evaluatedWith: image)], timeout: 10)
+        XCTAssertFalse(image.label.contains("25"))
+        capture("83-latex-worksheet")
+    }
+
+    @MainActor
+    func testFormatARealFractionFromTheCalculatorAndKeepEditing() {
+        let app = launchCalculator()
+        for key in ["7", "÷", "2"] { hit(app, "Key." + key) }
+        hit(app, "OpenLaTeX")
+        XCTAssertTrue(calculatorButton(app, "LaTeXPreview").waitForExistence(timeout: 12))
+        XCTAssertFalse(app.switches["IncludeAnswers"].exists)
+        capture("84-latex-fraction")
+        hit(app, "LaTeX.Clear")
+        hit(app, "LaTeXPreview")
+        hit(app, "ZoomIn")
+        capture("85-latex-clear")
+        hit(app, "CloseProof")
+        hit(app, "LaTeXSource")
+        let source = app.descendants(matching: .any).matching(identifier: "LaTeXCode").firstMatch
+        XCTAssertTrue(source.waitForExistence(timeout: 8))
+        XCTAssertEqual(source.label, #"\frac{7}{2}"#)
+        hit(app, "CloseTeX")
+        hit(app, "CloseSheet")
+        XCTAssertEqual(app.textFields["CalculatorInput"].value as? String, "7÷2")
+        hit(app, "ExecuteButton")
+        XCTAssertTrue(calculatorButton(app, "LatestResult").waitForExistence(timeout: 8))
+        hit(app, "OpenLaTeX")
+        let image = calculatorButton(app, "LaTeXPreview")
+        XCTAssertTrue(image.waitForExistence(timeout: 12))
+        XCTAssertTrue(image.label.contains("3.5"))
+        capture("86-latex-result")
+    }
+
+    @MainActor
+    func testDisplayTeXFromTheKeyboardPreservesTheOriginalDraft() {
+        let app = launchCalculator(["-UITestDark"])
+        let input = promptForTyping(in: app)
+        let integral = #"\int_0^\pi \sin(x)\,dx=2"#
+        input.typeText(integral)
+        wait(for: [expectation(for: NSPredicate(format: "value == %@", integral),
+                               evaluatedWith: input)], timeout: 10)
+        hit(app, "OpenLaTeX")
+        let preview = calculatorButton(app, "LaTeXPreview")
+        XCTAssertTrue(preview.waitForExistence(timeout: 12))
+        XCTAssertEqual(preview.label, integral)
+        hit(app, "LaTeX.Midnight")
+        XCTAssertTrue(calculatorButton(app, "ShareLaTeXPDF").waitForExistence(timeout: 12))
+        capture("88-latex-integral")
+        hit(app, "LaTeXSource")
+        let source = app.descendants(matching: .any).matching(identifier: "LaTeXCode").firstMatch
+        XCTAssertTrue(source.waitForExistence(timeout: 8))
+        XCTAssertEqual(source.label, integral)
+        hit(app, "CloseTeX")
+        hit(app, "CloseSheet")
+        XCTAssertEqual(input.value as? String, integral)
+        XCTAssertFalse(calculatorButton(app, "LatestResult").exists)
     }
 
     @MainActor

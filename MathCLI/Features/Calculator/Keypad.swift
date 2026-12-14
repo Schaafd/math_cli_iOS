@@ -139,9 +139,7 @@ struct CalculatorKeypad: View {
     }
 
     private func moveLayer(_ offset: Int) {
-        let all = ScientificLayer.allCases
-        let index = (all.firstIndex(of: layer) ?? 0) + offset
-        selectedLayer = all[(index + all.count) % all.count].rawValue
+        selectedLayer = layer.advanced(by: offset).rawValue
     }
 
     private var changeLayer: some Gesture {

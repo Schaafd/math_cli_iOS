@@ -18,6 +18,17 @@ indirect enum Formula {
         return expression
     }
 
+    /// Reuse the evaluator's precedence and binding rules for display while
+    /// keeping the exact spelling of every number (including trailing zeroes).
+    /// This path never looks up a variable or evaluates a function.
+    static func forDisplay(_ source: String) throws -> (expression: Formula, numbers: [String]) {
+        var parser = try FormulaReader(source)
+        parser.literals = []
+        let expression = try parser.read()
+        guard parser.atEnd else { throw OperationError.parsingError("Unexpected text after the expression") }
+        return (expression, parser.literals ?? [])
+    }
+
     func evaluate(lookup: (String) throws -> OperationResult,
                   call: (String, [OperationResult]) throws -> OperationResult) throws -> OperationResult {
         switch self {
@@ -53,6 +64,7 @@ private struct FormulaReader {
     private let text: [Character]
     private var i = 0
     private var tokenCount = 0
+    var literals: [String]?
 
     init(_ source: String) throws {
         guard source.utf8.count <= 8_192 else { throw OperationError.parsingError("Expression too long") }
@@ -92,6 +104,7 @@ private struct FormulaReader {
         guard let value = Double(token.filter { $0 != "_" }), value.isFinite else {
             throw OperationError.parsingError("Invalid number \(token)")
         }
+        literals?.append(token)
         if take("j") || take("J") { return .imaginary(value) }
         return .number(value)
     }

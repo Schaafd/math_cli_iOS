@@ -99,6 +99,31 @@ final class DisplayTests: XCTestCase {
         }
     }
 
+    func testOnlyAFinishedDockClicksIncludingWhenTheInnerDisplayBecomesActive() {
+        let start = ContinuousClock.now
+        var click = DockFeedback()
+        XCTAssertFalse(click.scene(.active, at: start))
+        let first = click.begin()
+        _ = click.begin() // Before the animation lands, close the graph.
+        XCTAssertFalse(click.landed(first, at: start))
+        let second = click.begin()
+        XCTAssertTrue(click.landed(second, at: start))
+        XCTAssertFalse(click.landed(second, at: start))
+        XCTAssertFalse(click.scene(.inactive, at: start))
+        let unfolded = click.begin()
+        XCTAssertFalse(click.landed(unfolded, at: start))
+        XCTAssertTrue(click.scene(.active, at: start + .milliseconds(100)))
+        XCTAssertFalse(click.scene(.active, at: start + .milliseconds(200)))
+        let background = click.begin()
+        XCTAssertFalse(click.scene(.background, at: start))
+        XCTAssertFalse(click.landed(background, at: start))
+        XCTAssertFalse(click.scene(.active, at: start + .milliseconds(100)))
+        let ended = click.begin()
+        XCTAssertFalse(click.scene(.inactive, at: start))
+        XCTAssertFalse(click.landed(ended, at: start))
+        XCTAssertFalse(click.scene(.active, at: start + .seconds(5)))
+    }
+
     func testOpeningWideStartsWithOneCalculatorAndOffersARealGraphPane() throws {
         for size in [CGSize(width: 862, height: 636), CGSize(width: 668, height: 836)] {
             let initial = WorkspaceGeometry.resolve(size: size, regular: true, mode: .automatic,

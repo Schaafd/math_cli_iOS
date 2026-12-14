@@ -38,9 +38,31 @@ nonisolated struct PaperPDF: Transferable {
     }
 }
 
+nonisolated struct EquationPDF: Transferable {
+    let data: Data
+    static var transferRepresentation: some TransferRepresentation {
+        DataRepresentation(exportedContentType: .pdf) { $0.data }
+            .suggestedFileName("Math Zen.pdf")
+    }
+}
+
+nonisolated struct EquationFile: Transferable {
+    let source: String
+    static var transferRepresentation: some TransferRepresentation {
+        DataRepresentation(exportedContentType: UTType(filenameExtension: "tex", conformingTo: .text) ?? .plainText) {
+            Data($0.source.utf8)
+        }.suggestedFileName("Math Zen.tex")
+    }
+}
+
+private nonisolated enum StudioOutput: String, CaseIterable, Sendable {
+    case paper = "Paper", latex = "LaTeX", text = "Text"
+}
+
 private nonisolated struct StudioRequest: Equatable, Sendable {
     var style = PaperStyle.napkin
-    var textMode = false
+    var output: StudioOutput = .paper
+    var mathStyle = LaTeXStyle.ivory
     var format = EquationFormat.pretty
     var selection: Set<UUID>
     var answers = true
@@ -53,7 +75,7 @@ private nonisolated struct StudioRequest: Equatable, Sendable {
             return StudioPreview(request: self, paper: document, image: try document.image(page: page), text: "")
         }
         let selected = rows.filter { selection.contains($0.id) }
-        if textMode {
+        if output == .text {
             var lines: [String] = []
             for row in selected {
                 try Task.checkCancellation()
@@ -72,6 +94,7 @@ private nonisolated struct StudioPreview: Sendable {
     let paper: PaperDocument?
     let image: CGImage?
     let text: String
+    var book: LaTeXDocument?
     var layout: StudioRequest {
         var result = request
         result.page = 0
@@ -90,38 +113,39 @@ struct ShareStudio: View {
     @State private var error: String?
     @State private var proof: PageProof?
     @State private var choosing = false
+    @State private var showSource = false
     @State private var copied = false
 
-    init(rows: [SharedCalculation]) {
+    init(rows: [SharedCalculation], startWithLaTeX: Bool = false) {
         _rows = State(initialValue: rows)
-        _options = State(initialValue: StudioRequest(selection: Set(rows.map(\.id))))
+        _options = State(initialValue: StudioRequest(output: startWithLaTeX ? .latex : .paper, selection: Set(rows.map(\.id))))
     }
 
     private var request: StudioRequest {
         var value = options
-        if !value.textMode && value.format != .plain { value.format = .pretty }
+        if value.output != .text && value.format != .plain { value.format = .pretty }
         return value
     }
 
     var body: some View {
         GeometryReader { bounds in
-            let split = !options.textMode && bounds.size.width >= 520 && typeSize <= .xLarge
-            let height = max(228, min(570, bounds.size.height - (split ? 110 : 332)))
+            let split = options.output != .text && bounds.size.width >= 520 && typeSize <= .xLarge
+            let reserve: CGFloat = split ? 110 : (options.output == .latex ? 358 : 332)
+            let height = max(182, min(570, bounds.size.height - reserve))
             ScrollView {
                 VStack(spacing: 16) {
-                    header
+                    header(narrow: bounds.size.width < 367)
                     if split {
                         HStack(alignment: .top, spacing: 18) {
                             VStack(spacing: 8) { rendering(height: height) }
                                 .frame(maxWidth: .infinity)
                             VStack(spacing: 16) {
-                                papers(columns: 2)
+                                choices(columns: 2)
                                 controls
                             }.frame(width: min(244, bounds.size.width * 0.395))
                         }
                     } else {
-                        if options.textMode { textFormat }
-                        else { papers(columns: typeSize >= .xxLarge ? 2 : 4) }
+                        choices(columns: typeSize >= .xxLarge ? 2 : 4)
                         rendering(height: height)
                         controls
                     }
@@ -146,16 +170,23 @@ struct ShareStudio: View {
                 options.page = 0
             }
         }
+        .sheet(isPresented: $showSource) {
+            if let book = preview?.book { sourceView(book) }
+        }
         .fullScreenCover(item: $proof) { page in PaperLoupe(proof: page) }
         .task(id: request) { await render(request) }
     }
 
-    @ViewBuilder private var header: some View {
-        let arrangement = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout()) : AnyLayout(HStackLayout(spacing: 16))
+    @ViewBuilder private func header(narrow: Bool) -> some View {
+        let arrangement = (typeSize >= .xxLarge || (narrow && rows.count > 1)) ? AnyLayout(VStackLayout()) : AnyLayout(HStackLayout(spacing: 16))
         arrangement {
-            Picker("Output", selection: $options.textMode) {
-                Text("Paper").tag(false)
-                Text("Text").tag(true)
+            Picker("Output", selection: Binding(get: { options.output }, set: {
+                options.page = 0
+                options.output = $0
+            })) {
+                ForEach(StudioOutput.allCases, id: \.self) { mode in
+                    Text(mode.rawValue).tag(mode)
+                }
             }.pickerStyle(.segmented).accessibilityIdentifier("ShareMode")
             if rows.count > 1 {
                 Button { choosing = true } label: {
@@ -171,12 +202,59 @@ struct ShareStudio: View {
 
     @ViewBuilder private var textFormat: some View {
         let picker = Picker("Format", selection: $options.format) {
-            ForEach(EquationFormat.allCases) { format in Text(format.rawValue).tag(format) }
+            ForEach(EquationFormat.allCases) { format in Text(format == .latex ? "TeX" : format.rawValue).tag(format) }
         }.accessibilityIdentifier("TextFormat")
         if typeSize >= .xLarge {
             picker.pickerStyle(.menu).frame(maxWidth: .infinity, alignment: .leading)
         } else {
             picker.pickerStyle(.segmented)
+        }
+    }
+
+    private var styles: some View {
+        HStack(spacing: 8) {
+            ForEach(LaTeXStyle.allCases) { style in
+                let active = options.mathStyle == style
+                Button {
+                    options.mathStyle = style
+                    options.page = 0
+                } label: {
+                    VStack(spacing: 6) {
+                        Text("∑")
+                            .font(.system(size: 23, weight: .medium, design: .serif))
+                            .foregroundStyle(style == .midnight ? Color.white : Color(rgb: 0x102631))
+                            .frame(maxWidth: .infinity, minHeight: 42)
+                            .background {
+                                if style == .clear { TransparencyGrid() }
+                                else { Color(rgb: style == .midnight ? 0x0B222B : 0xFFFBF2) }
+                            }
+                            .clipShape(RoundedRectangle(cornerRadius: 10))
+                            .overlay(alignment: .topTrailing) {
+                                if active {
+                                    Image(systemName: "checkmark.circle.fill").symbolRenderingMode(.palette)
+                                        .foregroundStyle(palette.key, palette.tint).font(.system(size: 16)).padding(3)
+                                }
+                            }
+                            .padding(3)
+                            .overlay(RoundedRectangle(cornerRadius: 13).strokeBorder(active ? palette.tint : .clear, lineWidth: 2))
+                        Text(style.rawValue)
+                            .font(.caption.weight(active ? .bold : .medium))
+                            .foregroundStyle(active ? palette.tint : palette.quiet)
+                    }
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(style.title)
+                .accessibilityAddTraits(active ? .isSelected : [])
+                .accessibilityIdentifier("LaTeX." + style.rawValue)
+            }
+        }
+    }
+
+    @ViewBuilder private func choices(columns: Int) -> some View {
+        switch options.output {
+        case .text: textFormat
+        case .latex: styles
+        case .paper: papers(columns: columns)
         }
     }
 
@@ -215,31 +293,27 @@ struct ShareStudio: View {
 
     @ViewBuilder private func rendering(height: CGFloat) -> some View {
         if let preview, preview.request == request {
-            if let paper = preview.paper, let image = preview.image {
-                let description = paper.pages[options.page].lines.map(\.text).joined(separator: " ")
+            if let image = preview.image {
+                let book = preview.book
+                let clear = book != nil && options.mathStyle == .clear
+                let title = preview.paper?.style.name ?? "LaTeX"
+                let description = book?.pages[options.page].descriptions.joined(separator: "\n")
+                    ?? preview.paper?.pages[options.page].lines.map(\.text).joined(separator: " ") ?? ""
+                let total = book?.pages.count ?? preview.paper?.pages.count ?? 0
                 Button {
-                    proof = PageProof(title: paper.style.name, image: image, description: description)
+                    proof = PageProof(title: title, image: image, description: description, transparent: clear)
                 } label: {
                     Image(decorative: image, scale: 2)
                         .resizable().scaledToFit()
+                        .background { if clear { TransparencyGrid() } }
                         .frame(maxWidth: .infinity, maxHeight: height)
                         .shadow(color: .black.opacity(0.17), radius: 10, y: 6)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(description)
                 .accessibilityHint("Inspect the page full screen")
-                .accessibilityIdentifier("PaperPreview")
-                if paper.pages.count > 1 {
-                    HStack(spacing: 18) {
-                        Button { options.page -= 1 } label: {
-                            Label("Previous page", systemImage: "chevron.backward")
-                        }.disabled(options.page == 0)
-                        Text("\(options.page + 1) / \(paper.pages.count)").font(.callout.monospacedDigit())
-                        Button { options.page += 1 } label: {
-                            Label("Next page", systemImage: "chevron.forward")
-                        }.disabled(options.page + 1 >= paper.pages.count)
-                    }.labelStyle(.iconOnly).buttonStyle(.bordered)
-                }
+                .accessibilityIdentifier(book == nil ? "PaperPreview" : "LaTeXPreview")
+                if total > 1 { pageSwitcher(total: total) }
             } else {
                 Text(verbatim: preview.text).font(.body.monospaced()).textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -253,9 +327,19 @@ struct ShareStudio: View {
         }
     }
 
+    private func pageSwitcher(total: Int) -> some View {
+        HStack(spacing: 18) {
+            Button { options.page -= 1 } label: { Label("Previous page", systemImage: "chevron.backward") }
+                .disabled(options.page == 0).accessibilityIdentifier("PreviousSharePage")
+            Text("\(options.page + 1) / \(total)").font(.callout.monospacedDigit())
+            Button { options.page += 1 } label: { Label("Next page", systemImage: "chevron.forward") }
+                .disabled(options.page + 1 >= total).accessibilityIdentifier("NextSharePage")
+        }.labelStyle(.iconOnly).buttonStyle(.bordered)
+    }
+
     private var controls: some View {
         VStack(alignment: .leading, spacing: 12) {
-            if !options.textMode {
+            if options.output == .paper {
                 Toggle("Typeset equations", isOn: Binding(get: { options.format != .plain }, set: {
                     options.format = $0 ? .pretty : .plain
                     options.page = 0
@@ -267,6 +351,23 @@ struct ShareStudio: View {
                     options.page = 0
                 })).accessibilityIdentifier("IncludeAnswers")
             }
+            if options.output == .latex, let preview, preview.request == request, let book = preview.book {
+                Button { showSource = true } label: {
+                    HStack {
+                        Label("LaTeX source", systemImage: "chevron.left.forwardslash.chevron.right")
+                        Spacer()
+                        Image(systemName: "chevron.right").font(.footnote.weight(.bold))
+                    }.frame(minHeight: 44).fullControlArea()
+                }
+                .accessibilityIdentifier("LaTeXSource")
+                if book.fallbackCount > 0 {
+                    Label("Some lines are shown as typed. Check for unfinished math or unsupported commands.",
+                          systemImage: "info.circle").font(.footnote).foregroundStyle(palette.quiet)
+                } else if options.mathStyle == .clear {
+                    Text("The PNG has a transparent background. The grid is only a preview.")
+                        .font(.footnote).foregroundStyle(palette.quiet)
+                }
+            }
             Text("Check the preview for private values. Only the selected calculations are shared.")
                 .font(.footnote).foregroundStyle(palette.quiet)
         }.padding(16).background(palette.key, in: RoundedRectangle(cornerRadius: 18))
@@ -275,7 +376,29 @@ struct ShareStudio: View {
     @ViewBuilder private func actions(_ output: StudioPreview) -> some View {
         let layout = typeSize >= .xxLarge ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
         layout {
-            if let image = output.image, let paper = output.paper {
+            if let image = output.image, let book = output.book {
+                let cover = Image(decorative: image, scale: 2)
+                let many = book.pages.count > 1
+                ShareLink(item: PaperImage(image: image), preview: SharePreview("Equation", image: cover)) {
+                    Label(many ? "Page" : "Image", systemImage: "photo").frame(maxWidth: .infinity, minHeight: 34)
+                }
+                .buttonStyle(.borderedProminent)
+                .accessibilityLabel(many ? "Share this page as PNG" : "Share equation as PNG")
+                .accessibilityIdentifier("ShareLaTeXPNG")
+                ShareLink(item: EquationPDF(data: book.pdf), preview: SharePreview("Calculations", image: cover)) {
+                    Label("PDF", systemImage: "doc.richtext").frame(maxWidth: .infinity, minHeight: 34)
+                }
+                .buttonStyle(.bordered)
+                .accessibilityLabel("Share full PDF")
+                .accessibilityIdentifier("ShareLaTeXPDF")
+                Button { copyTeX(book) } label: {
+                    Label(copied ? "Copied" : "TeX", systemImage: copied ? "checkmark" : "doc.on.doc")
+                        .frame(maxWidth: .infinity, minHeight: 34)
+                }
+                .buttonStyle(.bordered)
+                .accessibilityLabel(copied ? "LaTeX copied" : "Copy LaTeX")
+                .accessibilityIdentifier("CopyTeX")
+            } else if let image = output.image, let paper = output.paper {
                 let many = paper.pages.count > 1
                 let cover = Image(decorative: image, scale: 2)
                 ShareLink(item: PaperImage(image: image), preview: SharePreview(paper.style.name, image: cover)) {
@@ -296,22 +419,98 @@ struct ShareStudio: View {
                     Label("Share", systemImage: "square.and.arrow.up").frame(maxWidth: .infinity)
                 }.buttonStyle(.borderedProminent).accessibilityIdentifier("ShareText")
             }
-        }.controlSize(.large).font(.headline)
+        }
+        .controlSize(output.book == nil ? .large : .regular)
+        .font(.headline).lineLimit(1).minimumScaleFactor(0.75)
+    }
+
+    private func copyTeX(_ book: LaTeXDocument) {
+        UIPasteboard.general.string = book.source
+        copied = true
+        UIAccessibility.post(notification: .announcement, argument: "LaTeX copied")
+    }
+
+    private func sourceView(_ book: LaTeXDocument) -> some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    Text("Copy the math for a LaTeX editor, or share a complete document with all selected equations.")
+                        .font(.subheadline).foregroundStyle(palette.quiet)
+                    Text(verbatim: book.source)
+                        .font(.system(.body, design: .monospaced))
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(18).background(palette.key, in: RoundedRectangle(cornerRadius: 16))
+                        .accessibilityIdentifier("LaTeXCode")
+                    Button { copyTeX(book) } label: {
+                        Label(copied ? "Copied" : "Copy LaTeX", systemImage: copied ? "checkmark" : "doc.on.doc")
+                            .frame(maxWidth: .infinity)
+                    }.buttonStyle(.borderedProminent)
+                    ShareLink(item: EquationFile(source: book.texFile), preview: SharePreview("Math Zen.tex")) {
+                        Label("Share .tex file", systemImage: "square.and.arrow.up").frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered).accessibilityIdentifier("ShareTeXFile")
+                }
+                .controlSize(.large).padding(20)
+            }
+            .background(palette.deck.ignoresSafeArea())
+            .navigationTitle("LaTeX source")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) {
+                Button("Done") { showSource = false }.accessibilityIdentifier("CloseTeX")
+            } }
+        }
+        .tint(palette.tint)
+        .presentationDragIndicator(.visible)
+    }
+
+    private func typeset(_ next: StudioRequest) async throws -> StudioPreview {
+        var layout = next
+        layout.page = 0
+        let book: LaTeXDocument
+        if let previous = preview, previous.layout == layout, let existing = previous.book {
+            book = existing
+        } else {
+            let chosen = rows.filter { next.selection.contains($0.id) }
+            book = try await LaTeXDocument.render(rows: chosen, style: next.mathStyle, answers: next.answers)
+        }
+        let image = try book.image(page: next.page)
+        return StudioPreview(request: next, paper: nil, image: image, text: "", book: book)
     }
 
     private func render(_ next: StudioRequest) async {
         error = nil
         copied = false
-        let job = Task.detached(priority: .userInitiated) { [rows, preview] in
-            try next.draw(rows: rows, previous: preview)
-        }
         do {
-            let result = try await withTaskCancellationHandler { try await job.value } onCancel: { job.cancel() }
+            let result: StudioPreview
+            if next.output == .latex {
+                result = try await typeset(next)
+            } else {
+                let job = Task.detached(priority: .userInitiated) { [rows, preview] in
+                    try next.draw(rows: rows, previous: preview)
+                }
+                result = try await withTaskCancellationHandler { try await job.value } onCancel: { job.cancel() }
+            }
             try Task.checkCancellation()
             if next == request { preview = result }
         } catch {
             if !Task.isCancelled && next == request { self.error = error.localizedDescription }
         }
+    }
+}
+
+private struct TransparencyGrid: View {
+    var body: some View {
+        Canvas { context, size in
+            context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(.white))
+            for row in 0..<Int(ceil(size.height / 9)) {
+                for col in stride(from: row % 2, to: Int(ceil(size.width / 9)), by: 2) {
+                    context.fill(Path(CGRect(x: col * 9, y: row * 9, width: 9, height: 9)),
+                                 with: .color(Color(white: 0.92)))
+                }
+            }
+        }
+        .clipped().accessibilityHidden(true)
     }
 }
 
@@ -401,6 +600,7 @@ private struct PageProof: Identifiable {
     let title: String
     let image: CGImage
     let description: String
+    let transparent: Bool
 }
 
 /// The full-size proof always uses the same pixels that go to the PNG destination.
@@ -432,6 +632,7 @@ private struct PaperLoupe: View {
                 ScrollView([.horizontal, .vertical]) {
                     Image(decorative: proof.image, scale: 2).resizable().scaledToFit()
                         .frame(width: width, height: width / ratio)
+                        .background { if proof.transparent { Color.white } }
                         .padding(12)
                         .frame(minWidth: bounds.size.width, minHeight: bounds.size.height)
                         .accessibilityElement(children: .ignore)

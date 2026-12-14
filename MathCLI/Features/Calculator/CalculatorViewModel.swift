@@ -4,6 +4,7 @@ import Observation
 enum WorkspaceSheet: Identifiable {
     case notebooks, history, settings, commands, memory, recipes, pro, detail(UUID), share([SharedCalculation])
     case reference(String)
+    case latex(SharedCalculation)
 
     var id: String {
         switch self {
@@ -16,6 +17,7 @@ enum WorkspaceSheet: Identifiable {
         case .recipes: "recipes"
         case .pro: "pro"
         case .share: "share"
+        case .latex: "latex"
         case .detail(let id): id.uuidString
         }
     }

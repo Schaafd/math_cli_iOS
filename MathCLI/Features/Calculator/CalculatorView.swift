@@ -12,6 +12,36 @@ private enum GraphSnap {
     }()
 }
 
+/// A hinge change may briefly deactivate the window. Wait for the new panel
+/// to become active, but never replay an old click after leaving the app.
+struct DockFeedback {
+    private var generation = 0
+    private var phase: ScenePhase = .inactive
+    private var pending: ContinuousClock.Instant?
+
+    @discardableResult
+    mutating func begin() -> Int {
+        generation &+= 1
+        pending = nil
+        return generation
+    }
+
+    mutating func landed(_ ticket: Int, at now: ContinuousClock.Instant = .now) -> Bool {
+        guard generation == ticket else { return false }
+        begin()
+        if phase == .inactive { pending = now }
+        return phase == .active
+    }
+
+    mutating func scene(_ next: ScenePhase, at now: ContinuousClock.Instant = .now) -> Bool {
+        phase = next
+        if next == .background { begin() }
+        guard next == .active, let pending else { return false }
+        self.pending = nil
+        return now - pending < .seconds(1)
+    }
+}
+
 struct CalculatorView: View {
     @Environment(CalculatorViewModel.self) private var model
     @Environment(SessionManager.self) private var sessions
@@ -40,7 +70,7 @@ struct CalculatorView: View {
     @AppStorage("graphSnapSound") private var graphSnapSound = true
     @State private var presentation = Presentation.calculator
     @State private var pairOverride: Bool?
-    @State private var transitionID = 0
+    @State private var feedback = DockFeedback()
     @State private var snaps = 0
 
     var body: some View {
@@ -80,13 +110,16 @@ struct CalculatorView: View {
                     .opacity(hidden ? 0 : 1)
                     .disabled(hidden)
                     .allowsHitTesting(!hidden)
-                    .accessibilityHidden(hidden)
+                    .behindFullGraph(hidden)
             }
             .frame(width: bounds.width, height: bounds.height)
             .onChange(of: target, initial: true) { _, value in present(value) }
             .onChange(of: regular) { _, value in if !value { pairOverride = nil } }
         }
         .sensoryFeedback(.impact(flexibility: .rigid, intensity: 0.72), trigger: snaps) { _, _ in haptics }
+        .onChange(of: phase, initial: true) { _, phase in
+            if feedback.scene(phase) { snapIntoPlace() }
+        }
         .onChange(of: model.graphing) { _, showing in
             typing = false
             if !showing { pairOverride = nil }
@@ -123,7 +156,7 @@ struct CalculatorView: View {
             try? await Task.sleep(for: .seconds(1.3))
             if !Task.isCancelled { model.copied = false }
         }
-        .onDisappear { keyboardRequest?.cancel() }
+        .onDisappear { keyboardRequest?.cancel(); feedback.begin() }
         .alert("Check the calculation", isPresented: $showingIssue) {
             Button("Edit") { typing = true }
             Button("Open Library") { model.openCommands(CommandCompletion(model.input).command) }
@@ -158,17 +191,19 @@ struct CalculatorView: View {
 
     private func present(_ next: Presentation) {
         guard presentation != next else { return }
-        transitionID &+= 1
-        let current = transitionID
+        let current = feedback.begin()
         let animation: Animation? = reduceMotion ? nil : .spring(duration: 0.38, bounce: 0.08)
         withAnimation(animation, completionCriteria: .logicallyComplete) {
             presentation = next
         } completion: {
-            // A quick reversal, app switch or interrupted fold must not click.
-            guard current == transitionID, next == .pair, model.graphing, phase == .active else { return }
-            snaps &+= 1
-            if graphSnapSound, let id = GraphSnap.sound { AudioServicesPlaySystemSound(id) }
+            if next == .pair, feedback.landed(current) { snapIntoPlace() }
         }
+    }
+
+    private func snapIntoPlace() {
+        guard presentation == .pair, model.graphing else { return }
+        snaps &+= 1
+        if graphSnapSound, let id = GraphSnap.sound { AudioServicesPlaySystemSound(id) }
     }
 
     private func calculator(layout: WorkspaceGeometry, size: CGSize, paired: Bool, safeArea: EdgeInsets) -> some View {
@@ -261,6 +296,33 @@ struct CalculatorView: View {
         .foregroundStyle(.white)
     }
 
+    private var shareable: SharedCalculation? {
+        if !model.input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return SharedCalculation(expression: model.input)
+        }
+        return model.last.map(SharedCalculation.init)
+    }
+
+    private func formatButton(_ row: SharedCalculation, wide: Bool) -> some View {
+        Button {
+            typing = false
+            model.sheet = .latex(row)
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "textformat.superscript")
+                if wide { Text("LaTeX") }
+            }
+            .font(.body.weight(.semibold))
+            .padding(.horizontal, wide ? 16 : 0)
+            .frame(minWidth: 44, minHeight: 44)
+            .fullControlArea()
+        }
+        .accessibilityIdentifier("OpenLaTeX")
+        .accessibilityLabel("Format as LaTeX")
+        .accessibilityHint("Preview, copy or share without changing your calculation")
+        .keyboardShortcut("e", modifiers: [.command, .shift])
+    }
+
     private func header(inset: CGFloat, narrow: Bool, wide: Bool) -> some View {
         HStack(spacing: 8) {
             Button { model.sheet = .notebooks } label: {
@@ -294,6 +356,9 @@ struct CalculatorView: View {
                     .controlGlass(responsive: true)
                     .accessibilityLabel("Graph, history and settings")
             } else {
+                if (wide || typing), let row = shareable {
+                    formatButton(row, wide: wide).controlGlass(responsive: true)
+                }
                 Button { typing = false; model.graphing.toggle() } label: {
                     HStack(spacing: 8) {
                         Image(systemName: model.graphing ? "rectangle.split.2x1.fill" : "chart.xyaxis.line")
@@ -396,8 +461,11 @@ struct CalculatorView: View {
                 .accessibilityLabel(typing ? "Show keypad" : "Type a command")
                 .keyboardShortcut("l", modifiers: .command)
                 .accessibilityIdentifier("Keyboard")
+                if width < 580, width >= 290, !typing, let row = shareable {
+                    formatButton(row, wide: false)
+                }
                 if let latest, let number, width >= 305,
-                   CGFloat(number.count) * size * 0.57 + 200 < width {
+                   CGFloat(number.count) * size * 0.57 + (width < 580 ? 240 : 200) < width {
                     Button {
                         UIPasteboard.general.string = latest.copyText
                         model.copied = true
@@ -694,6 +762,19 @@ struct EntryActions: View {
         }
         Button { model.sheet = .share([SharedCalculation(entry)]) } label: {
             Label("Format & share", systemImage: "square.and.arrow.up")
+        }
+    }
+}
+
+private extension View {
+    // Setting accessibilityHidden(false) on a whole keyboard also unhides its
+    // decorative grid and a second copy of the readout. Leave the child
+    // decisions alone whenever the panel is on screen.
+    @ViewBuilder func behindFullGraph(_ hidden: Bool) -> some View {
+        if #available(iOS 18.0, *) {
+            accessibilityHidden(true, isEnabled: hidden)
+        } else {
+            accessibilityElement(children: .contain).accessibilityHidden(hidden)
         }
     }
 }

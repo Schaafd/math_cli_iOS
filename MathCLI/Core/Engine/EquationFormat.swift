@@ -64,7 +64,7 @@ nonisolated enum EquationFormat: String, CaseIterable, Identifiable, Sendable {
 
     /// Accept the Unicode notation that a user can paste back from a
     /// typeset card. Quoted labels stay literal even within a formula.
-    private func expandPowers(_ value: String) -> String {
+    func expandPowers(_ value: String) -> String {
         guard tex, let regex = Self.pasted, value.contains(where: { Self.baseline[$0] != nil }) else { return value }
         let input = value as NSString
         var result = "", start = 0
