@@ -152,6 +152,8 @@ Open **History → Share history → LaTeX** to make a page of work. Tap the cou
 | **TeX** | The math fragment on your clipboard. For several rows, paste it inside a display math block in an editor with `amsmath`. |
 | **LaTeX source → Share .tex file** | A complete editable document with the package declarations included. |
 
+For a worksheet, try `miles_to_kilometers 10.00`, `det 2 2 1 1 2` and `prime_factors 84`. When you turn off **Include results**, the target unit stays on the page and the answer disappears. A matrix keeps its rows and columns. If the input uses named values, the page shows the names and the recorded result. You can keep working without changing an older calculation.
+
 Try `derivative 'x^3 + 2*x' x`, `integrate 'x^2' 0 3` or `[[1,2],[3,4]]`. You can also paste math such as `\int_0^\pi \sin(x)\,dx=2` directly into the prompt and choose LaTeX without running it. The offline renderer supports common math notation, matrices, aligned equations and a limited set of LaTeX math commands. It never runs TeX files or scripts. If it shows a line as typed, check for an incomplete expression or unsupported syntax. Very large selections may need to be split into shorter documents.
 
 ## Move between notebooks and devices

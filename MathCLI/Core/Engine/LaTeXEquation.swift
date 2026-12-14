@@ -8,7 +8,7 @@ struct LaTeXEquation: Sendable {
     let description: String
     let literal: String?
 
-    init(_ row: SharedCalculation, answers: Bool = true) {
+    @MainActor init(_ row: SharedCalculation, answers: Bool = true) {
         let input = row.expression.trimmingCharacters(in: .whitespacesAndNewlines)
         let answer = answers ? row.answer : nil
         let parts = input.components(separatedBy: "=")
@@ -16,14 +16,35 @@ struct LaTeXEquation: Sendable {
         let result = answer == assigned ? nil : answer
         let hasRelation = input.contains("=")
         description = input + (result.map { (hasRelation ? " → " : " = ") + $0 } ?? "")
+        if let result, let expanded = FormulaPrint.factorization(input, result: result) {
+            literal = nil
+            source = expanded
+            return
+        }
+        let value = result.flatMap { answer in
+            // A terminal answer can show an imaginary part as 6i. In the
+            // calculator grammar a numeric imaginary literal ends in j.
+            let imaginary = answer.hasSuffix("i") && answer.dropLast().last?.isNumber == true
+            let text = imaginary ? String(answer.dropLast()) + "j" : answer
+            return Self.convert(text, allowMathInput: false) ?? Self.terminalAnswer(answer, command: input)
+        }
+        if !hasRelation, result == nil || value != nil,
+           let conversion = FormulaPrint.conversion(input, result: value) {
+            literal = nil
+            source = conversion
+            return
+        }
         let expression = Self.convert(input, allowMathInput: row.answer == nil)
-        let value = result.flatMap { Self.convert($0, allowMathInput: false) }
         guard let expression, result == nil || value != nil else {
             literal = description
             source = Self.escaped(description)
             return
         }
         literal = nil
+        if expression == value && (input.hasPrefix("matrix ") || input.hasPrefix("complex ")) {
+            source = expression
+            return
+        }
         source = expression + (value.map { (hasRelation ? " \\Rightarrow " : " = ") + $0 } ?? "")
     }
 
@@ -49,19 +70,40 @@ struct LaTeXEquation: Sendable {
         return "\\text{" + value + "}"
     }
 
-    private static func convert(_ text: String, allowMathInput: Bool) -> String? {
+    /// Two terminal commands use display strings in place of the Apple
+    /// engine's list form. Accept only their exact data formats. Even these
+    /// answers are untrusted input and never become raw TeX.
+    @MainActor private static func terminalAnswer(_ value: String, command: String) -> String? {
+        guard value.utf8.count <= 2048, !value.contains("\\"), !value.contains("\n") else { return nil }
+        if command.hasPrefix("gradient "), value.hasPrefix("['"), value.hasSuffix("']"), !value.contains("\"") {
+            let json = Data(value.replacingOccurrences(of: "'", with: "\"").utf8)
+            guard let terms = try? JSONDecoder().decode([String].self, from: json), (1...16).contains(terms.count) else { return nil }
+            let entries = terms.compactMap { convert($0, allowMathInput: false) }
+            guard entries.count == terms.count else { return nil }
+            return "\\left[" + entries.joined(separator: ", ") + "\\right]"
+        }
+        let prefix = "Magnitude: ", suffix = " radians"
+        if command.hasPrefix("rect_to_polar "), value.hasPrefix(prefix), value.hasSuffix(suffix) {
+            let pair = value.dropFirst(prefix.count).dropLast(suffix.count).components(separatedBy: ", Phase: ")
+            guard pair.count == 2, pair.allSatisfy({ Double($0)?.isFinite == true }),
+                  let radius = convert(pair[0], allowMathInput: false), let angle = convert(pair[1], allowMathInput: false)
+            else { return nil }
+            return "\\left(" + radius + ", " + angle + "\\,\\mathrm{rad}\\right)"
+        }
+        return nil
+    }
+
+    @MainActor private static func convert(_ text: String, allowMathInput: Bool) -> String? {
         guard !text.isEmpty, text.utf8.count <= 2048 else { return nil }
         if text.contains("\\") || (text.hasPrefix("$") && text.hasSuffix("$") && text.count > 2)
             || text.contains("_{") || text.contains("^{") {
             return allowMathInput ? MathInput.checked(text) : nil
         }
-        guard !text.contains("\n") else { return nil }
-        if text.contains("'") || text.contains("\"") {
-            // These calculator commands accept a quoted formula of x. Reject
-            // filenames, script bodies and other quoted data as literal text.
-            guard let command = text.split(whereSeparator: \.isWhitespace).first,
-                  ["integrate", "integrate_symbolic", "derivative", "derivative2", "partial", "limit"].contains(command)
-            else { return nil }
+        // A matrix answer can have newlines between its rows. Multiple
+        // commands in a draft must remain entirely literal.
+        if text.contains("\n") {
+            guard text.hasPrefix("[[") || text.hasPrefix("[\n"),
+                  (try? MatrixInput.parse(text)) != nil else { return nil }
         }
         let value = EquationFormat.latex.expandPowers(text).replacingOccurrences(of: "πx", with: "π*x")
         let sides = value.components(separatedBy: "=")
@@ -185,11 +227,16 @@ private enum MathInput {
 /// Map the existing parser's tree into math mode. Higher binding strengths
 /// require parentheses around lower ones. A fraction or exponent already
 /// groups its contents, so (1 + sqrt(5)) / 2 needs no visible parentheses.
-private struct FormulaPrint {
+@MainActor private struct FormulaPrint {
     private struct Piece {
         let text: String
         let strength: Int
-        init(_ text: String, _ strength: Int = 100) { self.text = text; self.strength = strength }
+        let variable: Bool
+        init(_ text: String, _ strength: Int = 100, variable: Bool = false) {
+            self.text = text
+            self.strength = strength
+            self.variable = variable
+        }
         func grouped(_ minimum: Int) -> String {
             strength < minimum ? "\\left(" + text + "\\right)" : text
         }
@@ -197,25 +244,110 @@ private struct FormulaPrint {
 
     private var numbers: ArraySlice<String>
 
-    static func expression(_ text: String) -> String? {
-        // Match OperationExecutor.step: a known command can start with
-        // a signed argument ("sin -2"), while "sin (x + 2)" is a formula.
-        var value = text
-        if let words = try? CommandText.split(text), words.count >= 2, words.count <= 48,
-           let name = words.first, prefixCommands.contains(name), !words[1].hasPrefix("(") {
-            value = name + "(" + words.dropFirst().joined(separator: ",") + ")"
+    // Formatting follows the very same catalog as command execution. This
+    // matters for signed arguments, e.g. trunc -3.75 versus pi - 3.75.
+    private static let mathCategories: Set<OperationCategory> = [
+        .basicArithmetic, .trigonometry, .advancedMath, .statistics, .complexNumbers, .matrix,
+        .calculus, .numberTheory, .combinatorics, .geometry, .constants, .conversions
+    ]
+
+    private static func parsed(_ text: String) -> (expression: Formula, numbers: [String])? {
+        guard let words = try? CommandText.split(text), let name = words.first else { return nil }
+        let op = OperationRegistry.shared.getOperation(name: name)
+        if let op, !mathCategories.contains(op.category) { return nil }
+        if text.contains("'") || text.contains("\"") {
+            // Quoted formula of x only. Leave filenames, script bodies
+            // and arbitrary string data alone.
+            guard op?.category == .calculus else { return nil }
         }
-        guard let parsed = try? Formula.forDisplay(value) else { return nil }
+        var value = text
+        let acceptsArguments = op?.arguments.isEmpty == false || op?.isVariadic == true || name == "cbrt"
+        let symbolic = op?.category == .calculus && (words.count > 2 || text.contains("'") || text.contains("\""))
+        if words.count > 1, acceptsArguments, !words[1].hasPrefix("(") || symbolic {
+            guard words.count <= 128 else { return nil }
+            var args = Array(words.dropFirst())
+            if op?.category == .matrix {
+                guard let values = try? MatrixInput.forDisplay(name, args) else { return nil }
+                args = values
+            }
+            let separator = OperationExecutor.unaryExpressionCommands.contains(name) ? " " : ","
+            value = name + "(" + args.joined(separator: separator) + ")"
+        }
+        return try? Formula.forDisplay(value)
+    }
+
+    static func expression(_ text: String) -> String? {
+        guard let parsed = parsed(text) else { return nil }
         var printer = Self(numbers: parsed.numbers[...])
         return printer.printed(parsed.expression, depth: 0)?.text
     }
 
-    private static let prefixCommands: Set<String> = [
-        "add", "subtract", "divide", "multiply", "power", "sqrt", "cbrt", "abs", "exp", "factorial",
-        "sin", "cos", "tan", "asin", "acos", "atan", "sinh", "cosh", "tanh", "log", "ln", "log10",
-        "ceil", "floor", "min", "max", "mean", "median", "sum", "product", "variance", "std_dev",
-        "combinations", "permutations", "mod", "gcd", "lcm", "integrate", "derivative", "derivative2",
-        "integrate_symbolic", "partial", "limit"
+    /// A stored factorization maps each prime to its multiplicity. Decode
+    /// just this integer shape. Arbitrary dictionaries must stay literal.
+    static func factorization(_ text: String, result: String) -> String? {
+        guard text.hasPrefix("prime_factors"), text.utf8.count <= 2048, result.utf8.count < 1024,
+              result.hasPrefix("{"), result.hasSuffix("}"),
+              let parsed = parsed(text), case .call("prime_factors", let args) = parsed.expression, args.count == 1
+        else { return nil }
+        var printer = Self(numbers: parsed.numbers[...])
+        guard let lhs = printer.printed(args[0], depth: 0) else { return nil }
+        var factors: [Int: Int] = [:]
+        for entry in result.dropFirst().dropLast().split(separator: ",", omittingEmptySubsequences: false) {
+            let pair = entry.components(separatedBy: ":").map { $0.trimmingCharacters(in: .whitespaces) }
+            guard pair.count == 2, let factor = Int(pair[0]), factor > 1, factors[factor] == nil,
+                  let power = Int(pair[1]), power > 0 else { return nil }
+            factors[factor] = power
+        }
+        let product = factors.sorted { $0.key < $1.key }.map { base, exponent in
+            exponent == 1 ? String(base) : "\(base)^{\(exponent)}"
+        }
+        return lhs.text + " = " + product.joined(separator: " \\times ")
+    }
+
+    // Show the units on both sides and keep the exact saved answer.
+    static func conversion(_ text: String, result: String?) -> String? {
+        guard text.contains("_to_") || text.hasPrefix("to_"), text.utf8.count <= 2048, !text.contains("\n"),
+              let parsed = parsed(text), case .call(let name, let args) = parsed.expression, args.count == 1 else { return nil }
+        var printer = Self(numbers: parsed.numbers[...])
+        guard let input = printer.printed(args[0], depth: 0) else { return nil }
+        if name == "to_radians" {
+            let degrees = input.grouped(41) + "^{\\circ}"
+            return degrees + (result.map { " = " + $0 + "\\,\\mathrm{rad}" } ?? " \\to \\mathrm{rad}")
+        }
+        if name == "to_degrees" {
+            let radians = input.grouped(20) + "\\,\\mathrm{rad}"
+            return radians + (result.map { " = " + $0 + "{}^{\\circ}" } ?? " \\to {}^{\\circ}")
+        }
+        let units = name.components(separatedBy: "_to_")
+        guard OperationRegistry.shared.getOperation(name: name)?.category == .conversions, units.count == 2,
+              let from = unit(units[0]), let to = unit(units[1]) else { return nil }
+        let start = input.grouped(20) + "\\," + from
+        if let result { return start + " = " + result + "\\," + to }
+        return start + " \\to " + to
+    }
+
+    private static func unit(_ key: String) -> String? {
+        switch key {
+        case "celsius": return #"{}^{\circ}\mathrm{C}"#
+        case "fahrenheit": return #"{}^{\circ}\mathrm{F}"#
+        case "square_feet": return #"\mathrm{ft}^{2}"#
+        case "square_meters": return #"\mathrm{m}^{2}"#
+        case "fluid_ounces": return #"\mathrm{fl\,oz}"#
+        default:
+            guard let suffix = symbolsForUnits[key] else { return nil }
+            return "\\mathrm{" + suffix + "}"
+        }
+    }
+
+    private static let symbolsForUnits = [
+        "meters": "m", "centimeters": "cm", "kilometers": "km", "miles": "mi", "feet": "ft",
+        "inches": "in", "liters": "L", "milliliters": "mL", "gallons": "gal", "quarts": "qt",
+        "pounds": "lb", "kilograms": "kg", "grams": "g", "ounces": "oz", "acres": "ac",
+        "kelvin": "K", "joules": "J", "kwh": "kWh", "calories": "cal", "pascal": "Pa", "bar": "bar",
+        "psi": "psi", "mph": "mph", "kph": "km/h", "mps": "m/s", "years": "yr", "weeks": "wk",
+        "days": "d", "hours": "h", "minutes": "min", "seconds": "s", "milliseconds": "ms",
+        // The byte converters use powers of 1024.
+        "bytes": "B", "kb": "KiB", "mb": "MiB", "gb": "GiB", "tb": "TiB"
     ]
 
     private static let symbols = [
@@ -253,11 +385,12 @@ private struct FormulaPrint {
             let pieces = literal.filter { $0 != "_" }.split(whereSeparator: { $0 == "e" || $0 == "E" })
             var text = String(pieces[0])
             if pieces.count == 2 { text += " \\times 10^{" + pieces[1] + "}" }
-            if case .imaginary = node { text += "\\,\\mathrm{i}" }
+            if case .imaginary = node { return Piece(text + "\\,\\mathrm{i}", 20) }
             return Piece(text, pieces.count == 2 ? 20 : 100)
         case .name(let value):
             guard let name = Self.name(value) else { return nil }
-            return Piece(name)
+            if value == "ln2" || value == "ln10" { return Piece(name, 20) }
+            return Piece(name, variable: CommandText.valid(value))
         case .unary(let op, let inner):
             guard let item = printed(inner, depth: depth + 1) else { return nil }
             switch op {
@@ -306,7 +439,64 @@ private struct FormulaPrint {
         return Piece(lhs.grouped(strength) + " " + middle + " " + rhs.grouped(strength + 1), strength)
     }
 
+    private static func specialCall(_ name: String, _ args: [Piece]) -> Piece? {
+        if args.count == 1 {
+            let a = args[0]
+            switch name {
+            case "matrix" where a.text.hasPrefix("\\begin{bmatrix}"): return a
+            case "det": return Piece("\\det\\left(" + a.text + "\\right)")
+            case "inverse": return binary("^", a, Piece("-1"))
+            case "transpose": return binary("^", a, Piece("\\mathrm{T}"))
+            case "area_circle": return binary("*", Piece("\\pi"), binary("^", a, Piece("2")))
+            case "area_square": return binary("^", a, Piece("2"))
+            case "circumference": return binary("*", Piece("2\\pi"), a)
+            default: break
+            }
+        }
+        if args.count == 2 {
+            let x = args[0], y = args[1]
+            switch name {
+            case "mmul", "matrix_multiply", "area_rectangle": return binary("*", x, y)
+            case "madd": return binary("+", x, y)
+            case "pythagorean", "pythagorean_side":
+                let side = binary(name == "pythagorean" ? "+" : "-", binary("^", x, Piece("2")), binary("^", y, Piece("2")))
+                return Piece("\\sqrt{" + side.text + "}")
+            case "area_triangle": return binary("/", binary("*", x, y), Piece("2"))
+            case "perimeter_rectangle": return binary("*", Piece("2"), binary("+", x, y))
+            case "volume_cylinder": return binary("*", binary("*", Piece("\\pi"), binary("^", x, Piece("2"))), y)
+            case "binomial": return Piece("\\binom{" + x.text + "}{" + y.text + "}")
+            case "complex": return complex(x, y)
+            case "magnitude", "complex_magnitude": return Piece("\\left|" + complex(x, y).text + "\\right|")
+            case "conjugate", "complex_conjugate": return Piece("\\overline{" + complex(x, y).text + "}")
+            case "csqrt": return Piece("\\sqrt{" + complex(x, y).text + "}")
+            case "csin", "ccos", "ctan", "cexp", "clog", "complex_exp", "complex_log":
+                let op = name.hasPrefix("complex_") ? String(name.suffix(3)) : String(name.dropFirst())
+                return Piece("\\" + op + "\\left(" + complex(x, y).text + "\\right)")
+            default: break
+            }
+        }
+        if name == "mod_power", args.count == 3 { return binary("%", binary("^", args[0], args[1]), args[2]) }
+        if name == "complex_power", args.count == 3 { return binary("^", complex(args[0], args[1]), args[2]) }
+        if args.count == 4 {
+            let operators: [String: Character] = ["cadd": "+", "complex_add": "+", "csub": "-", "complex_subtract": "-",
+                "cmul": "*", "complex_multiply": "*", "cdiv": "/", "complex_divide": "/", "cpow": "^", "cpower": "^"]
+            if let op = operators[name] {
+                let a = complex(args[0], args[1]), b = complex(args[2], args[3])
+                if op == "/" || op == "^" { return binary(op, a, b) }
+                return binary(op, Piece(a.grouped(11)), Piece(b.grouped(11)))
+            }
+        }
+        return nil
+    }
+
+    private static func complex(_ real: Piece, _ imaginary: Piece) -> Piece {
+        let negative = imaginary.text.hasPrefix("-") && imaginary.strength == 30
+        let coefficient = negative ? String(imaginary.text.dropFirst()) : imaginary.grouped(20)
+        return Piece(real.grouped(10) + (negative ? " - " : " + ") + coefficient + "\\,\\mathrm{i}", 10)
+    }
+
     private static func call(_ name: String, _ args: [Piece]) -> Piece? {
+        if let formatted = specialCall(name, args) { return formatted }
         if args.count == 2 {
             let operators: [String: Character] = ["add": "+", "subtract": "-", "multiply": "*",
                                                   "divide": "/", "power": "^", "mod": "%"]
@@ -332,7 +522,9 @@ private struct FormulaPrint {
             let x = args[1].text
             let inner = args[0].grouped(20)
             switch name {
-            case "integrate_symbolic": return Piece("\\int " + inner + "\\,\\mathrm{d}" + x, 20)
+            case "integrate_symbolic":
+                if args[1].variable { return Piece("\\int " + inner + "\\,\\mathrm{d}" + x, 20) }
+                return Piece("\\int " + args[0].grouped(21) + "\\,x^{" + x + "}\\,\\mathrm{d}x", 20)
             case "partial": return Piece("\\frac{\\partial}{\\partial " + x + "}" + inner, 20)
             case "derivative": return Piece("\\frac{\\mathrm{d}}{\\mathrm{d}" + x + "}" + inner, 20)
             case "derivative2": return Piece("\\frac{\\mathrm{d}^{2}}{\\mathrm{d}" + x + "^{2}}" + inner, 20)
@@ -350,7 +542,7 @@ private struct FormulaPrint {
                          + args[0].grouped(20) + "\\,\\mathrm{d}x", 20)
         }
         if name == "limit", args.count == 3 {
-            let numeric = Double(args[1].text) != nil
+            let numeric = !args[1].variable
             let variable = numeric ? "x" : args[1].text
             let subject = numeric ? args[0].grouped(21) + "\\,x^{" + args[1].text + "}" : args[0].grouped(20)
             return Piece("\\lim_{" + variable + "\\to " + args[2].text + "} " + subject, 20)

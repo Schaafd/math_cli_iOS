@@ -265,7 +265,7 @@ final class OperationExecutor {
             return try op.execute(args: typed)
         }
 
-        if Self.unary.contains(name), arguments.count > 1, let op {
+        if Self.unaryExpressionCommands.contains(name), arguments.count > 1, let op {
             let value = try expression(Formula.parse(arguments.joined(separator: " ")), previous: previous, mode: mode)
             return try invoke(op, args: [value], previous: previous, mode: mode)
         }
@@ -285,7 +285,7 @@ final class OperationExecutor {
             } else if token.hasPrefix("["), Self.aggregates.contains(name) {
                 if let numbers = try? array(token) { args.append(numbers) }
                 else { args.append(try expression(Formula.parse(token), previous: previous, mode: mode)) }
-            } else if Self.unary.contains(name), Double(token) == nil {
+            } else if Self.unaryExpressionCommands.contains(name), Double(token) == nil {
                 args.append(try expression(Formula.parse(token), previous: previous, mode: mode))
             } else {
                 let token = token.replacingOccurrences(of: "−", with: "-")
@@ -409,7 +409,8 @@ final class OperationExecutor {
     ]
     private static let aggregates: Set<String> = ["sum", "min", "max", "mean", "median", "mode",
         "product", "gcd", "lcm", "range", "count", "variance", "stdev", "std_dev", "pop_variance", "pop_std_dev"]
-    private static let unary: Set<String> = ["sin", "cos", "tan", "sqrt", "abs", "ln", "log10",
+    // These commands treat the entire space-separated tail as one formula.
+    static let unaryExpressionCommands: Set<String> = ["sin", "cos", "tan", "sqrt", "abs", "ln", "log10",
         "exp", "ceil", "floor", "trunc", "to_degrees", "to_radians", "factorial"]
     private static let previewCategories: Set<OperationCategory> = [.basicArithmetic, .advancedMath, .constants,
         .trigonometry, .conversions, .geometry, .statistics]

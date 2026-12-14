@@ -430,9 +430,92 @@ final class DriveAndPaperTests: XCTestCase {
         check("derivative 3 2 4", #"\left.\frac{\mathrm{d}}{\mathrm{d}x}\left(3\,x^{2}\right)\right|_{x=4}"#)
         check("pi - 2", #"\pi - 2"#)
         check("x=3/8", #"x = \frac{3}{8}"#)
+        check("sin pi / 2", #"\sin\left(\frac{\pi}{2}\right)"#)
+        check("tan pi / 4", #"\tan\left(\frac{\pi}{4}\right)"#)
+        check("bytes_to_kb 1024", #"1024\,\mathrm{B} \to \mathrm{KiB}"#)
+        check("2j^2", #"\left(2\,\mathrm{i}\right)^{2}"#)
+        check("ln2^2", #"\left(\ln 2\right)^{2}"#)
+        check("to_degrees(pi/2)", #"\frac{\pi}{2}\,\mathrm{rad} \to {}^{\circ}"#)
+        check("to_radians(90)", #"90^{\circ} \to \mathrm{rad}"#)
+        check("trunc -3.75", #"\operatorname{trunc}\left(-3.75\right)"#)
+        check("asinh -2", #"\operatorname{asinh}\left(-2\right)"#)
+        check("round -1.25 1", #"\operatorname{round}\left(-1.25, 1\right)"#)
+        check("binomial 6 2", #"\binom{6}{2}"#)
+        check("mod_power 3 4 5", #"3^{4} \bmod 5"#)
+        check("integrate_symbolic 6 2", #"\int 6\,x^{2}\,\mathrm{d}x"#)
+        check("integrate_symbolic 1 -1", #"\int 1\,x^{-1}\,\mathrm{d}x"#)
+        check("integrate_symbolic 'x^2+1' x", #"\int \left(x^{2} + 1\right)\,\mathrm{d}x"#)
+        check("expand '(x+2)^3'", #"\operatorname{expand}\left(\left(x + 2\right)^{3}\right)"#)
+        check("limit 3 1e-4 0", #"\lim_{x\to 0} 3\,x^{1 \times 10^{-4}}"#)
+        check("cadd 3 4 1 -2", #"\left(3 + 4\,\mathrm{i}\right) + \left(1 - 2\,\mathrm{i}\right)"#)
+        check("complex_magnitude 3 -4", #"\left|3 - 4\,\mathrm{i}\right|"#)
+        check("area_circle 5", #"\pi \times 5^{2}"#)
+        check("pythagorean 3 4", #"\sqrt{3^{2} + 4^{2}}"#)
+        check("matrix 2 2 1.00 2 3 4", #"\begin{bmatrix}1.00 & 2 \\ 3 & 4\end{bmatrix}"#)
+        check("det 2 2 1 1 2", #"\det\left(\begin{bmatrix}2 & 1 \\ 1 & 2\end{bmatrix}\right)"#)
+        check("mmul 1 2 3 4 2 1 1 2", #"\begin{bmatrix}3 & 4\end{bmatrix} \times \begin{bmatrix}1 \\ 2\end{bmatrix}"#)
+        check("madd 2 1 3 4 1 2", #"\begin{bmatrix}3 \\ 4\end{bmatrix} + \begin{bmatrix}1 \\ 2\end{bmatrix}"#)
+        check("miles_to_kilometers 10.000", #"10.000\,\mathrm{mi} \to \mathrm{km}"#)
+        check("kilometers_to_miles(2+3)", #"\left(2 + 3\right)\,\mathrm{km} \to \mathrm{mi}"#)
+        check("square_feet_to_square_meters 1", #"1\,\mathrm{ft}^{2} \to \mathrm{m}^{2}"#)
+        check("celsius_to_fahrenheit -40", #"-40\,{}^{\circ}\mathrm{C} \to {}^{\circ}\mathrm{F}"#)
         let row = LaTeXEquation(.init(expression: "x=5", answer: "5"))
         XCTAssertEqual(row.source, "x = 5")
         XCTAssertEqual(LaTeXEquation(.init(expression: "7+", answer: nil)).literal, "7+")
+    }
+
+    func testWorksheetUnitsAndMatrixSyntaxPreserveInputsAndOmitAnswers() {
+        let original = SharedCalculation(expression: "miles_to_kilometers 10.000", answer: "16.09344")
+        XCTAssertEqual(LaTeXEquation(original).source, #"10.000\,\mathrm{mi} = 16.09344\,\mathrm{km}"#)
+        let question = LaTeXEquation(original, answers: false)
+        XCTAssertEqual(question.source, #"10.000\,\mathrm{mi} \to \mathrm{km}"#)
+        XCTAssertFalse(question.description.contains("16.09344"))
+        let named = SharedCalculation(expression: "complex_add 3 4 1 2", answer: "4 + 6i")
+        XCTAssertEqual(LaTeXEquation(named).source,
+                       #"\left(3 + 4\,\mathrm{i}\right) + \left(1 + 2\,\mathrm{i}\right) = 4 + 6\,\mathrm{i}"#)
+        let single = SharedCalculation(expression: "matrix 1 2 3 4", answer: "[[3,4]]")
+        XCTAssertEqual(LaTeXEquation(single).source, #"\begin{bmatrix}3 & 4\end{bmatrix}"#)
+        let angle = SharedCalculation(expression: "to_degrees 0", answer: "0")
+        XCTAssertEqual(LaTeXEquation(angle).source, #"0\,\mathrm{rad} = 0{}^{\circ}"#)
+        let gradient = SharedCalculation(expression: "gradient 'x*y' x y", answer: "['y', 'x']")
+        XCTAssertEqual(LaTeXEquation(gradient).source,
+                       #"\operatorname{gradient}\left(x \times y, x, y\right) = \left[y, x\right]"#)
+        let polar = SharedCalculation(expression: "rect_to_polar 3 4", answer: "Magnitude: 5.0, Phase: 0.9272952180016122 radians")
+        XCTAssertEqual(LaTeXEquation(polar).source,
+                       #"\operatorname{rect\_to\_polar}\left(3, 4\right) = \left(5.0, 0.9272952180016122\,\mathrm{rad}\right)"#)
+        for candidate in [#"['x', '\input{hidden}']"#, "['1', '2', 'file.txt']"] {
+            let row = LaTeXEquation(.init(expression: "gradient 'x*y' x y", answer: candidate))
+            XCTAssertNotNil(row.literal, "Unsupported arrays stay literal")
+        }
+        let factors = SharedCalculation(expression: "prime_factors 84", answer: "{2: 2, 3: 1, 7: 1}")
+        XCTAssertEqual(LaTeXEquation(factors).source, #"84 = 2^{2} \times 3 \times 7"#)
+        XCTAssertEqual(LaTeXEquation(factors, answers: false).source, #"\operatorname{prime\_factors}\left(84\right)"#)
+        let imported = SharedCalculation(expression: "prime_factors 84", answer: #"{2: 2, 3: \input{a}}"#)
+        XCTAssertNotNil(LaTeXEquation(imported).literal, "Malformed factors stay literal")
+        let stored = SharedCalculation(expression: "mmul $A $B", answer: "[[17],[39]]")
+        XCTAssertEqual(LaTeXEquation(stored).source, #"A \times B = \begin{bmatrix}17 \\ 39\end{bmatrix}"#)
+        let transpose = SharedCalculation(expression: "transpose [[1,2]]", answer: "[\n  [1],\n  [2]\n]")
+        XCTAssertEqual(LaTeXEquation(transpose).source,
+                       #"\begin{bmatrix}1 & 2\end{bmatrix}^{\mathrm{T}} = \begin{bmatrix}1 \\ 2\end{bmatrix}"#)
+        for draft in ["matrix 2 2 1", "matrix -2 0 4", "det 1 5 4", "run -42",
+                      "set a '1+2'", "eval -1", "export_session file.csv"] {
+            XCTAssertNotNil(LaTeXEquation(.init(expression: draft)).literal, draft)
+        }
+    }
+
+    func testEveryCalculationExampleCanBeTypesetWithoutRunningIt() async throws {
+        let catalog = OperationRegistry.shared
+        let categories: Set<OperationCategory> = [.basicArithmetic, .trigonometry, .advancedMath, .statistics,
+            .complexNumbers, .matrix, .calculus, .numberTheory, .combinatorics, .geometry, .constants, .conversions]
+        let examples = catalog.sorted.filter { categories.contains($0.category) }.compactMap { catalog.references[$0.name]?.example }
+        XCTAssertGreaterThan(examples.count, 230)
+        // Use manageable batches even on lower-memory phones.
+        for lower in stride(from: 0, to: examples.count, by: 32) {
+            let rows = examples[lower...].prefix(32).map { SharedCalculation(expression: $0) }
+            let book = try await LaTeXDocument.render(rows: rows, style: .ivory, answers: false)
+            XCTAssertEqual(book.equations.count, rows.count)
+            XCTAssertEqual(book.equations.compactMap(\.literal), [])
+        }
     }
 
     func testLaTeXRecognizesMathOnlyAndNeverRunsNotebookOrTeXCommands() {
@@ -442,9 +525,10 @@ final class DriveAndPaperTests: XCTestCase {
         XCTAssertNil(row.literal)
         let marked = LaTeXEquation(.init(expression: "\\\u{0301}%\u{0301}{\u{0301}a}"))
         XCTAssertNotNil(marked.literal)
-        XCTAssertTrue(marked.source.contains(#"\textbackslash{}"#))
-        XCTAssertTrue(marked.source.contains(#"\%"#))
-        XCTAssertTrue(marked.source.contains(#"\{"#))
+        // Each accent joins the preceding punctuation into one grapheme.
+        // Compare the full exported bytes, including each escape and accent.
+        let expected = "\\text{\\textbackslash{}\u{0301}\\%\u{0301}\\{\u{0301}a\\}}"
+        XCTAssertEqual(Array(marked.source.utf8), Array(expected.utf8))
         let privateText = "omitted-answer"
         for raw in [#"\int_0^"#, #"\sin{x_}"#, #"\begin{itemize}x\end{itemize}"#,
                     #"\begin{bmatrix}1&2\end{pmatrix}"#, #"\begin{matrix}1&\input{file}\end{matrix}"#,

@@ -69,7 +69,9 @@ struct LaTeXDocument: Sendable {
         let unframed = style == .clear
         let header: CGFloat = unframed ? 28 : 112
         let footer: CGFloat = unframed ? 28 : 60
-        let margin: CGFloat = unframed ? 32 : (single ? 60 : 88)
+        // Leave a full digit of air after the widest row label.
+        let numberedMargin: CGFloat = rows.count >= 100 ? 104 : 88
+        let margin: CGFloat = unframed ? 32 : (single ? 60 : numberedMargin)
         let space: CGFloat = single ? (unframed ? 0 : 66) : (unframed ? 42 : 66)
         let width = Self.width - 2 * margin
         let size: CGFloat = single ? 76 : 48

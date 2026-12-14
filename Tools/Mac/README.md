@@ -24,7 +24,7 @@ The script uses Xcode’s App Intents metadata processor, validates the catalog 
 - Click the function layer name to advance. The arrow opens a list of all eight layers. Enter `(1+sqrt(5))/2` and press ⇧⌘E or click **LaTeX**. Copy the math or save a PNG, PDF or editable TeX document. Uncheck **Include result** to make a question without an answer.
 - Select editable plain text such as `sqrt(144)` in an app that supports Services. Choose **Services → Calculate with Math Zen** to replace it with `12`. Use **Format Equation with Math Zen** to typeset an equation without evaluating it. Services only see the selection sent by the calling app.
 - Open the app once. Search for **Graphing calculator** or **Mean** in Spotlight. Look for Math Zen in Shortcuts. Try “Calculate with Math Zen” with Siri. The system controls indexing and discovery. No calculation, notebook or history is added to the index.
-- For persistent work install [Math Zen in the terminal](https://github.com/Schaafd/math_cli/tree/630341df75855cb9b0b036cb637d92b2251d4f7c). Check iCloud with `math sync login`, then opt in with `math sync on`. To create a local MCP client configuration use `math mcp config` or, for a trusted client with notebook and file access, `math mcp config --full-access`.
+- For persistent work install [Math Zen in the terminal](https://github.com/Schaafd/math_cli/tree/3c016f08d32edd60b064e7e5c36b5d957bc0311b). Check iCloud with `math sync login`, then opt in with `math sync on`. To create a local MCP client configuration use `math mcp config` or, for a trusted client with notebook and file access, `math mcp config --full-access`.
 
 ## Typeset from the terminal
 

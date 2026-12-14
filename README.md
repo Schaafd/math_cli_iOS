@@ -2,7 +2,7 @@
 
 Look for **Math Zen Calculator** in TestFlight and **Math Zen** on your Home Screen. Updating from Math CLI keeps your notebooks, trial and lifetime purchase.
 
-Start on the keypad, type an expression or use the same 307 named commands as [Math Zen in the terminal](https://github.com/Schaafd/math_cli/tree/630341df75855cb9b0b036cb637d92b2251d4f7c). Every entry goes through the same native Swift evaluator. History, variables, the previous answer and custom functions belong to the current notebook.
+Start on the keypad, type an expression or use the same 307 named commands as [Math Zen in the terminal](https://github.com/Schaafd/math_cli/tree/3c016f08d32edd60b064e7e5c36b5d957bc0311b). Every entry goes through the same native Swift evaluator. History, variables, the previous answer and custom functions belong to the current notebook.
 
 ## Try it
 
@@ -32,7 +32,7 @@ On an iPhone Duo, leave the layout on **Automatic** and unfold for a full-width 
 
 Say “Calculate with Math Zen” and try “15 times 8”. Search Spotlight for **Graphing calculator** or a command such as **Mean**. Five App Shortcuts support calculations, lookup, formatting and opening the instruments. Only the built-in catalog and the two instruments are indexed.
 
-The [local Mac companion](Tools/Mac/README.md) brings these actions to macOS and can calculate or typeset selected text through Services. For a local MCP client, use [the terminal package](https://github.com/Schaafd/math_cli/blob/630341df75855cb9b0b036cb637d92b2251d4f7c/docs/local-mcp.md) and run `math mcp config --full-access`. Use this only with trusted clients. It includes notebook and file operations. Omit the flag for a scratchpad.
+The [local Mac companion](Tools/Mac/README.md) brings these actions to macOS and can calculate or typeset selected text through Services. For a local MCP client, use [the terminal package](https://github.com/Schaafd/math_cli/blob/3c016f08d32edd60b064e7e5c36b5d957bc0311b/docs/local-mcp.md) and run `math mcp config --full-access`. Use this only with trusted clients. It includes notebook and file operations. Omit the flag for a scratchpad.
 
 ## Pick up on another device
 
