@@ -134,8 +134,15 @@ final class InstrumentTests: XCTestCase {
         hit(app, "AddCurve")
         let input = app.textFields["CurveExpression"]
         XCTAssertTrue(input.waitForExistence(timeout: 8))
+        XCTAssertTrue(input.isHittable)
         input.tap()
+        // On the first keyboard launch the initial input session can
+        // disappear before XCTest delivers the first character.
+        dismissKeyboardTip(in: app)
+        if !app.keyboards.firstMatch.exists { input.tap() }
         input.typeText("x^2-1")
+        let typed = expectation(for: NSPredicate(format: "value == %@", "x^2-1"), evaluatedWith: input)
+        wait(for: [typed], timeout: 12)
         capture("57-edit-curve")
         hit(app, "SaveCurve")
         XCTAssertTrue(app.buttons["Curve.2"].waitForExistence(timeout: 8))

@@ -165,6 +165,13 @@ struct CurveEditor: View {
         }
         .padding(.horizontal, 12).padding(.vertical, 5)
         .background(palette.key, in: RoundedRectangle(cornerRadius: 20))
+        .overlay {
+            if focus != nil {
+                RoundedRectangle(cornerRadius: 20)
+                    .strokeBorder(palette.tint, lineWidth: 1.5)
+                    .allowsHitTesting(false)
+            }
+        }
     }
 
     @ViewBuilder private func field(_ label: String, text: Binding<String>, number: Int,
@@ -186,6 +193,7 @@ struct CurveEditor: View {
             .autocorrectionDisabled().keyboardType(.asciiCapable)
             .submitLabel(.done)
             .onSubmit { focus = nil }
+            .frame(minHeight: 44)
             .accessibilityLabel(label + " equation")
             .accessibilityIdentifier(number == 1 ? "CurveExpression" : "CurveSecondExpression")
             if !text.wrappedValue.isEmpty {
@@ -197,6 +205,12 @@ struct CurveEditor: View {
         }
         .font(.system(.title3, design: .monospaced, weight: .medium))
         .frame(minHeight: 52)
+        // Tapping the prefix or padding should focus that equation. Leave
+        // caret positioning and text selection to the native field.
+        .contentShape(Rectangle())
+        .simultaneousGesture(TapGesture().onEnded {
+            if focus != number { focus = number }
+        })
     }
 
     private static func valid(_ range: Range<String.Index>, in text: String) -> Bool {
