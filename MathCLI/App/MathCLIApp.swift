@@ -219,7 +219,7 @@ struct ContentView: View {
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
                         ToolbarItem(placement: .confirmationAction) {
-                            Button("Done") { model.sheet = nil }
+                            SheetDone { model.sheet = nil }
                                 .accessibilityIdentifier("CloseSheet")
                         }
                     }

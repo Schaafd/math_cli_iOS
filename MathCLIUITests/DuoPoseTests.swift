@@ -14,7 +14,7 @@ final class DuoPoseTests: XCTestCase {
 
     @MainActor
     private func verifyDisplay(_ app: XCUIApplication, wide: Bool, draft: String, name: String,
-                               returningTo cover: CGSize? = nil,
+                               returningTo cover: CGSize? = nil, controls: [XCUIElement] = [],
                                file: StaticString = #filePath, line: UInt = #line) {
         let window = app.windows.firstMatch
         let field = app.textFields["CalculatorInput"]
@@ -51,9 +51,14 @@ final class DuoPoseTests: XCTestCase {
         // UIKit can update the size class before the new display accepts
         // touches. Require a live hit target before capturing that display.
         let execute = app.buttons["ExecuteButton"]
-        let ready = expectation(for: NSPredicate(format: "isHittable == true"), evaluatedWith: execute)
-        wait(for: [ready], timeout: 10)
-        XCTAssertTrue(execute.isHittable, file: file, line: line)
+        // The calculator and the graph have separate hit regions. After a
+        // hinge change the keypad can become active before the canvas.
+        let targets = [execute] + controls
+        let ready = targets.map { item in
+            expectation(for: NSPredicate(format: "exists == true AND isHittable == true"), evaluatedWith: item)
+        }
+        wait(for: ready, timeout: 20)
+        for item in targets { XCTAssertTrue(item.isHittable, file: file, line: line) }
 
         captureWindow(window, name: name, wide: wide, file: file, line: line)
     }
@@ -94,15 +99,13 @@ final class DuoPoseTests: XCTestCase {
         captureWindow(window, name: "70-cover-graph", wide: false)
         try pose(180)
         func verifyDock(_ name: String, _ draft: String) {
-            verifyDisplay(app, wide: true, draft: draft, name: name)
-            XCTAssertTrue(trace.isHittable)
-            XCTAssertTrue(close.isHittable)
+            verifyDisplay(app, wide: true, draft: draft, name: name, controls: [trace, close])
             XCTAssertLessThan(close.frame.maxX, field.frame.minX)
             XCTAssertGreaterThan(equals.frame.minX, window.frame.midX)
             XCTAssertGreaterThan(field.frame.minX, window.frame.midX)
         }
-        verifyDock("71-open-with-graph", "7")
         print("Duo recording begin")
+        verifyDock("71-open-with-graph", "7")
         XCTAssertTrue(inspection.exists)
         hit(app, "Key.+")
         hit(app, "Key.9")

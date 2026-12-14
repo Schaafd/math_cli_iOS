@@ -469,7 +469,7 @@ struct ShareStudio: View {
             .navigationTitle("LaTeX source")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) {
-                Button("Done") { showSource = false }.accessibilityIdentifier("CloseTeX")
+                SheetDone { showSource = false }.accessibilityIdentifier("CloseTeX")
             } }
         }
         .tint(palette.tint)

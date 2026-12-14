@@ -25,7 +25,10 @@ def capture(device, path):
                     )
                 except OSError as error:
                     print(f"Simulator video unavailable: {error}", file=sys.stderr)
-            if recorder is not None and line.strip() == b"Duo recording end":
+            # XCTest can end a failing case before it prints the final marker.
+            # Don't record later cases or a screen that has already refolded.
+            if recorder is not None and (line.strip() == b"Duo recording end" or
+                                         line.startswith(b"Test Case '")):
                 stop(recorder)
                 recorder = None
     finally:

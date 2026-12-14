@@ -188,6 +188,22 @@ extension EnvironmentValues {
     }
 }
 
+/// Use the same high-contrast text as the digits inside the system toolbar.
+/// The night accent alone can wash out against translucent sheet chrome.
+struct SheetDone: View {
+    @Environment(\.palette) private var palette
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text("Done").fontWeight(.semibold).foregroundStyle(palette.digit)
+                .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .tint(palette.digit)
+    }
+}
+
 /// The two strokes echo the sigma and prompt on the app icon.
 struct MathMark: View {
     @Environment(\.palette) private var palette

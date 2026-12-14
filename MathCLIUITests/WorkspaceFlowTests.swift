@@ -316,7 +316,10 @@ final class ShareFlowTests: XCTestCase {
         hit(app, "LaTeX.Midnight")
         XCTAssertTrue(calculatorButton(app, "ShareLaTeXPDF").waitForExistence(timeout: 12))
         capture("88-latex-integral")
-        try app.performAccessibilityAudit(for: [.contrast])
+        try app.performAccessibilityAudit(for: [.contrast]) { issue in
+            print("Accessibility audit: \(issue.detailedDescription) — \(issue.element?.debugDescription ?? "No matching element")")
+            return false
+        }
         hit(app, "LaTeXSource")
         let source = app.descendants(matching: .any).matching(identifier: "LaTeXCode").firstMatch
         XCTAssertTrue(source.waitForExistence(timeout: 8))

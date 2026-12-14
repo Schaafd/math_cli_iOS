@@ -224,7 +224,7 @@ struct GraphWorkspace: View {
         case .equations(let rows):
             ShareStudio(rows: rows, startWithLaTeX: true)
                 .toolbar { ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { route = nil }.accessibilityIdentifier("CloseEquations")
+                    SheetDone { route = nil }.accessibilityIdentifier("CloseEquations")
                 } }
         case .pro:
             UpgradeView().toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { route = nil } } }
@@ -242,6 +242,10 @@ struct GraphWorkspace: View {
             ZStack(alignment: .top) {
                 GraphSurface(window: $draft.window, traceValue: $traceValue, area: $area, lines: active,
                              selected: selected, grid: draft.grid, labels: draft.labels)
+                    // The panel slides as one unit. Drawing an independent
+                    // spring between the cover's coordinates and this canvas
+                    // can leave a stale plot over Trace while unfolding.
+                    .transaction { $0.animation = nil }
                     .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
                         guard size.width > 0, size.height > 0 else { return }
                         canvasSize = size
@@ -259,6 +263,8 @@ struct GraphWorkspace: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .clipped()
+            .contentShape(Rectangle())
             plotTools.padding(.horizontal, 12).padding(.vertical, 8)
         }
         .foregroundStyle(.white)
