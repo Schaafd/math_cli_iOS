@@ -20,7 +20,7 @@ def upload():
         raise SystemExit("Unexpected deployment source.")
     temp = Path(os.environ["RUNNER_TEMP"])
     archive = temp / "MathCLI.xcarchive"
-    info = archive / "Products/Applications/MathCLI.app/Info.plist"
+    info = archive / "Products/Applications/Math Zen.app/Info.plist"
     if plistlib.loads(info.read_bytes()).get("CFBundleIdentifier") != BUNDLE:
         raise SystemExit("Unexpected archive bundle ID.")
     options = plistlib.loads(OPTIONS.read_bytes())

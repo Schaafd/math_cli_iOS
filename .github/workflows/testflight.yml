@@ -1,5 +1,5 @@
 name: Internal TestFlight
-run-name: Math CLI · internal beta ${{ github.run_number }}.${{ github.run_attempt }}
+run-name: Math Zen · internal beta ${{ github.run_number }}.${{ github.run_attempt }}
 
 on:
   push:

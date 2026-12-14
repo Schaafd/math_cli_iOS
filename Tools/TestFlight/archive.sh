@@ -13,18 +13,18 @@ xcodebuild -quiet archive -project MathCLI.xcodeproj -scheme MathCLI \
   -derivedDataPath "$RUNNER_TEMP/DerivedData" -archivePath "$archive" \
   CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CURRENT_PROJECT_VERSION="$build"
 
-app="$archive/Products/Applications/MathCLI.app"
-test -x "$app/MathCLI"
+app="$archive/Products/Applications/Math Zen.app"
+test -x "$app/Math Zen"
 test -f "$app/PrivacyInfo.xcprivacy"
 plutil -lint "$app/PrivacyInfo.xcprivacy"
 test -z "$(find "$app" \( -name '*.storekit' -o -name '*.p8' -o -name '*.xctest' \) -print)"
 test "$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")" = com.codingzen.MathCLI
 test "$(plutil -extract CFBundleVersion raw "$app/Info.plist")" = "$build"
 test "$(plutil -extract DTPlatformName raw "$app/Info.plist")" = iphoneos
-if LC_ALL=C grep -aqE 'SimulatorHinge|IOHIDVirtualServiceClient|hinge-slider-control|orientation-picker-control' "$app/MathCLI"; then
+if LC_ALL=C grep -aqE 'SimulatorHinge|IOHIDVirtualServiceClient|hinge-slider-control|orientation-picker-control' "$app/Math Zen"; then
   echo "::error::Found the simulator-only hinge helper."
   exit 1
 fi
 bash Tools/prepare-entitlements.sh "$app"
 version=$(plutil -extract CFBundleShortVersionString raw "$app/Info.plist")
-echo "Release archive verified for Math CLI $version ($build), commit $GITHUB_SHA." | tee -a "$GITHUB_STEP_SUMMARY"
+echo "Release archive verified for Math Zen $version ($build), commit $GITHUB_SHA." | tee -a "$GITHUB_STEP_SUMMARY"

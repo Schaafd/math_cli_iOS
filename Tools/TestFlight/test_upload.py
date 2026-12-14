@@ -14,7 +14,7 @@ class UploadTests(unittest.TestCase):
         sandbox = tempfile.TemporaryDirectory()
         self.addCleanup(sandbox.cleanup)
         self.root = Path(sandbox.name)
-        app = self.root / "MathCLI.xcarchive/Products/Applications/MathCLI.app"
+        app = self.root / "MathCLI.xcarchive/Products/Applications/Math Zen.app"
         app.mkdir(parents=True)
         self.info = app / "Info.plist"
         self.info.write_bytes(plistlib.dumps({"CFBundleIdentifier": upload.BUNDLE}))

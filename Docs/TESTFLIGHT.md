@@ -1,4 +1,6 @@
-# Internal TestFlight
+# Internal TestFlight for Math Zen
+
+The existing App Store Connect record is **Math Zen Calculator**. The app icon, Siri phrases and Mac Services use **Math Zen**. Keep the existing bundle ID, transaction IDs and sync file format when changing the name.
 
 The promotion branch is `testflight/internal` in `Schaafd/math_cli_iOS`. Pushing to that branch starts a Release archive check. The [workflow](../.github/workflows/testflight.yml) waits for approval in the [testflight-internal environment](https://github.com/Schaafd/math_cli_iOS/settings/environments) before it can use Apple credentials. A build uploaded this way is internal only. It cannot be submitted to the App Store or shared with external testers.
 
@@ -32,7 +34,7 @@ git merge --no-edit origin/agent/ios-calculator-workspace
 git push origin testflight/internal
 ~~~
 
-The promotion workflow checks the most recent 50 passing iOS push runs for an ancestor with identical source, tests, project and CI. Only documentation, ignore rules and TestFlight tooling may differ. It uses Xcode 27.2 to create a device archive without Apple credentials, checks the bundle ID, platform, privacy manifest, build number and simulator exclusions, and exercises the uploader with a mock. The archive step checks the five App Intents and their shortcut phrases. It applies a temporary ad hoc signature with the Sign in with Apple entitlement so Xcode receives that capability when exporting. Apple distribution signing replaces this signature. Nothing is published during verification.
+The promotion workflow checks the most recent 50 passing iOS push runs for an ancestor with identical source, tests, project and CI. Only documentation, ignore rules and TestFlight tooling may differ. It uses Xcode 27.2 to create a device archive without Apple credentials, checks the Math Zen product and display names, bundle ID, platform, privacy manifest, build number and simulator exclusions, and exercises the uploader with a mock. The archive step checks the five App Intents and their shortcut phrases. It applies a temporary ad hoc signature with the Sign in with Apple entitlement so Xcode receives that capability when exporting. Apple distribution signing replaces this signature. Nothing is published during verification.
 
 1. Open [Actions](https://github.com/Schaafd/math_cli_iOS/actions), select **Internal TestFlight** and inspect the commit, deployment scripts and matching test run. Review all changes carefully because this repository is public. Approve only the current intended commit with **Review deployments**. Reject obsolete requests. To retry an expired or failed request use **Re-run all jobs** on the latest commit.
 2. The approved job checks the branch tip and rebuilds on a fresh runner. Xcode uses the API key to provision, cloud sign and upload. The initial build number comes from the run number and attempt. Xcode may increase it during distribution. Check the final number in App Store Connect. No archive, signing key or distribution log is published as a workflow artifact.
