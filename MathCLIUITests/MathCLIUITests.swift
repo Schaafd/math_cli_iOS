@@ -31,10 +31,16 @@ final class MathCLIUITests: XCTestCase {
         }
         capture("14-keyboard")
         hit(app, "ExecuteButton")
-        let result = app.buttons["LatestResult"]
-        XCTAssertTrue(result.waitForExistence(timeout: 6))
+        // The new result enters the tree while the iPad keyboard is still
+        // dismissing. Opening the inspector mid-dismissal can leave XCTest
+        // waiting indefinitely for a system animation notification.
+        let result = calculatorButton(app, "LatestResult")
+        let keyboardGone = expectation(for: NSPredicate(format: "exists == false"),
+                                       evaluatedWith: app.keyboards.firstMatch)
+        let resultReady = expectation(for: NSPredicate(format: "isHittable == true"), evaluatedWith: result)
+        wait(for: [keyboardGone, resultReady], timeout: 15)
         XCTAssertTrue(result.label.contains("20"))
-        hit(app, "LatestResult")
+        result.tap()
         hit(app, "BookmarkResult")
         hit(app, "CloseSheet")
         hit(app, "History")

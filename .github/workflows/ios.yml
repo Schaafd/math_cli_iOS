@@ -169,11 +169,19 @@ jobs:
               filters+=(-skip-testing:MathCLIUITests/DuoPoseTests)
             fi
           fi
+          record_duo_motion() {
+            if [[ "$DEVICE" == "iPhone Duo" && "$SUITE" == "workspace" ]]; then
+              python3 Tools/record_duo.py "$SIMULATOR_ID" "$RUNNER_TEMP/Duo.mp4"
+            else
+              cat
+            fi
+          }
           xcodebuild test -project MathCLI.xcodeproj -scheme MathCLI "${filters[@]}" \
             -destination "platform=iOS Simulator,id=$SIMULATOR_ID" \
             -test-timeouts-enabled YES -default-test-execution-time-allowance 360 \
             -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/Math.xcresult" 2>&1 \
             | tee "$RUNNER_TEMP/UI.log" \
+            | record_duo_motion \
             | awk '/Test (Suite|Case)|Duo (rotation|book|tabletop)|Accessibility audit:|: warning:|: error:|failed|Executed |\*\*/ { print; fflush() }'
       - name: Collect screenshots
         if: always()
@@ -182,6 +190,9 @@ jobs:
           if [[ -d "$RUNNER_TEMP/Math.xcresult" ]]; then
             xcrun xcresulttool export attachments --path "$RUNNER_TEMP/Math.xcresult" --output-path "$RUNNER_TEMP/Captures"
             cp "$RUNNER_TEMP/UI.log" "$RUNNER_TEMP/Captures/"
+            if [[ -s "$RUNNER_TEMP/Duo.mp4" ]]; then
+              cp "$RUNNER_TEMP/Duo.mp4" "$RUNNER_TEMP/Captures/"
+            fi
             xcrun xcresulttool get test-results summary --path "$RUNNER_TEMP/Math.xcresult" | tee "$RUNNER_TEMP/Captures/UISummary.json"
           fi
       - uses: actions/upload-artifact@v6

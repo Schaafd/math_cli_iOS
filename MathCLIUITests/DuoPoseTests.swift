@@ -102,6 +102,7 @@ final class DuoPoseTests: XCTestCase {
             XCTAssertGreaterThan(field.frame.minX, window.frame.midX)
         }
         verifyDock("71-open-with-graph", "7")
+        print("Duo recording begin")
         XCTAssertTrue(inspection.exists)
         hit(app, "Key.+")
         hit(app, "Key.9")
@@ -118,6 +119,7 @@ final class DuoPoseTests: XCTestCase {
         XCTAssertLessThan(calculatorButton(app, "Science.sin").frame.maxX, window.frame.midX)
         hit(app, "GraphButton")
         verifyDock("75-graph-from-keypad", "7+9")
+        print("Duo recording end")
         XCTAssertTrue(calculatorButton(app, "CurveExamples").isHittable)
         try pose(125)
         verifyDock("76-book-with-graph", "7+9")

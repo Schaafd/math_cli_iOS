@@ -32,10 +32,12 @@ extension XCTestCase {
     @MainActor
     func promptForTyping(in app: XCUIApplication) -> XCUIElement {
         hit(app, "Keyboard")
+        // First-use keyboard tips cover the system keyboard and can block
+        // accessibility queries against the app underneath on a cold Duo.
+        dismissKeyboardTip(in: app)
         let toggle = calculatorButton(app, "Keyboard")
         let typing = expectation(for: NSPredicate(format: "label == %@", "Show keypad"), evaluatedWith: toggle)
-        wait(for: [typing], timeout: 12)
-        dismissKeyboardTip(in: app)
+        wait(for: [typing], timeout: 30)
         // The first keyboard can still be animating on a fresh simulator.
         // Confirm the prompt is on screen and explicitly focus it before typing.
         let field = app.textFields["CalculatorInput"]
@@ -56,7 +58,11 @@ extension XCTestCase {
         let visible = XCTNSPredicateExpectation(
             predicate: NSPredicate(format: "exists == true AND isHittable == true"), object: tip
         )
-        if XCTWaiter.wait(for: [visible], timeout: 5) == .completed { tip.tap() }
+        // One accessibility snapshot can outlast the optional wait. Resolve
+        // the button once more if the system finished loading it meanwhile.
+        if XCTWaiter.wait(for: [visible], timeout: 5) == .completed || (tip.exists && tip.isHittable) {
+            tip.tap()
+        }
     }
 
     @MainActor
