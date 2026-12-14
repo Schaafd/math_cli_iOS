@@ -259,34 +259,50 @@ final class ShareFlowTests: XCTestCase {
     @MainActor
     func testFormatARealFractionFromTheCalculatorAndKeepEditing() {
         let app = launchCalculator()
-        for key in ["7", "÷", "2"] { hit(app, "Key." + key) }
+        // Enter the same fraction and radical used in the tester notes.
+        if !app.buttons["AngleUnit"].exists { hit(app, "ToggleScience") }
+        for key in ["()", "1", "+"] { hit(app, "Key." + key) }
+        if !calculatorButton(app, "Science.√").isHittable {
+            // On particularly short displays the functions occupy a single
+            // scrolling row. Reach the second half without changing layers.
+            calculatorButton(app, "Science.tan").swipeLeft()
+        }
+        hit(app, "Science.√")
+        for key in ["5", "()", "()", "÷", "2"] { hit(app, "Key." + key) }
         hit(app, "OpenLaTeX")
         XCTAssertTrue(calculatorButton(app, "LaTeXPreview").waitForExistence(timeout: 12))
         XCTAssertFalse(app.switches["IncludeAnswers"].exists)
+        let imageButton = calculatorButton(app, "ShareLaTeXPNG")
+        wait(for: [expectation(for: NSPredicate(format: "isHittable == true"), evaluatedWith: imageButton)],
+             timeout: 10)
         capture("84-latex-fraction")
         hit(app, "LaTeX.Clear")
         hit(app, "LaTeXPreview")
         hit(app, "ZoomIn")
+        let fit = calculatorButton(app, "ResetZoom")
+        XCTAssertTrue((fit.value as? String)?.contains("150") == true)
+        hit(app, "ResetZoom")
+        XCTAssertTrue((fit.value as? String)?.contains("100") == true)
         capture("85-latex-clear")
         hit(app, "CloseProof")
         hit(app, "LaTeXSource")
         let source = app.descendants(matching: .any).matching(identifier: "LaTeXCode").firstMatch
         XCTAssertTrue(source.waitForExistence(timeout: 8))
-        XCTAssertEqual(source.label, #"\frac{7}{2}"#)
+        XCTAssertEqual(source.label, #"\frac{1 + \sqrt{5}}{2}"#)
         hit(app, "CloseTeX")
         hit(app, "CloseSheet")
-        XCTAssertEqual(app.textFields["CalculatorInput"].value as? String, "7÷2")
+        XCTAssertEqual(app.textFields["CalculatorInput"].value as? String, "(1+sqrt(5))÷2")
         hit(app, "ExecuteButton")
         XCTAssertTrue(calculatorButton(app, "LatestResult").waitForExistence(timeout: 8))
         hit(app, "OpenLaTeX")
         let image = calculatorButton(app, "LaTeXPreview")
         XCTAssertTrue(image.waitForExistence(timeout: 12))
-        XCTAssertTrue(image.label.contains("3.5"))
+        XCTAssertTrue(image.label.contains("1.618033"))
         capture("86-latex-result")
     }
 
     @MainActor
-    func testDisplayTeXFromTheKeyboardPreservesTheOriginalDraft() {
+    func testDisplayTeXFromTheKeyboardPreservesTheOriginalDraft() throws {
         let app = launchCalculator(["-UITestDark"])
         let input = promptForTyping(in: app)
         let integral = #"\int_0^\pi \sin(x)\,dx=2"#
@@ -300,6 +316,7 @@ final class ShareFlowTests: XCTestCase {
         hit(app, "LaTeX.Midnight")
         XCTAssertTrue(calculatorButton(app, "ShareLaTeXPDF").waitForExistence(timeout: 12))
         capture("88-latex-integral")
+        try app.performAccessibilityAudit(for: [.contrast])
         hit(app, "LaTeXSource")
         let source = app.descendants(matching: .any).matching(identifier: "LaTeXCode").firstMatch
         XCTAssertTrue(source.waitForExistence(timeout: 8))

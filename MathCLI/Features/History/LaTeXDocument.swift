@@ -146,7 +146,12 @@ struct LaTeXDocument: Sendable {
         guard pages.indices.contains(index), let provider = CGDataProvider(data: pdf as CFData),
               let document = CGPDFDocument(provider), let page = document.page(at: index + 1) else { throw Problem.drawing }
         let bounds = page.getBoxRect(.mediaBox)
-        let width = Int(pages[index].width * 2), height = Int(ceil(pages[index].height * 2))
+        // A clear single fraction may crop down to just a hundred points.
+        // Rasterize directly from the vector page at presentation resolution.
+        // Even a square crop uses less memory than a full notebook page.
+        let sheet = pages[index]
+        let scale = sheet.width < Self.width ? max(2, 2048 / max(sheet.width, sheet.height)) : 2
+        let width = Int((sheet.width * scale).rounded()), height = Int((sheet.height * scale).rounded())
         guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
                                       space: CGColorSpaceCreateDeviceRGB(),
                                       bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { throw Problem.drawing }

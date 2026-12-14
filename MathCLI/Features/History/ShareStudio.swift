@@ -373,6 +373,10 @@ struct ShareStudio: View {
         }.padding(16).background(palette.key, in: RoundedRectangle(cornerRadius: 18))
     }
 
+    // Night palettes use a luminous accent. System prominent buttons may
+    // otherwise draw white on pale blue, even with increased contrast.
+    private var actionInk: Color { palette.night ? .black : .white }
+
     @ViewBuilder private func actions(_ output: StudioPreview) -> some View {
         let layout = typeSize >= .xxLarge ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
         layout {
@@ -380,7 +384,8 @@ struct ShareStudio: View {
                 let cover = Image(decorative: image, scale: 2)
                 let many = book.pages.count > 1
                 ShareLink(item: PaperImage(image: image), preview: SharePreview("Equation", image: cover)) {
-                    Label(many ? "Page" : "Image", systemImage: "photo").frame(maxWidth: .infinity, minHeight: 34)
+                    Label(many ? "Page" : "Image", systemImage: "photo")
+                        .foregroundStyle(actionInk).frame(maxWidth: .infinity, minHeight: 34)
                 }
                 .buttonStyle(.borderedProminent)
                 .accessibilityLabel(many ? "Share this page as PNG" : "Share equation as PNG")
@@ -402,7 +407,8 @@ struct ShareStudio: View {
                 let many = paper.pages.count > 1
                 let cover = Image(decorative: image, scale: 2)
                 ShareLink(item: PaperImage(image: image), preview: SharePreview(paper.style.name, image: cover)) {
-                    Label(many ? "This page" : "Image", systemImage: "photo").frame(maxWidth: .infinity)
+                    Label(many ? "This page" : "Image", systemImage: "photo")
+                        .foregroundStyle(actionInk).frame(maxWidth: .infinity)
                 }.buttonStyle(.borderedProminent).accessibilityIdentifier("SharePNG")
                 ShareLink(item: PaperPDF(document: paper), preview: SharePreview("Calculations", image: cover)) {
                     Label(many ? "Full PDF" : "PDF", systemImage: "doc.richtext").frame(maxWidth: .infinity)
@@ -416,7 +422,8 @@ struct ShareStudio: View {
                         .frame(maxWidth: .infinity)
                 }.buttonStyle(.bordered).accessibilityIdentifier("CopyFormatted")
                 ShareLink(item: output.text) {
-                    Label("Share", systemImage: "square.and.arrow.up").frame(maxWidth: .infinity)
+                    Label("Share", systemImage: "square.and.arrow.up")
+                        .foregroundStyle(actionInk).frame(maxWidth: .infinity)
                 }.buttonStyle(.borderedProminent).accessibilityIdentifier("ShareText")
             }
         }
@@ -444,7 +451,7 @@ struct ShareStudio: View {
                         .accessibilityIdentifier("LaTeXCode")
                     Button { copyTeX(book) } label: {
                         Label(copied ? "Copied" : "Copy LaTeX", systemImage: copied ? "checkmark" : "doc.on.doc")
-                            .frame(maxWidth: .infinity)
+                            .foregroundStyle(actionInk).frame(maxWidth: .infinity)
                     }.buttonStyle(.borderedProminent)
                     ShareLink(item: EquationFile(source: book.texFile), preview: SharePreview("Math Zen.tex")) {
                         Label("Share .tex file", systemImage: "square.and.arrow.up").frame(maxWidth: .infinity)
@@ -642,6 +649,7 @@ private struct PaperLoupe: View {
                             .updating($pinch) { value, state, _ in state = value.magnification }
                             .onEnded { value in scale = min(4, max(1, scale * value.magnification)) })
                 }
+                .defaultScrollAnchor(.center)
             }
             HStack(spacing: 12) {
                 Button { scale = max(1, scale - 0.5) } label: {

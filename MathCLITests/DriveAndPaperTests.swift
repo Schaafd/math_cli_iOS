@@ -632,7 +632,10 @@ final class DriveAndPaperTests: XCTestCase {
                                                       style: .clear, answers: true)
         let image = try document.image(page: 0)
         let width = image.width, height = image.height
-        XCTAssertLessThan(width, 1800, "An isolated formula should crop to its content")
+        let crop = document.pages[0]
+        XCTAssertLessThan(crop.width, 320, "An isolated formula should crop to its content")
+        XCTAssertEqual(max(width, height), 2048, "Tight crops should remain sharp at presentation size")
+        XCTAssertEqual(CGFloat(width) / CGFloat(height), crop.width / crop.height, accuracy: 0.002)
         let context = try XCTUnwrap(CGContext(data: nil, width: width, height: height,
                                               bitsPerComponent: 8, bytesPerRow: width,
                                               space: CGColorSpaceCreateDeviceGray(),
