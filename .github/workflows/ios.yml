@@ -176,7 +176,14 @@ jobs:
               cat
             fi
           }
-          xcodebuild test -project MathCLI.xcodeproj -scheme MathCLI "${filters[@]}" \
+          build=(xcodebuild)
+          if [[ "$DEVICE" == "iPhone Duo" && "$SUITE" == "workspace" ]]; then
+            # A pipe can delay the test's recording markers until after the
+            # animation. Line-buffer this one job, keeping xcodebuild's status.
+            export TERM=dumb NSUnbufferedIO=YES
+            build=(/usr/bin/script -q /dev/null xcodebuild)
+          fi
+          "${build[@]}" test -project MathCLI.xcodeproj -scheme MathCLI "${filters[@]}" \
             -destination "platform=iOS Simulator,id=$SIMULATOR_ID" \
             -test-timeouts-enabled YES -default-test-execution-time-allowance 360 \
             -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/Math.xcresult" 2>&1 \
