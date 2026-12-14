@@ -12,6 +12,7 @@ let package = Package(
             name: "MathCLITool",
             path: "MathCLI",
             exclude: ["App", "Features", "Models", "Resources/Assets.xcassets", "Resources/MathCLI.storekit",
+                      "Resources/GraphSnap.wav", "Resources/SwiftMath-LICENSE.txt",
                       "Resources/PrivacyInfo.xcprivacy", "Resources/MathCLI.entitlements"],
             sources: ["Core", "Variables", "Functions", "Tool"],
             resources: [.copy("Resources/Commands.json")],

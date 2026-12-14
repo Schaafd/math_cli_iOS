@@ -31,6 +31,16 @@ nonisolated struct CurveSpec: Equatable, Identifiable, Codable, Sendable {
         }
     }
 
+    /// Preserve a user's own axis labels and split parametric curves into
+    /// separate display equations. Never repeat a label already in the input.
+    var equations: [String] {
+        guard mode == .parametric else { return [definition] }
+        return [("x", expression), ("y", secondary)].map { axis, text in
+            let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            return value.contains("=") ? value : axis + "(t) = " + value
+        }
+    }
+
     var valid: Bool {
         expression.utf8.count <= 1024 && secondary.utf8.count <= 1024 && (0..<6).contains(color) &&
         lower.isFinite && upper.isFinite && lower < upper && upper - lower <= 1e9

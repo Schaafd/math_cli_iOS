@@ -3,7 +3,7 @@ import SwiftData
 import UIKit
 
 private enum GraphRoute: Identifiable {
-    case editor(CurveSpec), table, analysis, window, share, pro
+    case editor(CurveSpec), table, analysis, window, share, equations([SharedCalculation]), pro
     var id: String {
         switch self {
         case .editor(let curve): curve.id.uuidString
@@ -11,6 +11,7 @@ private enum GraphRoute: Identifiable {
         case .analysis: "analysis"
         case .window: "window"
         case .share: "share"
+        case .equations: "equations"
         case .pro: "pro"
         }
     }
@@ -30,12 +31,13 @@ struct GraphWorkspace: View {
     @Environment(CalculatorViewModel.self) private var model
     @Environment(ProStore.self) private var store
     @Environment(\.palette) private var palette
-    @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var phase
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityDifferentiateWithoutColor) private var patterns
     @Environment(\.accessibilityReduceMotion) private var still
     let session: Session
+    let docked: Bool
+    let toggleWidth: (() -> Void)?
     @State private var draft: GraphDraft
     @State private var route: GraphRoute?
     @State private var sampler = GraphSampler()
@@ -49,15 +51,21 @@ struct GraphWorkspace: View {
     @State private var originalDamaged: Bool
     @State private var askReset = false
 
-    init(session: Session) {
+    init(session: Session, docked: Bool = false, toggleWidth: (() -> Void)? = nil) {
         self.session = session
+        self.docked = docked
+        self.toggleWidth = toggleWidth
         let saved = session.graphDraft.flatMap(GraphDraft.decode)
         _draft = State(initialValue: saved ?? GraphDraft())
         _originalDamaged = State(initialValue: session.graphDraft != nil && saved == nil)
     }
 
     private var pro: Bool { store.access.pro }
-    private var active: [GraphLine] { lines.filter { draft.allows($0.curve.spec, pro: pro) } }
+    private var active: [GraphLine] {
+        // A new sample may still be running after an edit or visibility change.
+        let visible = draft.curves.filter { $0.visible && draft.allows($0, pro: pro) }
+        return lines.filter { visible.contains($0.curve.spec) }
+    }
     private var selected: GraphLine? { active.first { $0.id == draft.selected } ?? active.first }
     private var trace: GraphPoint? { traceValue.flatMap { selected?.curve.point($0) } }
     private var aspect: Double { max(0.05, canvasSize.width / max(1, canvasSize.height)) }
@@ -82,13 +90,15 @@ struct GraphWorkspace: View {
                 plot
                     .frame(width: panes.display.width, height: panes.display.height)
                     .position(x: panes.display.midX, y: panes.display.midY)
-                deck
-                    .frame(width: panes.controls.width, height: panes.controls.height)
-                    .position(x: panes.controls.midX, y: panes.controls.midY)
+                if !panes.controls.isEmpty {
+                    deck(size: panes.controls.size)
+                        .frame(width: panes.controls.width, height: panes.controls.height)
+                        .position(x: panes.controls.midX, y: panes.controls.midY)
+                }
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
         }
-        .background(palette.screen.ignoresSafeArea())
+        .background(palette.screen)
         .task(id: input) { await draw(input) }
         .task(id: draft) {
             try? await Task.sleep(for: .milliseconds(350))
@@ -100,7 +110,7 @@ struct GraphWorkspace: View {
             if !Task.isCancelled { message = nil }
         }
         .onChange(of: phase) { _, value in if value != .active { save() } }
-        .onChange(of: attached) { _, active in if !active { dismiss() } }
+        .onChange(of: attached) { _, active in if !active { model.graphing = false } }
         .onChange(of: selected?.id) { _, _ in clearInspection() }
         .onChange(of: pro) { _, value in if !value { route = nil; clearInspection() } }
         .onDisappear(perform: save)
@@ -128,7 +138,10 @@ struct GraphWorkspace: View {
 
     private func layout(_ proxy: GeometryProxy) -> (display: CGRect, controls: CGRect) {
         let size = proxy.size, w = size.width, h = size.height
-        let folds = WorkspaceGeometry.divisions(in: proxy)
+        // When docked the parent has already excluded the hinge. A software
+        // keyboard can temporarily leave room only for the interactive graph.
+        if docked, h < 393, w < 568 { return (CGRect(origin: .zero, size: size), .zero) }
+        let folds = docked ? [] : WorkspaceGeometry.divisions(in: proxy)
         if !folds.isEmpty {
             let split = WorkspaceGeometry.resolve(size: size, regular: false, mode: .automatic, typing: false, divisions: folds)
             return (split.display, split.controls)
@@ -138,7 +151,11 @@ struct GraphWorkspace: View {
             return (CGRect(x: 0, y: 0, width: w - right, height: h),
                     CGRect(x: w - right, y: 0, width: right, height: h))
         }
-        let lower = min(max(0, h - 175), min(typeSize.isAccessibilitySize ? 395 : 345, max(205, h * 0.40)))
+        // The docked pane uses a single menu of examples, leaving more
+        // vertical room to read and trace the graph.
+        let compact = docked && draft.curves.count == 1 && !typeSize.isAccessibilitySize
+        let desired = compact ? max(215, h * 0.34) : max(205, h * 0.40)
+        let lower = min(max(0, h - 175), min(typeSize.isAccessibilitySize ? 395 : 345, desired))
         return (CGRect(x: 0, y: 0, width: w, height: h - lower),
                 CGRect(x: 0, y: h - lower, width: w, height: lower))
     }
@@ -204,6 +221,9 @@ struct GraphWorkspace: View {
                         grid: $draft.grid, labels: $draft.labels, aspect: aspect)
         case .share:
             GraphExport(lines: active, draft: draft, trace: trace, area: area, selected: selected?.id, aspect: aspect)
+        case .equations(let rows):
+            ShareStudio(rows: rows, startWithLaTeX: true)
+                .toolbar { SheetDone(identifier: "CloseEquations") { route = nil } }
         case .pro:
             UpgradeView().toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { route = nil } } }
         }
@@ -220,6 +240,10 @@ struct GraphWorkspace: View {
             ZStack(alignment: .top) {
                 GraphSurface(window: $draft.window, traceValue: $traceValue, area: $area, lines: active,
                              selected: selected, grid: draft.grid, labels: draft.labels)
+                    // The panel slides as one unit. Drawing an independent
+                    // spring between the cover's coordinates and this canvas
+                    // can leave a stale plot over Trace while unfolding.
+                    .transaction { $0.animation = nil }
                     .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
                         guard size.width > 0, size.height > 0 else { return }
                         canvasSize = size
@@ -237,6 +261,8 @@ struct GraphWorkspace: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .clipped()
+            .contentShape(Rectangle())
             plotTools.padding(.horizontal, 12).padding(.vertical, 8)
         }
         .foregroundStyle(.white)
@@ -249,7 +275,14 @@ struct GraphWorkspace: View {
     private var plotHeader: some View {
         InstrumentControls {
             HStack(spacing: 8) {
-                MathMark().frame(width: 28, height: 25)
+                if let toggleWidth {
+                    control(docked ? "arrow.up.left.and.arrow.down.right" : "rectangle.split.2x1",
+                            docked ? "Expand graph" : "Show calculator beside graph",
+                            docked ? "ExpandGraph" : "DockGraph", action: toggleWidth)
+                        .controlGlass(responsive: true)
+                } else {
+                    MathMark().frame(width: 28, height: 25)
+                }
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Graph").font(.system(.headline, design: .rounded, weight: .bold))
                     Text(attached ? session.name : "").font(.caption).foregroundStyle(palette.glow)
@@ -261,6 +294,15 @@ struct GraphWorkspace: View {
                     Menu {
                         Button { pin() } label: { Label("Save curve to history", systemImage: "clock.badge.checkmark") }
                             .disabled(selected?.points.isEmpty != false)
+                        Button {
+                            // Freeze only plotted, visible curves. A hidden or
+                            // Pro-locked definition must not join the export.
+                            let rows = active.flatMap { $0.curve.spec.equations }
+                                .map { SharedCalculation(expression: $0) }
+                            if !rows.isEmpty { route = .equations(rows) }
+                        } label: { Label("Format equations in LaTeX", systemImage: "textformat.superscript") }
+                        .disabled(active.isEmpty)
+                        .accessibilityIdentifier("FormatCurves")
                         Button { squareScale() } label: { Label("Equal axis scale", systemImage: "square") }
                         Toggle("Grid", isOn: $draft.grid)
                         Toggle("Axis labels", isOn: $draft.labels)
@@ -272,7 +314,7 @@ struct GraphWorkspace: View {
                     .accessibilityIdentifier("GraphOptions")
                 }
                 .controlGlass()
-                control("xmark", "Close graph", "CloseGraph") { save(); dismiss() }
+                control("xmark", "Close graph", "CloseGraph") { save(); model.graphing = false }
                     .controlGlass(responsive: true)
                     .keyboardShortcut(.cancelAction)
             }
@@ -302,9 +344,9 @@ struct GraphWorkspace: View {
                 } label: {
                     HStack(spacing: 6) {
                         Image(systemName: "scope")
-                        if canvasSize.width >= 288 { Text("Trace").font(.subheadline.weight(.semibold)).lineLimit(1) }
+                        if canvasSize.width >= 340 { Text("Trace").font(.subheadline.weight(.semibold)).lineLimit(1) }
                     }
-                    .padding(.horizontal, canvasSize.width >= 288 ? 14 : 0)
+                    .padding(.horizontal, canvasSize.width >= 340 ? 14 : 0)
                     .frame(minWidth: 44, minHeight: 44).fullControlArea()
                 }
                 .controlGlass(responsive: true, selected: traceValue != nil)
@@ -411,8 +453,9 @@ struct GraphWorkspace: View {
         message = "Curve saved to history"
     }
 
-    private var deck: some View {
-        VStack(spacing: 0) {
+    private func deck(size: CGSize) -> some View {
+        let exampleMenu = draft.curves.count < 2 && (docked || size.height < 290)
+        return VStack(spacing: 0) {
             InstrumentControls {
                 HStack(spacing: 8) {
                     tool("tablecells", "Table", "GraphTable") { route = .table }.disabled(selected == nil)
@@ -427,6 +470,21 @@ struct GraphWorkspace: View {
                     HStack {
                         Text("Equations").font(.system(.headline, design: .rounded, weight: .bold))
                         Spacer(minLength: 2)
+                        if exampleMenu {
+                            Menu {
+                                exampleButtons
+                            } label: {
+                                HStack(spacing: 4) {
+                                    if size.width > 376 && typeSize <= .xLarge { Text("Examples") }
+                                    Image(systemName: "chart.xyaxis.line")
+                                }
+                                .font(.subheadline.weight(.semibold))
+                                .frame(minWidth: 44, minHeight: 44).fullControlArea()
+                            }
+                            .menuOrder(.fixed)
+                            .accessibilityLabel("Try a curve")
+                            .accessibilityIdentifier("CurveExamples")
+                        }
                         Button {
                             let spec = CurveSpec(expression: "", color: draft.nextColor)
                             route = draft.allows(spec, pro: pro) ? .editor(spec) : .pro
@@ -455,7 +513,7 @@ struct GraphWorkspace: View {
                     let parameters = active.reduce(into: Set<String>()) { $0.formUnion($1.curve.parameters) }
                     if parameters.contains("a") { slider("a", value: $draft.a, original: 1) }
                     if parameters.contains("b") { slider("b", value: $draft.b, original: 0) }
-                    if draft.curves.count < 2 {
+                    if draft.curves.count < 2 && !exampleMenu {
                         examples
                     } else if draft.curves.count < GraphDraft.limit && !draft.allows(CurveSpec(expression: ""), pro: pro) {
                         Button { route = .pro } label: {
@@ -580,15 +638,17 @@ struct GraphWorkspace: View {
         VStack(alignment: .leading, spacing: 7) {
             Text("Try a curve").font(.subheadline.weight(.medium)).foregroundStyle(palette.quiet)
             ScrollView(.horizontal) {
-                HStack(spacing: 8) {
-                    example("Line", "a*x+b", .cartesian)
-                    example("Parabola", "x^2-1", .cartesian)
-                    example("Wave", "a*cos(x+b)", .cartesian)
-                    example("Rose", "3*cos(5θ)", .polar)
-                    example("Orbit", "3*cos(t)", .parametric, "2*sin(t)")
-                }
+                HStack(spacing: 8) { exampleButtons }
             }.scrollIndicators(.hidden)
         }
+    }
+
+    @ViewBuilder private var exampleButtons: some View {
+        example("Line", "a*x+b", .cartesian)
+        example("Parabola", "x^2-1", .cartesian)
+        example("Wave", "a*cos(x+b)", .cartesian)
+        example("Rose", "3*cos(5θ)", .polar)
+        example("Orbit", "3*cos(t)", .parametric, "2*sin(t)")
     }
 
     private func example(_ name: String, _ expression: String, _ kind: CurveMode, _ other: String = "") -> some View {

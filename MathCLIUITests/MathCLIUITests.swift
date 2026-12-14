@@ -12,24 +12,9 @@ final class MathCLIUITests: XCTestCase {
         // Let the picker finish switching before querying the entire sheet.
         // Otherwise XCTest can still be traversing 307 outgoing command rows.
         let selected = expectation(for: NSPredicate(format: "isSelected == true"), evaluatedWith: page)
-        wait(for: [selected], timeout: 10)
-    }
-
-    @MainActor
-    private func promptForTyping(in app: XCUIApplication) -> XCUIElement {
-        hit(app, "Keyboard")
-        let toggle = calculatorButton(app, "Keyboard")
-        let typing = expectation(for: NSPredicate(format: "label == %@", "Show keypad"), evaluatedWith: toggle)
-        wait(for: [typing], timeout: 12)
-        dismissKeyboardTip(in: app)
-        // The first keyboard can still be animating on a fresh simulator.
-        // Confirm the prompt is on screen and explicitly focus it before typing.
-        let field = app.textFields["CalculatorInput"]
-        XCTAssertTrue(field.waitForExistence(timeout: 10))
-        XCTAssertTrue(field.isHittable)
-        field.tap()
-        XCTAssertEqual(toggle.label, "Show keypad")
-        return field
+        // A cold simulator can spend over ten seconds enumerating the
+        // outgoing command list, even after the new segment is on screen.
+        wait(for: [selected], timeout: 30)
     }
 
     @MainActor
@@ -46,10 +31,16 @@ final class MathCLIUITests: XCTestCase {
         }
         capture("14-keyboard")
         hit(app, "ExecuteButton")
-        let result = app.buttons["LatestResult"]
-        XCTAssertTrue(result.waitForExistence(timeout: 6))
+        // The new result enters the tree while the iPad keyboard is still
+        // dismissing. Opening the inspector mid-dismissal can leave XCTest
+        // waiting indefinitely for a system animation notification.
+        let result = calculatorButton(app, "LatestResult")
+        let keyboardGone = expectation(for: NSPredicate(format: "exists == false"),
+                                       evaluatedWith: app.keyboards.firstMatch)
+        let resultReady = expectation(for: NSPredicate(format: "isHittable == true"), evaluatedWith: result)
+        wait(for: [keyboardGone, resultReady], timeout: 15)
         XCTAssertTrue(result.label.contains("20"))
-        hit(app, "LatestResult")
+        result.tap()
         hit(app, "BookmarkResult")
         hit(app, "CloseSheet")
         hit(app, "History")

@@ -8,6 +8,7 @@ struct MathCLIQuick: App {
     @NSApplicationDelegateAdaptor(QuickServices.self) private var services
 
     init() {
+        if CommandLine.arguments.dropFirst().first == "--render-equations" { DeskEquations.renderInput() }
         // Only the installed app can query its private Core Spotlight index.
         if CommandLine.arguments.contains("--check-spotlight") {
             Task { @MainActor in
@@ -128,6 +129,7 @@ private final class DeskState {
     var input = ""
     var query = ""
     var answer: String?
+    var exactAnswer: String?
     var previous = ""
     var problem: String?
     var memory: Double?
@@ -149,6 +151,7 @@ private final class DeskState {
             } else if key == "AC" && input.isEmpty {
                 previous = ""
                 answer = nil
+                exactAnswer = nil
             } else if key == "delete" && input.isEmpty {
                 input = previous
             } else {
@@ -164,6 +167,7 @@ private final class DeskState {
         do {
             let result = try engine.execute(command: text)
             answer = result.displayed(places: 12)
+            exactAnswer = result.argument
             previous = text
             input = ""
             problem = nil
@@ -221,6 +225,7 @@ private struct DeskAction: ViewModifier {
 
 private struct QuickDesk: View {
     @State private var desk = DeskState()
+    @State private var sharing: SharedCalculation?
     @FocusState private var focused: DeskPage?
     private let router = CalculationRouter.shared
     private let arithmetic = [
@@ -242,6 +247,7 @@ private struct QuickDesk: View {
         }
         .padding(18)
         .frame(minWidth: 545, minHeight: 472)
+        .sheet(item: $sharing) { DeskEquationPanel(row: $0) }
         .onChange(of: router.pending, initial: true) { _, request in
             if let destination = router.take(request) {
                 switch destination {
@@ -261,9 +267,24 @@ private struct QuickDesk: View {
         return VStack(spacing: 12) {
             readout
             HStack(spacing: 12) {
-                Picker("Keys", selection: $desk.layer) {
-                    ForEach(ScientificLayer.allCases) { Text($0.name).tag($0) }
-                }.labelsHidden().frame(maxWidth: 224)
+                HStack(spacing: 1) {
+                    Button(desk.layer.name) {
+                        desk.layer = desk.layer.advanced(by: 1)
+                        focused = .scientific
+                    }
+                    .help("Next function layer")
+                    .lineLimit(1)
+                    Menu {
+                        Picker("Keys", selection: $desk.layer) {
+                            ForEach(ScientificLayer.allCases) { Text($0.name).tag($0) }
+                        }.pickerStyle(.inline)
+                    } label: { Image(systemName: "chevron.down").frame(width: 18) }
+                    .menuIndicator(.hidden)
+                    .menuOrder(.fixed)
+                    .accessibilityLabel("Choose function layer")
+                    .help("Choose function layer")
+                }
+                .frame(maxWidth: 224, alignment: .leading)
                 Spacer(minLength: 8)
                 Button("Ans") { desk.press("ans"); focused = .scientific }
                     .modifier(DeskAction()).help("Insert previous answer")
@@ -311,6 +332,16 @@ private struct QuickDesk: View {
                 Spacer()
                 if let memory = desk.memory {
                     Text("M  " + GraphInk.number(memory)).font(.caption.monospacedDigit())
+                }
+                if !desk.input.isEmpty || desk.answer != nil {
+                    Button {
+                        sharing = desk.input.isEmpty
+                            ? SharedCalculation(expression: desk.previous, answer: desk.exactAnswer)
+                            : SharedCalculation(expression: desk.input)
+                    } label: { Text("LaTeX") }
+                    .help("Format this calculation")
+                    .modifier(DeskAction())
+                    .keyboardShortcut("e", modifiers: [.command, .shift])
                 }
                 if let answer = desk.answer {
                     ShareLink(item: EquationFormat.pretty.equation(desk.previous, answer: answer))

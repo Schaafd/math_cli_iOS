@@ -51,22 +51,54 @@ enum MatrixInput {
         return matrix
     }
 
+    private static let constructors = ["identity", "zeros", "ones", "diagonal"]
+
+    /// Keep dimension prefixes and the second operand of madd identical in
+    /// calculations and exports. The formatter also needs the original
+    /// spellings, including any trailing zeroes lost on conversion to Double.
+    private static func operands<T>(_ name: String, _ args: [String],
+                                    transform: ([[Double]], ArraySlice<String>) -> T) throws -> [T] {
+        var tokens = args[...]
+        let square = ["det", "inverse", "trace", "eigenvectors", "eigenvalues"].contains(name)
+        let a = try read(&tokens, square: square)
+        var input = [transform(a, args[..<tokens.startIndex])]
+        if ["matrix_multiply", "mmul", "madd"].contains(name) {
+            let start = tokens.startIndex
+            let b = try read(&tokens, dimensions: name == "madd" ? (a.count, a[0].count) : nil)
+            input.append(transform(b, args[start..<tokens.startIndex]))
+        }
+        guard tokens.isEmpty else { throw OperationError.matrixDimensionMismatch }
+        return input
+    }
+
+    static func forDisplay(_ name: String, _ args: [String]) throws -> [String] {
+        if constructors.contains(name) { return args }
+        // A saved expression may refer to named matrices. Never substitute
+        // their current contents or try to read a variable as a row count.
+        let count = ["matrix_multiply", "mmul", "madd"].contains(name) ? 2 : 1
+        if args.count == count, args.allSatisfy({ token in
+            token.hasPrefix("[") || token.hasPrefix("$") || CommandText.valid(token) || token == "ans"
+        }) { return args }
+        return try operands(name, args) { matrix, tokens in
+            if let first = tokens.first, first.hasPrefix("[") { return first }
+            let width = matrix[0].count
+            var source = tokens.suffix(matrix.count * width)
+            let rows = matrix.map { _ in
+                defer { source.removeFirst(width) }
+                return "[" + source.prefix(width).joined(separator: ",") + "]"
+            }
+            return "[" + rows.joined(separator: ",") + "]"
+        }
+    }
+
     static func invoke(_ op: CalculatorOperation, _ args: [String]) throws -> OperationResult {
-        if ["identity", "zeros", "ones", "diagonal"].contains(op.name) {
+        if constructors.contains(op.name) {
             if op.name == "diagonal", args.count == 1, let list = args.first, list.hasPrefix("[") {
                 return try op.execute(args: DiagonalOperation.parseDoubleArray(list, argumentName: "diagonal"))
             }
             return try op.execute(args: args)
         }
-        var tokens = args[...]
-        let square = ["det", "inverse", "trace", "eigenvectors", "eigenvalues"].contains(op.name)
-        let a = try read(&tokens, square: square)
-        var input: [Any] = [a]
-        if ["matrix_multiply", "mmul", "madd"].contains(op.name) {
-            let b = try read(&tokens, dimensions: op.name == "madd" ? (a.count, a[0].count) : nil)
-            input.append(b)
-        }
-        guard tokens.isEmpty else { throw OperationError.matrixDimensionMismatch }
+        let input = try operands(op.name, args) { matrix, _ in matrix }
         return try op.execute(args: input)
     }
 }

@@ -156,6 +156,7 @@ struct InstrumentPalette {
     var glow: Color { Color(rgb: line) }
     var highlight: Color { Color(rgb: action) }
     var tint: Color { night ? glow : Color(rgb: brand) }
+    var onTint: Color { night ? .black : .white }
     var deck: Color { contrast ? .black : (night ? Color(rgb: 0x101D22) : Color(rgb: 0xE8EEED)) }
     var key: Color { contrast ? .black : (night ? Color(rgb: 0x26363C) : Color(rgb: 0xFDFEFE)) }
     var symbolKey: Color { night ? glow.opacity(0.18) : Color(rgb: wash) }
@@ -185,6 +186,38 @@ extension EnvironmentValues {
     var palette: InstrumentPalette {
         get { self[InstrumentKey.self] }
         set { self[InstrumentKey.self] = newValue }
+    }
+}
+
+/// Keep the confirmation mark legible over every page, including transparent
+/// equations. Use one opaque circle instead of a second, system glass layer.
+struct SheetDone: ToolbarContent {
+    @Environment(\.palette) private var palette
+    let identifier: String
+    let action: () -> Void
+
+    var body: some ToolbarContent {
+        if #available(iOS 26, macOS 26, *) {
+            item.sharedBackgroundVisibility(.hidden)
+        } else {
+            item
+        }
+    }
+
+    private var item: some ToolbarContent {
+        ToolbarItem(placement: .confirmationAction) {
+            Button(action: action) {
+                Label("Done", systemImage: "checkmark")
+                    .labelStyle(.iconOnly)
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundStyle(palette.deck)
+                    .frame(width: 44, height: 44)
+                    .background(palette.digit, in: Circle())
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier(identifier)
+        }
     }
 }
 

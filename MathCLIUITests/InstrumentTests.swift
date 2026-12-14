@@ -72,6 +72,34 @@ final class InstrumentTests: XCTestCase {
     }
 
     @MainActor
+    func testTapTheLayerNameToCycleAndTheArrowToJump() {
+        let app = launchCalculator()
+        if !app.buttons["AngleUnit"].exists { hit(app, "ToggleScience") }
+        hit(app, "Key.7")
+        let next = calculatorButton(app, "NextLayer")
+        let menu = calculatorButton(app, "LayerPicker")
+        XCTAssertTrue(menu.waitForExistence(timeout: 8))
+        XCTAssertGreaterThanOrEqual(menu.frame.width, 43.5)
+        XCTAssertGreaterThanOrEqual(next.frame.width, 43.5)
+        XCTAssertLessThanOrEqual(next.frame.maxX, menu.frame.minX + 0.5)
+        hit(app, "NextLayer")
+        XCTAssertTrue(calculatorButton(app, "Science.asin").waitForExistence(timeout: 6))
+        hit(app, "LayerPicker")
+        let jump = app.buttons["Memory and rounding"].firstMatch
+        XCTAssertTrue(jump.waitForExistence(timeout: 6))
+        let first = app.buttons["1st · Scientific"].firstMatch
+        XCTAssertTrue(first.waitForExistence(timeout: 5))
+        XCTAssertLessThan(first.frame.minY, jump.frame.minY)
+        capture("63-layer-list")
+        jump.tap()
+        XCTAssertTrue(calculatorButton(app, "Science.MR").waitForExistence(timeout: 8))
+        XCTAssertEqual(app.textFields["CalculatorInput"].value as? String, "7")
+        hit(app, "NextLayer")
+        XCTAssertTrue(calculatorButton(app, "Science.sin").waitForExistence(timeout: 8))
+        XCTAssertEqual(app.textFields["CalculatorInput"].value as? String, "7")
+    }
+
+    @MainActor
     func testGraphTraceTableAndReturnToDraft() {
         let app = launchCalculator()
         hit(app, "Key.8")
@@ -85,6 +113,16 @@ final class InstrumentTests: XCTestCase {
         XCTAssertTrue(app.buttons["GraphTableDone"].waitForExistence(timeout: 8))
         capture("56-table")
         hit(app, "GraphTableDone")
+        hit(app, "GraphOptions")
+        let typeset = app.buttons["Format equations in LaTeX"].firstMatch
+        XCTAssertTrue(typeset.waitForExistence(timeout: 8))
+        typeset.tap()
+        let image = calculatorButton(app, "LaTeXPreview")
+        XCTAssertTrue(image.waitForExistence(timeout: 12))
+        XCTAssertTrue(image.label.contains("y = sin(x)"))
+        XCTAssertFalse(app.switches["IncludeAnswers"].exists)
+        capture("87-latex-curve")
+        hit(app, "CloseEquations")
         hit(app, "CloseGraph")
         XCTAssertEqual(app.textFields["CalculatorInput"].value as? String, "8")
     }
@@ -96,8 +134,15 @@ final class InstrumentTests: XCTestCase {
         hit(app, "AddCurve")
         let input = app.textFields["CurveExpression"]
         XCTAssertTrue(input.waitForExistence(timeout: 8))
+        XCTAssertTrue(input.isHittable)
         input.tap()
+        // On the first keyboard launch the initial input session can
+        // disappear before XCTest delivers the first character.
+        dismissKeyboardTip(in: app)
+        if !app.keyboards.firstMatch.exists { input.tap() }
         input.typeText("x^2-1")
+        let typed = expectation(for: NSPredicate(format: "value == %@", "x^2-1"), evaluatedWith: input)
+        wait(for: [typed], timeout: 12)
         capture("57-edit-curve")
         hit(app, "SaveCurve")
         XCTAssertTrue(app.buttons["Curve.2"].waitForExistence(timeout: 8))
@@ -109,5 +154,14 @@ final class InstrumentTests: XCTestCase {
         hit(app, "GraphButton")
         XCTAssertTrue(app.buttons["Curve.2"].waitForExistence(timeout: 8))
         capture("59-two-curves")
+        hit(app, "Visible.2")
+        hit(app, "GraphOptions")
+        let format = app.buttons["Format equations in LaTeX"].firstMatch
+        XCTAssertTrue(format.waitForExistence(timeout: 8))
+        format.tap()
+        let equations = calculatorButton(app, "LaTeXPreview")
+        XCTAssertTrue(equations.waitForExistence(timeout: 12))
+        XCTAssertEqual(equations.label, "y = sin(x)")
+        XCTAssertFalse(calculatorButton(app, "ChooseRows").exists)
     }
 }

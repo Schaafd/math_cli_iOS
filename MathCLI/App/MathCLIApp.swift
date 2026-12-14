@@ -169,12 +169,8 @@ struct ContentView: View {
                 if request?.destination == .graph && model.graphing { _ = router.take(request) }
                 else { openRequestedTool() }
             }
-            .fullScreenCover(isPresented: $model.graphing, onDismiss: openRequestedTool) {
-                if let session = model.sessions.currentSession {
-                    GraphWorkspace(session: session)
-                        .environment(\.palette, palette)
-                        .preferredColorScheme(contrast == .increased ? .dark : theme.preferredColorScheme)
-                }
+            .onChange(of: model.graphing) { _, showing in
+                if !showing { openRequestedTool() }
             }
             .task(id: store.checked) {
                 // Show an optional offer only when both real products have
@@ -217,14 +213,12 @@ struct ContentView: View {
                         case .pro: UpgradeView()
                         case .detail(let id): CalculationRoute(id: id)
                         case .share(let rows): ShareStudio(rows: rows)
+                        case .latex(let row): ShareStudio(rows: [row], startWithLaTeX: true)
                         }
                     }
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button("Done") { model.sheet = nil }
-                                .accessibilityIdentifier("CloseSheet")
-                        }
+                        SheetDone(identifier: "CloseSheet") { model.sheet = nil }
                     }
                 }
                 .environment(\.palette, palette)

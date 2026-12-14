@@ -2,7 +2,7 @@
 
 Look for **Math Zen Calculator** in TestFlight and **Math Zen** on your Home Screen. Updating from Math CLI keeps your notebooks, trial and lifetime purchase.
 
-Start on the keypad, type an expression or use the same 307 named commands as [Math Zen in the terminal](https://github.com/Schaafd/math_cli/tree/a197e553309621f0c69ab714958933ed75c95e52). Every entry goes through the same native Swift evaluator. History, variables, the previous answer and custom functions belong to the current notebook.
+Start on the keypad, type an expression or use the same 307 named commands as [Math Zen in the terminal](https://github.com/Schaafd/math_cli/tree/3c016f08d32edd60b064e7e5c36b5d957bc0311b). Every entry goes through the same native Swift evaluator. History, variables, the previous answer and custom functions belong to the current notebook.
 
 ## Try it
 
@@ -22,15 +22,17 @@ Tap a result to copy it, edit the calculation, bookmark it, name a variable or s
 
 ## Scientific and graphing calculators
 
-Tap **ƒx** and choose a layer or swipe to change keys. The eight layers include inverse functions, powers and roots, hyperbolic functions, statistics, counting, constants and notebook memory. Toggle DEG to enter a degree conversion that also works in the terminal.
+Tap **ƒx**. Tap the layer name to advance one set of keys, tap the down arrow for the full list, or swipe the keys sideways. The eight layers include inverse functions, powers and roots, hyperbolic functions, statistics, counting, constants and notebook memory. Toggle DEG to enter a degree conversion that also works in the terminal.
 
 Open **Graph** beside the notebook name. Plot `a*sin(x)+b`, move the sliders, add `x^2-1` and choose **Analyze**. Trace a point, examine intersections and slopes, or inspect a table and export CSV. Each notebook remembers its graph. [Walk through the graph tools](Docs/IOS_APP_GUIDE.md#graph-equations).
+
+On an iPhone Duo, leave the layout on **Automatic** and unfold for a full-width calculator. Tap **Graph** to slide the calculator to the right. Open the graph on the cover first and the two instruments snap into place when you unfold. Expand the graph to give it the entire screen or close it to return to the wide keypad.
 
 ## Siri, Spotlight and the Mac
 
 Say “Calculate with Math Zen” and try “15 times 8”. Search Spotlight for **Graphing calculator** or a command such as **Mean**. Five App Shortcuts support calculations, lookup, formatting and opening the instruments. Only the built-in catalog and the two instruments are indexed.
 
-The [local Mac companion](Tools/Mac/README.md) brings these actions to macOS and can calculate or typeset selected text through Services. For a local MCP client, use [the terminal package](https://github.com/Schaafd/math_cli/blob/a197e553309621f0c69ab714958933ed75c95e52/docs/local-mcp.md) and run `math mcp config --full-access`. Use this only with trusted clients. It includes notebook and file operations. Omit the flag for a scratchpad.
+The [local Mac companion](Tools/Mac/README.md) brings these actions to macOS and can calculate or typeset selected text through Services. For a local MCP client, use [the terminal package](https://github.com/Schaafd/math_cli/blob/3c016f08d32edd60b064e7e5c36b5d957bc0311b/docs/local-mcp.md) and run `math mcp config --full-access`. Use this only with trusted clients. It includes notebook and file operations. Omit the flag for a scratchpad.
 
 ## Pick up on another device
 
@@ -38,7 +40,9 @@ On a Mac with iCloud Drive, check the signed-in account with `math sync login` a
 
 ## Share a calculation
 
-Tap a result → **Format & share**, or open **History → Share history** to choose rows in order. Pick a coffee-stained napkin, a shop receipt, green-bar printer paper or a blueprint. Send the visible page as PNG or the entire selection as PDF. Choose **Text** for original syntax, typeset math, LaTeX or Markdown.
+Tap a result → **Format & share**, or open **History → Share history** to choose rows in order. Pick a coffee-stained napkin, a shop receipt, green-bar printer paper or a blueprint. Send the visible page as PNG or the entire selection as PDF. Choose **Text** for original syntax, plain-text formatting, TeX or Markdown.
+
+For display math, enter `(1+sqrt(5))/2` and tap the superscript icon by the readout or **LaTeX** on a wide display. Choose **Ivory**, **Midnight** or **Clear**. Copy the math, share a transparent PNG, export a vector PDF or open **LaTeX source** for an editable `.tex` document. Hide results to make a worksheet. [Try the examples](Docs/IOS_APP_GUIDE.md#make-a-latex-page).
 
 ## Manually transfer a copy
 
@@ -55,7 +59,7 @@ This is an explicit file transfer. Use **Notebook archive · JSON** for an iPhon
 | All commands, scientific keys, scripts, imports, exports and Duo layouts | Included | Included |
 | Graph workspace | Two Cartesian curves, analysis, tables and sharing | Six curves, including polar and parametric |
 | Notebooks, history, bookmarks, variables and custom functions | Included | Included |
-| iCloud Drive sync, equation formatting and all four paper styles | Included | Included |
+| iCloud Drive sync, LaTeX exports, equation formatting and all four paper styles | Included | Included |
 | Guided calculators | Everyday, 3 formulas | All 4 packs, 13 formulas |
 | Personal recipes | 3 | Unlimited |
 | Themes | 8 | 11 |

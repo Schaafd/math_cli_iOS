@@ -48,10 +48,13 @@ jobs:
           app="$RUNNER_TEMP/Release/Build/Products/Release-iphoneos/Math Zen.app"
           test -x "$app/Math Zen"
           test -f "$app/PrivacyInfo.xcprivacy"
+          test -s "$app/GraphSnap.wav"
+          test -s "$app/SwiftMath-LICENSE.txt"
+          test -n "$(find "$app" -name latinmodern-math.otf -print -quit)"
           bash Tools/prepare-entitlements.sh "$app"
           test ! -e "$app/MathCLI.storekit"
-          if LC_ALL=C grep -aqE "SimulatorHinge|IOHIDVirtualServiceClient|hinge-slider-control|orientation-picker-control" "$app/Math Zen"; then
-            echo "The simulator-only hinge helper must never ship"
+          if LC_ALL=C grep -aqE "SimulatorHinge|IOHIDVirtualServiceClient|hinge-slider-control|orientation-picker-control|UITestInspectDock" "$app/Math Zen"; then
+            echo "Simulator-only controls must never ship"
             exit 1
           fi
   parity:
@@ -166,11 +169,26 @@ jobs:
               filters+=(-skip-testing:MathCLIUITests/DuoPoseTests)
             fi
           fi
-          xcodebuild test -project MathCLI.xcodeproj -scheme MathCLI "${filters[@]}" \
+          record_duo_motion() {
+            if [[ "$DEVICE" == "iPhone Duo" && "$SUITE" == "workspace" ]]; then
+              python3 Tools/record_duo.py "$SIMULATOR_ID" "$RUNNER_TEMP/Duo.mp4"
+            else
+              cat
+            fi
+          }
+          build=(xcodebuild)
+          if [[ "$DEVICE" == "iPhone Duo" && "$SUITE" == "workspace" ]]; then
+            # A pipe can delay the test's recording markers until after the
+            # animation. Line-buffer this one job, keeping xcodebuild's status.
+            export TERM=dumb NSUnbufferedIO=YES
+            build=(/usr/bin/script -q /dev/null xcodebuild)
+          fi
+          "${build[@]}" test -project MathCLI.xcodeproj -scheme MathCLI "${filters[@]}" \
             -destination "platform=iOS Simulator,id=$SIMULATOR_ID" \
             -test-timeouts-enabled YES -default-test-execution-time-allowance 360 \
             -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/Math.xcresult" 2>&1 \
             | tee "$RUNNER_TEMP/UI.log" \
+            | record_duo_motion \
             | awk '/Test (Suite|Case)|Duo (rotation|book|tabletop)|Accessibility audit:|: warning:|: error:|failed|Executed |\*\*/ { print; fflush() }'
       - name: Collect screenshots
         if: always()
@@ -179,6 +197,9 @@ jobs:
           if [[ -d "$RUNNER_TEMP/Math.xcresult" ]]; then
             xcrun xcresulttool export attachments --path "$RUNNER_TEMP/Math.xcresult" --output-path "$RUNNER_TEMP/Captures"
             cp "$RUNNER_TEMP/UI.log" "$RUNNER_TEMP/Captures/"
+            if [[ -s "$RUNNER_TEMP/Duo.mp4" ]]; then
+              cp "$RUNNER_TEMP/Duo.mp4" "$RUNNER_TEMP/Captures/"
+            fi
             xcrun xcresulttool get test-results summary --path "$RUNNER_TEMP/Math.xcresult" | tee "$RUNNER_TEMP/Captures/UISummary.json"
           fi
       - uses: actions/upload-artifact@v6
@@ -205,12 +226,20 @@ jobs:
               if targets != [device] or report["result"] != "Passed" or not report["passedTests"] or report["skippedTests"]:
                   raise SystemExit(f"{file.name}: incomplete test run on {targets}")
               print(f'{device} {file.stem}: {report["passedTests"]} passed')
-          if workspace and device == "iPhone Duo":
+          if workspace:
               captures = json.loads((root / "Captures/manifest.json").read_text())
               names = {a["suggestedHumanReadableName"].split("_")[0] for case in captures for a in case["attachments"]}
-              expected = {"31-closed", "32-unfolded", "33-partial", "34-rotated", "40-duo-typing", "35-refolded", "36-done"}
+              expected = {"63-layer-list", "81-latex-notebook", "82-latex-source", "83-latex-worksheet",
+                          "84-latex-fraction", "85-latex-clear", "86-latex-result", "87-latex-curve",
+                          "88-latex-integral"}
+              if device == "iPhone Duo":
+                  expected.update({"31-closed", "32-unfolded", "33-partial", "34-rotated", "40-duo-typing",
+                                   "35-refolded", "36-done", "70-cover-graph", "71-open-with-graph",
+                                   "72-expanded-graph", "73-dock-graph", "74-wide-calculator",
+                                   "75-graph-from-keypad", "76-book-with-graph", "77-wide-before-choice",
+                                   "78-docked-powers", "79-wide-powers"})
               if expected - names:
-                  raise SystemExit(f"Missing live Duo captures: {sorted(expected - names)}")
+                  raise SystemExit(f"Missing {device} captures: {sorted(expected - names)}")
           PY
   return-to-terminal:
     needs: [parity, simulator]

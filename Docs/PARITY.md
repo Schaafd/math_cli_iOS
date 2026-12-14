@@ -1,6 +1,6 @@
 # Terminal compatibility
 
-The reference is [Schaafd/math_cli at a197e55](https://github.com/Schaafd/math_cli/tree/a197e553309621f0c69ab714958933ed75c95e52). The iPhone app implements the calculation language natively. The catalog is shared as generated metadata. There is no Python process on the phone.
+The reference is [Schaafd/math_cli at 3c016f0](https://github.com/Schaafd/math_cli/tree/3c016f08d32edd60b064e7e5c36b5d957bc0311b). The iPhone app implements the calculation language natively. The catalog is shared as generated metadata. There is no Python process on the phone.
 
 ## What is tested
 
@@ -55,8 +55,9 @@ A notebook archive covers notebook contents. Global preferences, personal recipe
 
 ## Device-specific tools
 
+- **Format & share → LaTeX** and the Mac companion use the same math layout and vector page drawing. On a Mac with the updated companion installed, use `math share ivory`, `math share midnight` or `math share clear` to request those pages from the CLI. The cross-platform `math format latex` and `math share latex` commands remain text transforms and match **Text → TeX**.
 - Degree keys write explicit conversion expressions such as `sin(to_radians(30))`. Bare trig stays in radians across devices. The calculator memory register and live graph draft travel in a native backup only. Save a curve to history to keep a snapshot. Editable curves, window settings and local memory never alter the portable session format.
-- The command catalog and two calculator destinations are indexed locally for Spotlight. Siri and Services evaluate a short, isolated expression with no active notebook. Full command execution through MCP runs in the [terminal installation](https://github.com/Schaafd/math_cli/blob/a197e553309621f0c69ab714958933ed75c95e52/docs/local-mcp.md) with explicit access.
+- The command catalog and two calculator destinations are indexed locally for Spotlight. Siri and Services evaluate a short, isolated expression with no active notebook. Full command execution through MCP runs in the [terminal installation](https://github.com/Schaafd/math_cli/blob/3c016f08d32edd60b064e7e5c36b5d957bc0311b/docs/local-mcp.md) with explicit access.
 - On iPhone and iPad, Sign in with Apple gates folder access in the sync interface. On macOS, the terminal checks the system iCloud identity before exchanging iCloud Drive files. These are separate from the App Store account that restores trial and lifetime purchases. No login is required for local work, manual file import or export.
 
 ## Expected differences

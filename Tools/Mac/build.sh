@@ -28,5 +28,24 @@ iconutil -c icns "$icon" -o "$res/AppIcon.icns"
 codesign --force --sign - "$app"
 codesign --verify --strict --deep "$app"
 "$app/Contents/MacOS/Math Zen" --check-integration
+test -s "$res/SwiftMath-LICENSE.txt"
+python3 - "$app/Contents/MacOS/Math Zen" <<'PY'
+import json, subprocess, sys
+
+def render(style, format, rows, expected=0):
+    job = json.dumps(dict(rows=rows, style=style, format=format)).encode()
+    output = subprocess.run([sys.argv[1], "--render-equations"], input=job, capture_output=True, timeout=45)
+    assert output.returncode == expected, (format, output.returncode)
+    return output.stdout
+
+row = [{"expression": "(1 + sqrt(5))/2"}]
+assert render("ivory", "tex", row).startswith(b"\\documentclass")
+assert b"\\frac{1 + \\sqrt{5}}{2}" in render("ivory", "tex", row)
+assert render("clear", "png", row).startswith(b"\x89PNG\r\n\x1a\n")
+assert render("midnight", "pdf", row * 16).startswith(b"%PDF-")
+assert not render("ivory", "png", row * 16, expected=3)
+assert not render("ivory", "pdf", [], expected=2)
+print("Math Zen • Mac TeX, transparent PNG and multipage PDF verified")
+PY
 ditto -c -k --keepParent "$app" "$out/Math-Zen-Mac.zip"
 echo "Built $out/Math-Zen-Mac.zip"

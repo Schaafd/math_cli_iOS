@@ -7,7 +7,7 @@ A new notebook opens on the keypad. Tap `7 + 9 × 2 =` to get **25**. Type `× 4
 | Control | What it does |
 | --- | --- |
 | Keyboard beside the readout | Switch between typing and tapping. Press Go or the arrow to run a command. |
-| `ƒx` | Show scientific keys. Tap the layer name, use the arrow or swipe the keys sideways. |
+| `ƒx` | Show scientific keys. Tap the name to cycle, the down arrow for a list, or swipe the keys sideways. |
 | Graph icon | Plot and compare equations without changing the calculation in progress. |
 | `()` | Open or close a group. On the keypad, equals can close a valid unfinished group. |
 | `±` | Change the sign of the last operand, including an entire function or group. |
@@ -21,6 +21,8 @@ A new notebook opens on the keypad. Tap `7 + 9 × 2 =` to get **25**. Type `× 4
 Errors leave the expression in place. For example, enter `8 ÷ 0`, press equals, delete the zero and type `4`. The corrected result is **2**. Tap an error for the full message, editing or the command library. A failed calculation keeps the previous successful answer.
 
 ## Use scientific keys
+
+Tap a layer’s name to move forward, including from **Mem** back to **1st**. Tap just the down arrow to jump straight to any of the eight layers. A checkmark shows the active one. Your draft and angle unit stay in place.
 
 Choose **1st** for trig, logs, squares and percent, or **2nd** for inverse trig, reciprocal and factorial. The six more specialized layers are **Powers**, **Hyp**, **Stats**, **Count**, **Const** and **Mem**. Enter comma-separated inputs for functions with multiple arguments. Try **Stats → mean → 2 , 4 , 9 → =** for 5.
 
@@ -137,6 +139,23 @@ Tap a result → **Format & share**. Or open **History**, search or filter by bo
 - **Text** can copy or send typeset math, original calculator syntax, LaTeX or Markdown. Typesetting changes notation and does no algebra. Use original syntax to paste a command back into a calculator.
 - Only selected expressions and included answers are exported. Check their contents before sharing. Choose fewer rows or text for large outputs. On the Mac, try `math share napkin --equation 'pi * 12^2'`, `math share printer history tape.svg` or `math format latex 'sqrt(9) + x^2'`.
 
+## Make a LaTeX page
+
+Enter `(1+sqrt(5))/2` and tap the superscript icon beside the keyboard. While typing, look in the top bar. A wide calculator shows **LaTeX** by name. On a hardware keyboard, press ⇧⌘E. You can format a draft before you press equals. After you calculate, **Include results** gives you the choice of sharing the full answer or just the question.
+
+Open **History → Share history → LaTeX** to make a page of work. Tap the count to choose the rows you want. Try **Ivory** for a handout, **Midnight** for a presentation or **Clear** for black ink over your own background. Tap the preview to zoom in. Only the preview shows a checkerboard. For graph definitions, use **Graph → … → Format equations in LaTeX**. Hidden curves stay private.
+
+| Choose | What you get |
+| --- | --- |
+| **Image** or **Page** | A PNG of the visible page. Clear uses a transparent background and crops a single equation to fit. |
+| **PDF** | All selected pages in one vector document. |
+| **TeX** | The math fragment on your clipboard. For several rows, paste it inside a display math block in an editor with `amsmath`. |
+| **LaTeX source → Share .tex file** | A complete editable document with the package declarations included. |
+
+For a worksheet, try `miles_to_kilometers 10.00`, `det 2 2 1 1 2` and `prime_factors 84`. When you turn off **Include results**, the target unit stays on the page and the answer disappears. A matrix keeps its rows and columns. For `integrate_symbolic 6 2`, an arrow marks the particular antiderivative saved by the calculator. If the input uses named values, the page shows the names and the recorded result. You can keep working without changing an older calculation.
+
+Try `derivative 'x^3 + 2*x' x`, `integrate 'x^2' 0 3` or `[[1,2],[3,4]]`. You can also paste math such as `\int_0^\pi \sin(x)\,dx=2` directly into the prompt and choose LaTeX without running it. Try `f′(x)=2x` or `f''(x)=2` for derivatives. The offline renderer supports common math notation, matrices, aligned equations and a limited set of LaTeX math commands. It never runs TeX files or scripts. If it shows a line as typed, check for an incomplete expression or unsupported syntax. Very large selections may need to be split into shorter documents.
+
 ## Move between notebooks and devices
 
 Tap the notebook name at the top. Each notebook keeps its own draft, history, functions and previous answer. Use the row menu to rename, close, reopen or delete. Closing keeps the notebook. Deletion requires confirmation.
@@ -162,6 +181,10 @@ The sample of π under **Settings → Appearance** updates with your theme, numb
 Use `round 7.125 2` to change the value itself. The result is 7.12 because exact halfway cases round to the even digit. Like the terminal, the app rounds the underlying binary value. For example, `2.675` is stored just below the halfway point and `round 2.675 2` gives 2.67.
 
 On supported systems, **Settings → Workspace → Liquid Glass controls** changes the material on floating controls. Reduce Transparency and High Contrast keep controls solid. Reduce Motion disables the interactive glass response.
+
+With **Automatic**, unfold an iPhone Duo for a full-width scientific calculator. Tap **Graph** to slide the calculator to the right and dock the graph on the left. If you’re already tracing on the cover screen, unfold to see both instruments at once. The graph’s expand button gives it the whole screen. Tap the split icon to bring back the calculator, or close the graph to give the calculator the whole screen again. Your draft, graph bounds and inspection point stay with the open notebook.
+
+The short click marks the end of docking. In **Settings → Calculator**, change **Graph snap sound** and **Haptic feedback** independently. Reduce Motion switches layouts immediately.
 
 **Settings → Workspace → Layout** has three choices. Automatic adapts to available space. Duo prefers a left display and a right keypad when there is room. Stacked puts the keypad below the work where height permits. On a partially open iPhone Duo a reported fold takes priority over the layout preference. A vertical fold separates the two panes. A horizontal fold places controls below the result. Keep using the same draft as the window changes.
 

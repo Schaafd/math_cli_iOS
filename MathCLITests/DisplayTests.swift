@@ -47,10 +47,10 @@ final class DisplayTests: XCTestCase {
         for theme in MathCLITheme.allCases {
             for scheme in [ColorScheme.light, ColorScheme.dark] {
                 let p = theme.palette(scheme)
-                func check(_ role: String, _ ink: Color, _ face: Color, wash: Double = 0) {
+                func check(_ role: String, _ ink: Color, _ face: Color, wash: Double = 0, minimum: Double = 4.5) {
                     let a = luminance(ink, over: p.deck), b = luminance(face, over: p.deck, white: wash)
                     let ratio = (max(a, b) + 0.05) / (min(a, b) + 0.05)
-                    XCTAssertGreaterThanOrEqual(ratio, 4.5, "\(theme) \(scheme) \(role)")
+                    XCTAssertGreaterThanOrEqual(ratio, minimum, "\(theme) \(scheme) \(role)")
                 }
                 // Check both ends of each key's subtle highlight gradient.
                 for wash in [0.0, p.night ? 0.04 : 0.16] {
@@ -60,6 +60,12 @@ final class DisplayTests: XCTestCase {
                     check("function", p.tint, p.utilityKey, wash: wash)
                     check("equals", Color(rgb: 0x192023), p.highlight, wash: wash)
                 }
+                // The footer floats on a material. Its own colors must work
+                // without borrowing contrast from whatever is behind it.
+                check("export", p.onTint, p.tint, minimum: 7)
+                check("sheet confirmation", p.deck, p.digit, minimum: 7)
+                check("PDF and copy", p.digit, p.utilityKey, minimum: 7)
+                check("source", p.digit, p.key, minimum: 7)
                 check("quick", p.quiet, p.deck)
                 check("sheet detail", p.quiet, Color(rgb: p.night ? 0x2C2C2E : 0xFFFFFF))
                 check("sheet footer", p.quiet, Color(rgb: p.night ? 0x1C1C1E : 0xF2F2F7))
@@ -97,6 +103,61 @@ final class DisplayTests: XCTestCase {
                 }
             }
         }
+    }
+
+    func testOnlyAFinishedDockClicksIncludingWhenTheInnerDisplayBecomesActive() {
+        let start = ContinuousClock.now
+        var click = DockFeedback()
+        XCTAssertFalse(click.scene(.active, at: start))
+        let first = click.begin()
+        _ = click.begin() // Before the animation lands, close the graph.
+        XCTAssertFalse(click.landed(first, at: start))
+        let second = click.begin()
+        XCTAssertTrue(click.landed(second, at: start))
+        XCTAssertFalse(click.landed(second, at: start))
+        XCTAssertFalse(click.scene(.inactive, at: start))
+        let unfolded = click.begin()
+        XCTAssertFalse(click.landed(unfolded, at: start))
+        XCTAssertTrue(click.scene(.active, at: start + .milliseconds(100)))
+        XCTAssertFalse(click.scene(.active, at: start + .milliseconds(200)))
+        let background = click.begin()
+        XCTAssertFalse(click.scene(.background, at: start))
+        XCTAssertFalse(click.landed(background, at: start))
+        XCTAssertFalse(click.scene(.active, at: start + .milliseconds(100)))
+        let ended = click.begin()
+        XCTAssertFalse(click.scene(.inactive, at: start))
+        XCTAssertFalse(click.landed(ended, at: start))
+        XCTAssertFalse(click.scene(.active, at: start + .seconds(5)))
+    }
+
+    func testOpeningWideStartsWithOneCalculatorAndOffersARealGraphPane() throws {
+        for size in [CGSize(width: 862, height: 636), CGSize(width: 668, height: 836)] {
+            let initial = WorkspaceGeometry.resolve(size: size, regular: true, mode: .automatic,
+                                                     typing: false, divisions: [])
+            XCTAssertEqual(initial.layout, .stacked)
+            XCTAssertEqual(initial.display.width, size.width)
+            XCTAssertEqual(initial.controls.width, size.width)
+            XCTAssertGreaterThanOrEqual(initial.controls.height, 335)
+            let pair = try XCTUnwrap(WorkspaceGeometry.dock(size: size, regular: true, divisions: []))
+            XCTAssertLessThan(pair.display.midX, pair.controls.minX)
+            XCTAssertGreaterThanOrEqual(pair.display.width, 300)
+            XCTAssertGreaterThanOrEqual(pair.controls.width, 300)
+            XCTAssertFalse(pair.display.intersects(pair.controls))
+            let keypad = WorkspaceGeometry.dockedCalculator(size: pair.controls.size, typing: false)
+            XCTAssertGreaterThanOrEqual(keypad.controls.height, 398)
+            XCTAssertEqual(keypad.controls.width, pair.controls.width)
+            XCTAssertGreaterThanOrEqual(keypad.display.height, 168)
+        }
+        for size in [CGSize(width: 390, height: 732), CGSize(width: 793, height: 320)] {
+            XCTAssertNil(WorkspaceGeometry.dock(size: size, regular: false, divisions: []))
+        }
+        let book = CGSize(width: 880, height: 626)
+        let seam = CGRect(x: 443, y: 0, width: 36, height: book.height)
+        let split = try XCTUnwrap(WorkspaceGeometry.dock(size: book, regular: true, divisions: [seam]))
+        XCTAssertLessThan(split.display.maxX, seam.minX)
+        XCTAssertGreaterThan(split.controls.minX, seam.maxX)
+        let nearEdge = CGRect(x: 41, y: 0, width: 30, height: book.height)
+        XCTAssertNil(WorkspaceGeometry.dock(size: book, regular: true, divisions: [nearEdge]))
     }
 
     func testFoldNearTheEdgeDoesNotCoverInputOrKeys() {

@@ -387,6 +387,279 @@ final class DriveAndPaperTests: XCTestCase {
         }
     }
 
+    func testDisplayMathRespectsTheCalculatorGrammarAndOriginalPrecision() {
+        func check(_ text: String, _ expected: String, file: StaticString = #filePath, line: UInt = #line) {
+            XCTAssertEqual(LaTeXEquation(.init(expression: text)).source, expected, text, file: file, line: line)
+        }
+        check("(1 + sqrt(5)) / 2", #"\frac{1 + \sqrt{5}}{2}"#)
+        check("1/(2/3)", #"\frac{1}{\frac{2}{3}}"#)
+        check("2^3^2", "2^{3^{2}}")
+        check("(2^3)^2", #"\left(2^{3}\right)^{2}"#)
+        check("(-3)^2", #"\left(-3\right)^{2}"#)
+        check("-(1+2)^2", #"-\left(1 + 2\right)^{2}"#)
+        check("3-(1-2)", #"3 - \left(1 - 2\right)"#)
+        check("sin(to_radians(30))", #"\sin\left(30^{\circ}\right)"#)
+        check("sqrt(x² + y²)", #"\sqrt{x^{2} + y^{2}}"#)
+        check("3.0000000000000001e-12", #"3.0000000000000001 \times 10^{-12}"#)
+        check("divide 31 8", #"\frac{31}{8}"#)
+        check("x = 1/2", #"x = \frac{1}{2}"#)
+        check("log(81,3)", #"\log_{3}\left(81\right)"#)
+        check("combinations(8,2)", #"\binom{8}{2}"#)
+        check("[[1,2],[3,4]]", #"\begin{bmatrix}1 & 2 \\ 3 & 4\end{bmatrix}"#)
+        check("sin -2", #"\sin\left(-2\right)"#)
+        check("log (81,3)", #"\log_{3}\left(81\right)"#)
+        check("mod 11 7", #"11 \bmod 7"#)
+        check("std_dev 1 2 3", #"\operatorname{std\_dev}\left(1, 2, 3\right)"#)
+        check("sin (x + 2)", #"\sin\left(x + 2\right)"#)
+        check("$$x^2+y^2=z^2$$", "x^2+y^2=z^2")
+        check("x_{1}=x^{2}", "x_{1}=x^{2}")
+        check(#"\begin{bmatrix}1&2\\3&4\end{bmatrix}"#, #"\begin{bmatrix}1&2\\3&4\end{bmatrix}"#)
+        check(#"\begin{gathered}1+2=3\\2+2=4\end{gathered}"#, #"\begin{gathered}1+2=3\\2+2=4\end{gathered}"#)
+        check(#"\begin{aligned}x&=4\\y&=8\end{aligned}"#, #"\begin{aligned}x&=4\\y&=8\end{aligned}"#)
+        check("cos(2*πx)", #"\cos\left(2 \times \pi \times x\right)"#)
+        check("x(t) = cos(t)", #"x\left(t\right) = \cos\left(t\right)"#)
+        check("r = cos(3*theta)", #"r = \cos\left(3 \times \theta\right)"#)
+        check("integrate 'x^2' 0 3", #"\int_{0}^{3} x^{2}\,\mathrm{d}x"#)
+        check("integrate_symbolic 'sin(x)' x", #"\int \sin\left(x\right)\,\mathrm{d}x"#)
+        check("derivative 'x^3 + 2*x' x", #"\frac{\mathrm{d}}{\mathrm{d}x}\left(x^{3} + 2 \times x\right)"#)
+        check("derivative2 'x^3' x", #"\frac{\mathrm{d}^{2}}{\mathrm{d}x^{2}}x^{3}"#)
+        check("limit 'sin(x)/x' x 0", #"\lim_{x\to 0} \frac{\sin\left(x\right)}{x}"#)
+        check("partial 'x*y' x", #"\frac{\partial}{\partial x}\left(x \times y\right)"#)
+        check("derivative 'x*x' x", #"\frac{\mathrm{d}}{\mathrm{d}x}\left(x \times x\right)"#)
+        check("derivative2 '-x^3' x", #"\frac{\mathrm{d}^{2}}{\mathrm{d}x^{2}}\left(-x^{3}\right)"#)
+        check("𝜃^2 + α", #"\theta^{2} + \alpha"#)
+        check("(1/3)^2", #"\left(\frac{1}{3}\right)^{2}"#)
+        check("derivative 3 2 4", #"\left.\frac{\mathrm{d}}{\mathrm{d}x}\left(3\,x^{2}\right)\right|_{x=4}"#)
+        check("pi - 2", #"\pi - 2"#)
+        check("x=3/8", #"x = \frac{3}{8}"#)
+        check("sin pi / 2", #"\sin\left(\frac{\pi}{2}\right)"#)
+        check("tan pi / 4", #"\tan\left(\frac{\pi}{4}\right)"#)
+        check("bytes_to_kb 1024", #"1024\,\mathrm{B} \to \mathrm{KiB}"#)
+        check("2j^2", #"\left(2\,\mathrm{i}\right)^{2}"#)
+        check("ln2^2", #"\left(\ln 2\right)^{2}"#)
+        check("to_degrees(pi/2)", #"\frac{\pi}{2}\,\mathrm{rad} \to {}^{\circ}"#)
+        check("to_radians(90)", #"90^{\circ} \to \mathrm{rad}"#)
+        check("trunc -3.75", #"\operatorname{trunc}\left(-3.75\right)"#)
+        check("asinh -2", #"\operatorname{asinh}\left(-2\right)"#)
+        check("round -1.25 1", #"\operatorname{round}\left(-1.25, 1\right)"#)
+        check("binomial 6 2", #"\binom{6}{2}"#)
+        check("mod_power 3 4 5", #"3^{4} \bmod 5"#)
+        check("integrate_symbolic 6 2", #"\int 6\,x^{2}\,\mathrm{d}x"#)
+        check("integrate_symbolic 1 -1", #"\int 1\,x^{-1}\,\mathrm{d}x"#)
+        check("integrate_symbolic 'x^2+1' x", #"\int \left(x^{2} + 1\right)\,\mathrm{d}x"#)
+        check("expand '(x+2)^3'", #"\operatorname{expand}\left(\left(x + 2\right)^{3}\right)"#)
+        check("limit 3 1e-4 0", #"\lim_{x\to 0} 3\,x^{1 \times 10^{-4}}"#)
+        check("cadd 3 4 1 -2", #"\left(3 + 4\,\mathrm{i}\right) + \left(1 - 2\,\mathrm{i}\right)"#)
+        check("complex_magnitude 3 -4", #"\left|3 - 4\,\mathrm{i}\right|"#)
+        check("area_circle 5", #"\pi \times 5^{2}"#)
+        check("pythagorean 3 4", #"\sqrt{3^{2} + 4^{2}}"#)
+        check("matrix 2 2 1.00 2 3 4", #"\begin{bmatrix}1.00 & 2 \\ 3 & 4\end{bmatrix}"#)
+        check("det 2 2 1 1 2", #"\det\left(\begin{bmatrix}2 & 1 \\ 1 & 2\end{bmatrix}\right)"#)
+        check("mmul 1 2 3 4 2 1 1 2", #"\begin{bmatrix}3 & 4\end{bmatrix} \times \begin{bmatrix}1 \\ 2\end{bmatrix}"#)
+        check("madd 2 1 3 4 1 2", #"\begin{bmatrix}3 \\ 4\end{bmatrix} + \begin{bmatrix}1 \\ 2\end{bmatrix}"#)
+        check("miles_to_kilometers 10.000", #"10.000\,\mathrm{mi} \to \mathrm{km}"#)
+        check("kilometers_to_miles(2+3)", #"\left(2 + 3\right)\,\mathrm{km} \to \mathrm{mi}"#)
+        check("square_feet_to_square_meters 1", #"1\,\mathrm{ft}^{2} \to \mathrm{m}^{2}"#)
+        check("celsius_to_fahrenheit -40", #"-40\,{}^{\circ}\mathrm{C} \to {}^{\circ}\mathrm{F}"#)
+        let row = LaTeXEquation(.init(expression: "x=5", answer: "5"))
+        XCTAssertEqual(row.source, "x = 5")
+        XCTAssertEqual(LaTeXEquation(.init(expression: "7+", answer: nil)).literal, "7+")
+    }
+
+    func testWorksheetUnitsAndMatrixSyntaxPreserveInputsAndOmitAnswers() {
+        let original = SharedCalculation(expression: "miles_to_kilometers 10.000", answer: "16.09344")
+        XCTAssertEqual(LaTeXEquation(original).source, #"10.000\,\mathrm{mi} = 16.09344\,\mathrm{km}"#)
+        let question = LaTeXEquation(original, answers: false)
+        XCTAssertEqual(question.source, #"10.000\,\mathrm{mi} \to \mathrm{km}"#)
+        XCTAssertFalse(question.description.contains("16.09344"))
+        let named = SharedCalculation(expression: "complex_add 3 4 1 2", answer: "4 + 6i")
+        XCTAssertEqual(LaTeXEquation(named).source,
+                       #"\left(3 + 4\,\mathrm{i}\right) + \left(1 + 2\,\mathrm{i}\right) = 4 + 6\,\mathrm{i}"#)
+        let single = SharedCalculation(expression: "matrix 1 2 3 4", answer: "[[3,4]]")
+        XCTAssertEqual(LaTeXEquation(single).source, #"\begin{bmatrix}3 & 4\end{bmatrix}"#)
+        let angle = SharedCalculation(expression: "to_degrees 0", answer: "0")
+        XCTAssertEqual(LaTeXEquation(angle).source, #"0\,\mathrm{rad} = 0{}^{\circ}"#)
+        let gradient = SharedCalculation(expression: "gradient 'x*y' x y", answer: "['y', 'x']")
+        XCTAssertEqual(LaTeXEquation(gradient).source,
+                       #"\operatorname{gradient}\left(x \times y, x, y\right) = \left[y, x\right]"#)
+        let polar = SharedCalculation(expression: "rect_to_polar 3 4", answer: "Magnitude: 5.0, Phase: 0.9272952180016122 radians")
+        XCTAssertEqual(LaTeXEquation(polar).source,
+                       #"\operatorname{rect\_to\_polar}\left(3, 4\right) = \left(5.0, 0.9272952180016122\,\mathrm{rad}\right)"#)
+        for candidate in [#"['x', '\input{hidden}']"#, "['1', '2', 'file.txt']"] {
+            let row = LaTeXEquation(.init(expression: "gradient 'x*y' x y", answer: candidate))
+            XCTAssertNotNil(row.literal, "Unsupported arrays stay literal")
+        }
+        let primitive = SharedCalculation(expression: "integrate_symbolic 6 2", answer: "2*x^3")
+        let displayed = LaTeXEquation(primitive)
+        XCTAssertEqual(displayed.source, #"\int 6\,x^{2}\,\mathrm{d}x \Rightarrow 2 \times x^{3}"#)
+        XCTAssertEqual(displayed.description, "integrate_symbolic 6 2 → 2*x^3")
+        XCTAssertEqual(LaTeXEquation(primitive, answers: false).source, #"\int 6\,x^{2}\,\mathrm{d}x"#)
+        let factors = SharedCalculation(expression: "prime_factors 84", answer: "{2: 2, 3: 1, 7: 1}")
+        XCTAssertEqual(LaTeXEquation(factors).source, #"84 = 2^{2} \times 3 \times 7"#)
+        XCTAssertEqual(LaTeXEquation(factors, answers: false).source, #"\operatorname{prime\_factors}\left(84\right)"#)
+        let imported = SharedCalculation(expression: "prime_factors 84", answer: #"{2: 2, 3: \input{a}}"#)
+        XCTAssertNotNil(LaTeXEquation(imported).literal, "Malformed factors stay literal")
+        let stored = SharedCalculation(expression: "mmul $A $B", answer: "[[17],[39]]")
+        XCTAssertEqual(LaTeXEquation(stored).source, #"A \times B = \begin{bmatrix}17 \\ 39\end{bmatrix}"#)
+        let transpose = SharedCalculation(expression: "transpose [[1,2]]", answer: "[\n  [1],\n  [2]\n]")
+        XCTAssertEqual(LaTeXEquation(transpose).source,
+                       #"\begin{bmatrix}1 & 2\end{bmatrix}^{\mathrm{T}} = \begin{bmatrix}1 \\ 2\end{bmatrix}"#)
+        for draft in ["matrix 2 2 1", "matrix -2 0 4", "det 1 5 4", "run -42",
+                      "set a '1+2'", "eval -1", "export_session file.csv"] {
+            XCTAssertNotNil(LaTeXEquation(.init(expression: draft)).literal, draft)
+        }
+    }
+
+    func testEveryCalculationExampleCanBeTypesetWithoutRunningIt() async throws {
+        let catalog = OperationRegistry.shared
+        let categories: Set<OperationCategory> = [.basicArithmetic, .trigonometry, .advancedMath, .statistics,
+            .complexNumbers, .matrix, .calculus, .numberTheory, .combinatorics, .geometry, .constants, .conversions]
+        let examples = catalog.sorted.filter { categories.contains($0.category) }.compactMap { catalog.references[$0.name]?.example }
+        XCTAssertGreaterThan(examples.count, 230)
+        // Use manageable batches even on lower-memory phones.
+        for lower in stride(from: 0, to: examples.count, by: 32) {
+            let rows = examples[lower...].prefix(32).map { SharedCalculation(expression: $0) }
+            let book = try await LaTeXDocument.render(rows: rows, style: .ivory, answers: false)
+            XCTAssertEqual(book.equations.count, rows.count)
+            XCTAssertEqual(book.equations.compactMap(\.literal), [])
+        }
+    }
+
+    func testDraftsRemainEditableInBothTheImageAndTeXEditor() async throws {
+        // SwiftMath can display these half-entered commands even though a
+        // LaTeX editor cannot compile them. Preserve the draft as plain text.
+        for raw in [#"\sqrt"#, #"\sqrt[]"#, #"\frac{2}"#, #"\frac1"#, #"\sum^\frac"#,
+                    #"\int^0_1^2"#, #"\frac{a^b^c}{d}"#, #"n_{2}_{3}"#, #"$x^2^3$"#,
+                    #"\pi_ 1 _ 2"#, #"\text{value_i}"#, #"\text{x^2}"#, #"\hat"#,
+                    #"\left(\frac12"#, #"\begin{matrix}x^\end{matrix}"#] {
+            XCTAssertNotNil(LaTeXEquation(.init(expression: raw)).literal, raw)
+        }
+        let cases = [
+            (#"f'(x)=\frac{1}{x}"#, #"f^{\prime}(x)=\frac{1}{x}"#),
+            ("f′(t)", #"f^{\prime}(t)"#),
+            ("y″(x)", #"y^{\prime\prime}(x)"#),
+            ("f’’(x)", #"f^{\prime\prime}(x)"#),
+            (#"x_{n+1}=x_n-\frac{f(x_n)}{f'(x_n)}"#, #"x_{n+1}=x_n-\frac{f(x_n)}{f^{\prime}(x_n)}"#)
+        ]
+        for (raw, expected) in cases {
+            let equation = LaTeXEquation(.init(expression: raw))
+            XCTAssertEqual(equation.source, expected)
+            XCTAssertEqual(equation.description, raw)
+        }
+        let formulas = cases.map { $0.0 } + [
+            #"\sum_{k=0}^n\binom{n}{k}=2^n"#, #"\int_0^\pi \sin(x)\,dx=2"#, #"\sqrt[3]{8}=2"#,
+            #"\frac12 + \frac{1}2 = 1"#, #"\text{Area}=\pi r^2"#,
+            #"\begin{aligned}a_1&=b^2\\a_2&=c^3\end{aligned}"#, #"\left. x^3 \right|_0^1=1"#
+        ]
+        let document = try await LaTeXDocument.render(rows: formulas.map { SharedCalculation(expression: $0) },
+                                                      style: .ivory, answers: true)
+        XCTAssertEqual(document.equations.compactMap(\.literal), [String]())
+    }
+
+    func testLaTeXRecognizesMathOnlyAndNeverRunsNotebookOrTeXCommands() {
+        let draft = #"\[\int_0^\pi \sin(x)\,dx\]"#
+        let row = LaTeXEquation(.init(expression: draft))
+        XCTAssertEqual(row.source, #"\int_0^\pi \sin(x)\,dx"#)
+        XCTAssertNil(row.literal)
+        let marked = LaTeXEquation(.init(expression: "\\\u{0301}%\u{0301}{\u{0301}a}"))
+        XCTAssertNotNil(marked.literal)
+        // Each accent joins the preceding punctuation into one grapheme.
+        // Compare the full exported bytes, including each escape and accent.
+        let expected = "\\text{\\textbackslash{}\u{0301}\\%\u{0301}\\{\u{0301}a\\}}"
+        XCTAssertEqual(Array(marked.source.utf8), Array(expected.utf8))
+        let privateText = "omitted-answer"
+        for raw in [#"\int_0^"#, #"\sin{x_}"#, #"\begin{itemize}x\end{itemize}"#,
+                    #"\begin{bmatrix}1&2\end{pmatrix}"#, #"\begin{matrix}1&\input{file}\end{matrix}"#,
+                    #"\begin{aligned}x&=4"#, #"\frac{x}{\begin{gathered}x}\end{gathered}"#,
+                    #"\input{private}"#, #"\sqrt{\write18{bad}}"#, #"\frac{1}{2}%\end{document}"#,
+                    #"\def\X{foo}"#, #"\frac{1}{2}^^5cinput"#, "save_data 'private/file'",
+                    String(repeating: "{", count: 100) + "x" + String(repeating: "}", count: 100)] {
+            let draft = LaTeXEquation(.init(expression: raw))
+            XCTAssertNotNil(draft.literal, raw)
+            let item = LaTeXEquation(.init(expression: raw, answer: privateText), answers: false)
+            XCTAssertNotNil(item.literal)
+            XCTAssertFalse(item.source.contains(privateText))
+            XCTAssertFalse(item.source.contains(#"\input"#))
+            XCTAssertFalse(item.source.contains(#"\write"#))
+            XCTAssertFalse(item.source.contains(#"\def"#))
+            XCTAssertFalse(item.source.contains(#"\end{document}"#))
+            XCTAssertFalse(item.source.contains("^^"))
+        }
+    }
+
+    func testGraphTeXKeepsBothAxesWithoutRepeatingSuppliedLabels() {
+        let orbit = CurveSpec(expression: "x(t) = cos(t)", mode: .parametric, secondary: "sin(t)")
+        XCTAssertEqual(orbit.equations, ["x(t) = cos(t)", "y(t) = sin(t)"])
+        let rows = orbit.equations.map { LaTeXEquation(.init(expression: $0)) }
+        XCTAssertEqual(rows.map(\.source), [#"x\left(t\right) = \cos\left(t\right)"#,
+                                           #"y\left(t\right) = \sin\left(t\right)"#])
+        XCTAssertEqual(CurveSpec(expression: "sin(x)").equations, ["y = sin(x)"])
+        let polar = CurveSpec(expression: "cos(3*theta)", mode: .polar)
+        XCTAssertEqual(LaTeXEquation(.init(expression: polar.equations[0])).source,
+                       #"r = \cos\left(3 \times \theta\right)"#)
+    }
+
+    func testLaTeXPagesUseTheSameMathInPreviewImagePDFAndSource() async throws {
+        let rows = (1...18).map { SharedCalculation(expression: "(1+sqrt(\($0)))/2", answer: "omitted-answer") }
+        for style in LaTeXStyle.allCases {
+            let book = try await LaTeXDocument.render(rows: rows, style: style, answers: false)
+            XCTAssertGreaterThan(book.pages.count, 1)
+            XCTAssertEqual(book.pages.flatMap(\.descriptions).count, rows.count)
+            XCTAssertEqual(book.equations.count, rows.count)
+            XCTAssertFalse(book.source.contains("omitted-answer"))
+            XCTAssertTrue(book.source.contains(#"\frac{1 + \sqrt{18}}{2}"#))
+            XCTAssertTrue(book.texFile.contains(#"\begin{document}"#))
+            XCTAssertFalse(book.texFile.contains("omitted-answer"))
+            let provider = try XCTUnwrap(CGDataProvider(data: book.pdf as CFData))
+            XCTAssertEqual(CGPDFDocument(provider)?.numberOfPages, book.pages.count)
+            XCTAssertEqual(book.fallbackCount, 0)
+            let image = try book.image(page: 0)
+            XCTAssertGreaterThanOrEqual(image.width, 1500)
+            XCTAssertThrowsError(try book.image(page: book.pages.count))
+            XCTAssertFalse(try PaperImage(image: image).png().isEmpty)
+            if #available(iOS 18.2, *) {
+                let pdf = try await EquationPDF(data: book.pdf).exported(as: .pdf)
+                let type = UTType(filenameExtension: "tex", conformingTo: .text) ?? .plainText
+                let source = try await EquationFile(source: book.texFile).exported(as: type)
+                XCTAssertEqual(pdf, book.pdf)
+                XCTAssertEqual(source, Data(book.texFile.utf8))
+            }
+        }
+        let plain = try await LaTeXDocument.render(rows: [.init(expression: "x +"), .init(expression: "sqrt(16)", answer: "4")],
+                                                  style: .ivory, answers: true)
+        XCTAssertEqual(plain.fallbackCount, 1)
+        XCTAssertTrue(plain.source.contains(#"\sqrt{16} = 4"#))
+        XCTAssertTrue(plain.pages[0].descriptions.joined().contains("x +"))
+    }
+
+    func testTheFractionBarIsPresentInTheActualTransparentImage() async throws {
+        // Glyphs are Core Text, rules are Bezier paths. A missing drawing
+        // context can leave the digits intact but erase the division bar.
+        let document = try await LaTeXDocument.render(rows: [.init(expression: "11111 / 22222")],
+                                                      style: .clear, answers: true)
+        let image = try document.image(page: 0)
+        let width = image.width, height = image.height
+        let crop = document.pages[0]
+        XCTAssertLessThan(crop.width, 320, "An isolated formula should crop to its content")
+        XCTAssertEqual(max(width, height), 2048, "Tight crops should remain sharp at presentation size")
+        XCTAssertEqual(CGFloat(width) / CGFloat(height), crop.width / crop.height, accuracy: 0.002)
+        let context = try XCTUnwrap(CGContext(data: nil, width: width, height: height,
+                                              bitsPerComponent: 8, bytesPerRow: width,
+                                              space: CGColorSpaceCreateDeviceGray(),
+                                              bitmapInfo: CGImageAlphaInfo.none.rawValue))
+        context.setFillColor(gray: 1, alpha: 1)
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        let bytes = try XCTUnwrap(context.data?.assumingMemoryBound(to: UInt8.self))
+        let hasBar = (0..<height).contains { y in
+            (width/5..<(width * 4/5)).allSatisfy { x in bytes[y * width + x] < 80 }
+        }
+        XCTAssertTrue(hasBar)
+        let rgba = try XCTUnwrap(image.dataProvider?.data)
+        let data = try XCTUnwrap(CFDataGetBytePtr(rgba))
+        XCTAssertTrue((0..<4).allSatisfy { data[$0] == 0 }, "Clear must preserve the transparent edge")
+    }
+
     func testLongTextIsNeverEllipsizedAndDraftIsNotEvaluated() throws {
         let answer = String(repeating: "1234567890", count: 300)
         let rows = [SharedCalculation(expression: "save_data 'not/a/file'", answer: answer)]
