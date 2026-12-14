@@ -12,7 +12,9 @@ final class MathCLIUITests: XCTestCase {
         // Let the picker finish switching before querying the entire sheet.
         // Otherwise XCTest can still be traversing 307 outgoing command rows.
         let selected = expectation(for: NSPredicate(format: "isSelected == true"), evaluatedWith: page)
-        wait(for: [selected], timeout: 10)
+        // A cold simulator can spend over ten seconds enumerating the
+        // outgoing command list, even after the new segment is on screen.
+        wait(for: [selected], timeout: 30)
     }
 
     @MainActor

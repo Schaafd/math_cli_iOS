@@ -45,17 +45,31 @@ struct CalculatorKeypad: View {
         ["±", "0", ".", "="]
     ]
     var body: some View {
+        // When the system controls occupy a side column, end the instrument
+        // at that boundary, just like the graph. Never leave an apparent
+        // extra column of blank keys underneath the status area.
+        let sideBar = max(safeArea.leading, safeArea.trailing) >= 44 && min(safeArea.leading, safeArea.trailing) < 12
         let rim = UnevenRoundedRectangle(topLeadingRadius: split ? 26 : 30,
                                           bottomLeadingRadius: split ? 26 : 0,
                                           bottomTrailingRadius: 0, topTrailingRadius: split ? 0 : 30)
         ZStack {
-            rim.fill(palette.deck)
-                .overlay(rim.strokeBorder(.white.opacity(palette.night ? 0.11 : 0.68), lineWidth: 1))
-                .padding(.trailing, -safeArea.trailing - 3)
-                .padding(.bottom, split ? -safeArea.bottom : -safeArea.bottom - 8)
-                .padding(.top, split ? -safeArea.top : 0)
-                .padding(.leading, split ? 0 : -safeArea.leading - 3)
-                .allowsHitTesting(false)
+            Group {
+                if sideBar {
+                    RoundedRectangle(cornerRadius: 26)
+                        .fill(palette.deck)
+                        .overlay(RoundedRectangle(cornerRadius: 26)
+                            .strokeBorder(.white.opacity(palette.night ? 0.11 : 0.68), lineWidth: 1))
+                        .padding(.horizontal, 4)
+                        .padding(.bottom, -min(safeArea.bottom, 4))
+                } else {
+                    rim.fill(palette.deck)
+                        .overlay(rim.strokeBorder(.white.opacity(palette.night ? 0.11 : 0.68), lineWidth: 1))
+                        .padding(.trailing, -safeArea.trailing - 3)
+                        .padding(.bottom, split ? -safeArea.bottom : -safeArea.bottom - 8)
+                        .padding(.top, split ? -safeArea.top : 0)
+                        .padding(.leading, split ? 0 : -safeArea.leading - 3)
+                }
+            }.allowsHitTesting(false)
             if keypadSize < 264 {
                 narrowKeypad
             } else {
@@ -178,6 +192,7 @@ struct CalculatorKeypad: View {
                     .frame(width: 44, height: 44).fullControlArea()
             }
             .menuIndicator(.hidden)
+            .menuOrder(.fixed)
             .accessibilityLabel("Choose function layer")
             .accessibilityValue(layer.name)
             .accessibilityHint("Show all eight layers")

@@ -280,6 +280,7 @@ private struct QuickDesk: View {
                         }.pickerStyle(.inline)
                     } label: { Image(systemName: "chevron.down").frame(width: 18) }
                     .menuIndicator(.hidden)
+                    .menuOrder(.fixed)
                     .accessibilityLabel("Choose function layer")
                     .help("Choose function layer")
                 }

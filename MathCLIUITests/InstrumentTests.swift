@@ -87,6 +87,9 @@ final class InstrumentTests: XCTestCase {
         hit(app, "LayerPicker")
         let jump = app.buttons["Memory and rounding"].firstMatch
         XCTAssertTrue(jump.waitForExistence(timeout: 6))
+        let first = app.buttons["1st · Scientific"].firstMatch
+        XCTAssertTrue(first.waitForExistence(timeout: 5))
+        XCTAssertLessThan(first.frame.minY, jump.frame.minY)
         capture("63-layer-list")
         jump.tap()
         XCTAssertTrue(calculatorButton(app, "Science.MR").waitForExistence(timeout: 8))
@@ -144,5 +147,14 @@ final class InstrumentTests: XCTestCase {
         hit(app, "GraphButton")
         XCTAssertTrue(app.buttons["Curve.2"].waitForExistence(timeout: 8))
         capture("59-two-curves")
+        hit(app, "Visible.2")
+        hit(app, "GraphOptions")
+        let format = app.buttons["Format equations in LaTeX"].firstMatch
+        XCTAssertTrue(format.waitForExistence(timeout: 8))
+        format.tap()
+        let equations = calculatorButton(app, "LaTeXPreview")
+        XCTAssertTrue(equations.waitForExistence(timeout: 12))
+        XCTAssertEqual(equations.label, "y = sin(x)")
+        XCTAssertFalse(calculatorButton(app, "ChooseRows").exists)
     }
 }

@@ -91,7 +91,7 @@ struct GraphWorkspace: View {
                     .frame(width: panes.display.width, height: panes.display.height)
                     .position(x: panes.display.midX, y: panes.display.midY)
                 if !panes.controls.isEmpty {
-                    deck
+                    deck(size: panes.controls.size)
                         .frame(width: panes.controls.width, height: panes.controls.height)
                         .position(x: panes.controls.midX, y: panes.controls.midY)
                 }
@@ -151,7 +151,11 @@ struct GraphWorkspace: View {
             return (CGRect(x: 0, y: 0, width: w - right, height: h),
                     CGRect(x: w - right, y: 0, width: right, height: h))
         }
-        let lower = min(max(0, h - 175), min(typeSize.isAccessibilitySize ? 395 : 345, max(205, h * 0.40)))
+        // The docked pane uses a single menu of examples, leaving more
+        // vertical room to read and trace the graph.
+        let compact = docked && draft.curves.count == 1 && !typeSize.isAccessibilitySize
+        let desired = compact ? max(215, h * 0.34) : max(205, h * 0.40)
+        let lower = min(max(0, h - 175), min(typeSize.isAccessibilitySize ? 395 : 345, desired))
         return (CGRect(x: 0, y: 0, width: w, height: h - lower),
                 CGRect(x: 0, y: h - lower, width: w, height: lower))
     }
@@ -445,8 +449,9 @@ struct GraphWorkspace: View {
         message = "Curve saved to history"
     }
 
-    private var deck: some View {
-        VStack(spacing: 0) {
+    private func deck(size: CGSize) -> some View {
+        let exampleMenu = draft.curves.count < 2 && (docked || size.height < 290)
+        return VStack(spacing: 0) {
             InstrumentControls {
                 HStack(spacing: 8) {
                     tool("tablecells", "Table", "GraphTable") { route = .table }.disabled(selected == nil)
@@ -461,6 +466,21 @@ struct GraphWorkspace: View {
                     HStack {
                         Text("Equations").font(.system(.headline, design: .rounded, weight: .bold))
                         Spacer(minLength: 2)
+                        if exampleMenu {
+                            Menu {
+                                exampleButtons
+                            } label: {
+                                HStack(spacing: 4) {
+                                    if size.width > 376 && typeSize <= .xLarge { Text("Examples") }
+                                    Image(systemName: "chart.xyaxis.line")
+                                }
+                                .font(.subheadline.weight(.semibold))
+                                .frame(minWidth: 44, minHeight: 44).fullControlArea()
+                            }
+                            .menuOrder(.fixed)
+                            .accessibilityLabel("Try a curve")
+                            .accessibilityIdentifier("CurveExamples")
+                        }
                         Button {
                             let spec = CurveSpec(expression: "", color: draft.nextColor)
                             route = draft.allows(spec, pro: pro) ? .editor(spec) : .pro
@@ -489,7 +509,7 @@ struct GraphWorkspace: View {
                     let parameters = active.reduce(into: Set<String>()) { $0.formUnion($1.curve.parameters) }
                     if parameters.contains("a") { slider("a", value: $draft.a, original: 1) }
                     if parameters.contains("b") { slider("b", value: $draft.b, original: 0) }
-                    if draft.curves.count < 2 {
+                    if draft.curves.count < 2 && !exampleMenu {
                         examples
                     } else if draft.curves.count < GraphDraft.limit && !draft.allows(CurveSpec(expression: ""), pro: pro) {
                         Button { route = .pro } label: {
@@ -614,15 +634,17 @@ struct GraphWorkspace: View {
         VStack(alignment: .leading, spacing: 7) {
             Text("Try a curve").font(.subheadline.weight(.medium)).foregroundStyle(palette.quiet)
             ScrollView(.horizontal) {
-                HStack(spacing: 8) {
-                    example("Line", "a*x+b", .cartesian)
-                    example("Parabola", "x^2-1", .cartesian)
-                    example("Wave", "a*cos(x+b)", .cartesian)
-                    example("Rose", "3*cos(5θ)", .polar)
-                    example("Orbit", "3*cos(t)", .parametric, "2*sin(t)")
-                }
+                HStack(spacing: 8) { exampleButtons }
             }.scrollIndicators(.hidden)
         }
+    }
+
+    @ViewBuilder private var exampleButtons: some View {
+        example("Line", "a*x+b", .cartesian)
+        example("Parabola", "x^2-1", .cartesian)
+        example("Wave", "a*cos(x+b)", .cartesian)
+        example("Rose", "3*cos(5θ)", .polar)
+        example("Orbit", "3*cos(t)", .parametric, "2*sin(t)")
     }
 
     private func example(_ name: String, _ expression: String, _ kind: CurveMode, _ other: String = "") -> some View {
