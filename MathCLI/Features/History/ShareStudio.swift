@@ -690,6 +690,7 @@ private struct PaperLoupe: View {
 /// Keep the same contrast in the share sheet and the full-screen proof.
 private struct ProofControl: ButtonStyle {
     @Environment(\.isEnabled) private var enabled
+    @Environment(\.palette) private var palette
     let fill: Color
     let ink: Color
     var inset: CGFloat = 16
@@ -701,6 +702,11 @@ private struct ProofControl: ButtonStyle {
             .padding(.horizontal, inset).padding(.vertical, 8)
             .frame(minWidth: 56, minHeight: 46)
             .background(enabled ? fill : Color(white: 0.08), in: Capsule())
+            .overlay {
+                if palette.contrast && enabled {
+                    Capsule().strokeBorder(ink, lineWidth: 1.6)
+                }
+            }
             .contentShape(Capsule())
             .opacity(configuration.isPressed ? 0.8 : 1)
     }
