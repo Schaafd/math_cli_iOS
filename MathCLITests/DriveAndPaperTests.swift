@@ -518,6 +518,37 @@ final class DriveAndPaperTests: XCTestCase {
         }
     }
 
+    func testDraftsRemainEditableInBothTheImageAndTeXEditor() async throws {
+        // SwiftMath can display these half-entered commands even though a
+        // LaTeX editor cannot compile them. Preserve the draft as plain text.
+        for raw in [#"\sqrt"#, #"\sqrt[]"#, #"\frac{2}"#, #"\frac1"#, #"\sum^\frac"#,
+                    #"\int^0_1^2"#, #"\frac{a^b^c}{d}"#, #"n_{2}_{3}"#, #"$x^2^3$"#,
+                    #"\pi_ 1 _ 2"#, #"\text{value_i}"#, #"\text{x^2}"#, #"\hat"#,
+                    #"\left(\frac12"#, #"\begin{matrix}x^\end{matrix}"#] {
+            XCTAssertNotNil(LaTeXEquation(.init(expression: raw)).literal, raw)
+        }
+        let cases = [
+            (#"f'(x)=\frac{1}{x}"#, #"f^{\prime}(x)=\frac{1}{x}"#),
+            ("f′(t)", #"f^{\prime}(t)"#),
+            ("y″(x)", #"y^{\prime\prime}(x)"#),
+            ("f’’(x)", #"f^{\prime\prime}(x)"#),
+            (#"x_{n+1}=x_n-\frac{f(x_n)}{f'(x_n)}"#, #"x_{n+1}=x_n-\frac{f(x_n)}{f^{\prime}(x_n)}"#)
+        ]
+        for (raw, expected) in cases {
+            let equation = LaTeXEquation(.init(expression: raw))
+            XCTAssertEqual(equation.source, expected)
+            XCTAssertEqual(equation.description, raw)
+        }
+        let formulas = cases.map { $0.0 } + [
+            #"\sum_{k=0}^n\binom{n}{k}=2^n"#, #"\int_0^\pi \sin(x)\,dx=2"#, #"\sqrt[3]{8}=2"#,
+            #"\frac12 + \frac{1}2 = 1"#, #"\text{Area}=\pi r^2"#,
+            #"\begin{aligned}a_1&=b^2\\a_2&=c^3\end{aligned}"#, #"\left. x^3 \right|_0^1=1"#
+        ]
+        let document = try await LaTeXDocument.render(rows: formulas.map { SharedCalculation(expression: $0) },
+                                                      style: .ivory, answers: true)
+        XCTAssertEqual(document.equations.compactMap(\.literal), [String]())
+    }
+
     func testLaTeXRecognizesMathOnlyAndNeverRunsNotebookOrTeXCommands() {
         let draft = #"\[\int_0^\pi \sin(x)\,dx\]"#
         let row = LaTeXEquation(.init(expression: draft))

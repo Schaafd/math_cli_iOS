@@ -95,7 +95,9 @@ struct LaTeXEquation: Sendable {
 
     @MainActor private static func convert(_ text: String, allowMathInput: Bool) -> String? {
         guard !text.isEmpty, text.utf8.count <= 2048 else { return nil }
-        if text.contains("\\") || (text.hasPrefix("$") && text.hasSuffix("$") && text.count > 2)
+        let derivative = text.contains(where: { "'’′″".contains($0) })
+            && text.range(of: #"[a-zA-Z]['’′″]+\("#, options: .regularExpression) != nil
+        if derivative || text.contains("\\") || (text.hasPrefix("$") && text.hasSuffix("$") && text.count > 2)
             || text.contains("_{") || text.contains("^{") {
             return allowMathInput ? MathInput.checked(text) : nil
         }
@@ -148,9 +150,9 @@ struct LaTeXEquation: Sendable {
 /// Only an explicit math fragment in a draft can opt into LaTeX syntax.
 /// There is no TeX interpreter. Keep the same small vocabulary when the
 /// fragment travels to a .tex file that somebody might compile elsewhere.
-private enum MathInput {
+private struct MathInput {
     static let commands: Set<String> = Set("""
-        frac dfrac tfrac sqrt binom overline underline hat bar vec dot ddot overrightarrow
+        frac dfrac tfrac sqrt prime binom overline underline hat bar vec dot ddot overrightarrow
         sum prod int iint iiint oint infty lim partial nabla sin cos tan cot sec csc sinh cosh tanh
         arcsin arccos arctan log ln exp min max det gcd mod bmod times cdot div circ le ge leq geq
         neq ne approx sim simeq equiv propto pm mp to rightarrow Rightarrow leftarrow Leftrightarrow
@@ -173,54 +175,139 @@ private enum MathInput {
             break
         }
         text = text.replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespaces)
+        // A prime is a superscript, not a quotation mark. SwiftMath needs
+        // it written explicitly. Accept both keyboard and pasted notation.
+        if text.contains(where: { "'’′″".contains($0) }) {
+            var normalized = "", rest = text[...]
+            while let first = rest.first {
+                if "'’′″".contains(first), let base = normalized.last, base.isLetter || ")}]".contains(base) {
+                    normalized += "^{"
+                    while let mark = rest.first, "'’′″".contains(mark) {
+                        normalized += mark == "″" ? "\\prime\\prime" : "\\prime"
+                        rest.removeFirst()
+                    }
+                    normalized += "}"
+                } else {
+                    normalized.append(rest.removeFirst())
+                }
+            }
+            text = normalized
+        }
         guard !text.isEmpty, text.utf8.count <= 1024, !text.contains("^^"), !text.contains("__"),
               !text.contains("//") else { return nil }
-        var input = text[...], depth = 0, count = 0
-        var groups: [(name: String, depth: Int, columns: Int, rows: Int)] = []
-        while let c = input.popFirst() {
-            if c == "\\" {
-                count += 1
-                guard count <= 80, let first = input.first else { return nil }
-                if ",:;! {}|%_&".contains(first) { input.removeFirst(); continue }
-                if first == "\\" {
-                    guard var group = groups.popLast(), group.depth == depth, group.rows < 20 else { return nil }
-                    input.removeFirst()
-                    group.columns = 1
-                    group.rows += 1
-                    groups.append(group)
-                    continue
-                }
-                let word = input.prefix { $0.isASCII && $0.isLetter }
-                input = input.dropFirst(word.count)
-                if word == "begin" || word == "end" {
-                    guard let env = environments.first(where: { input.hasPrefix("{" + $0 + "}") }) else { return nil }
-                    input = input.dropFirst(env.count + 2)
-                    if word == "begin" {
-                        guard groups.count < 3 else { return nil }
-                        groups.append((env, depth, 1, 1))
-                    } else {
-                        guard let group = groups.popLast(), group.name == env, group.depth == depth else { return nil }
-                    }
-                } else if !commands.contains(String(word)) { return nil }
-            } else if c == "&" {
-                guard var group = groups.popLast(), group.depth == depth, group.name != "gathered",
-                      group.columns < (group.name == "cases" ? 2 : 10) else { return nil }
-                group.columns += 1
-                groups.append(group)
-            } else if c == "{" { depth += 1 }
-            else if c == "}" {
-                depth -= 1
-                guard depth >= (groups.last?.depth ?? 0) else { return nil }
-            } else if c == "^" || c == "_" {
-                // SwiftMath tolerates some incomplete scripts that a TeX
-                // editor cannot compile, for example a draft ending in "^".
-                let tail = input.drop(while: \.isWhitespace)
-                guard let next = tail.first, !"^_}&".contains(next),
-                      !tail.hasPrefix("\\end"), !tail.hasPrefix("\\\\") else { return nil }
-            } else if !c.isASCII || !(c.isLetter || c.isNumber || " .,+-*/=()[]:|<>!".contains(c)) { return nil }
-            guard (0...16).contains(depth) else { return nil }
+        var parser = MathInput(input: text[...])
+        return parser.sequence(depth: 0) ? text : nil
+    }
+
+    private var input: Substring
+    private var commandsRead = 0
+    private var environmentDepth = 0
+
+    private mutating func consume(_ token: String) -> Bool {
+        guard input.hasPrefix(token) else { return false }
+        input = input.dropFirst(token.count)
+        return true
+    }
+
+    // A math list ends at its own boundary. In particular, '&' and '\\'
+    // separate cells only at the top level of a named matrix or alignment.
+    private mutating func sequence(depth: Int, until end: String = "", environment: String? = nil) -> Bool {
+        guard depth <= 16 else { return false }
+        var columns = 1, rows = 1
+        var upper = false, lower = false
+        while let c = input.first {
+            if c == " " { input.removeFirst(); continue }
+            if !end.isEmpty, end != "\\right" || input.dropFirst(end.count).first?.isLetter != true,
+               consume(end) { return true }
+            // SwiftMath accepts a second exponent by inserting another
+            // invisible base. A TeX editor would flag a double script.
+            if c == "^" || c == "_" {
+                guard c == "^" ? !upper : !lower else { return false }
+                if c == "^" { upper = true } else { lower = true }
+                input.removeFirst()
+                guard atom(depth: depth, argument: true) else { return false }
+                continue
+            }
+            upper = false
+            lower = false
+            if consume("&") {
+                guard let environment, environment != "gathered",
+                      columns < (environment == "cases" ? 2 : 10) else { return false }
+                columns += 1
+            } else if consume("\\\\") {
+                guard environment != nil, rows < 20 else { return false }
+                columns = 1
+                rows += 1
+            } else if !atom(depth: depth) { return false }
         }
-        return depth == 0 && groups.isEmpty ? text : nil
+        return end.isEmpty
+    }
+
+    private mutating func atom(depth: Int, argument: Bool = false) -> Bool {
+        input = input.drop(while: { $0 == " " })
+        guard let c = input.popFirst() else { return false }
+        if c == "{" { return sequence(depth: depth + 1, until: "}") }
+        if c != "\\" {
+            return c.isASCII && (c.isLetter || c.isNumber || ".,+-*/=()[]:|<>!".contains(c))
+        }
+        commandsRead += 1
+        guard commandsRead <= 80, let first = input.first else { return false }
+        if ",:;! {}|%_&".contains(first) { input.removeFirst(); return true }
+        let word = String(input.prefix { $0.isASCII && $0.isLetter })
+        input = input.dropFirst(word.count)
+        if word == "begin" {
+            guard !argument, environmentDepth < 3,
+                  let name = Self.environments.first(where: { input.hasPrefix("{" + $0 + "}") })
+            else { return false }
+            input = input.dropFirst(name.count + 2)
+            environmentDepth += 1
+            defer { environmentDepth -= 1 }
+            return sequence(depth: depth + 1, until: "\\end{" + name + "}", environment: name)
+        }
+        guard Self.commands.contains(word) else { return false }
+        // An operand can be one character, one symbol like \pi or a braced
+        // group. Commands which require their own operands need braces there.
+        switch word {
+        case "right": return false
+        case "left":
+            return !argument && delimiter() && sequence(depth: depth + 1, until: "\\right") && delimiter()
+        case "text", "operatorname":
+            return !argument && textArgument()
+        case "frac", "dfrac", "tfrac", "binom":
+            return !argument && atom(depth: depth, argument: true) && atom(depth: depth, argument: true)
+        case "sqrt":
+            guard !argument else { return false }
+            if consume("["), !sequence(depth: depth + 1, until: "]") { return false }
+            return atom(depth: depth, argument: true)
+        case "overline", "underline", "hat", "bar", "vec", "dot", "ddot", "overrightarrow",
+             "mathrm", "mathbf", "mathit", "mathcal", "mathbb":
+            return !argument && atom(depth: depth, argument: true)
+        default: return true
+        }
+    }
+
+    private mutating func delimiter() -> Bool {
+        input = input.drop(while: { $0 == " " })
+        if let c = input.first, "()[]|./<>".contains(c) { input.removeFirst(); return true }
+        guard consume("\\") else { return false }
+        if let c = input.first, "{}|".contains(c) { input.removeFirst(); return true }
+        let word = input.prefix { $0.isASCII && $0.isLetter }
+        input = input.dropFirst(word.count)
+        return ["langle", "rangle", "lvert", "rvert", "vert", "Vert", "lceil", "rceil", "lfloor", "rfloor"]
+            .contains(String(word))
+    }
+
+    private mutating func textArgument() -> Bool {
+        guard consume("{") else { return false }
+        while let c = input.popFirst() {
+            if c == "}" { return true }
+            if c == "\\" {
+                guard let escaped = input.popFirst(), " {}%_&".contains(escaped) else { return false }
+            } else if !c.isASCII || !(c.isLetter || c.isNumber || " .,+-*/=()[]:|<>!".contains(c)) {
+                return false
+            }
+        }
+        return false
     }
 }
 
