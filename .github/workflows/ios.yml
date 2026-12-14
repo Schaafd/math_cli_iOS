@@ -48,6 +48,7 @@ jobs:
           app="$RUNNER_TEMP/Release/Build/Products/Release-iphoneos/Math Zen.app"
           test -x "$app/Math Zen"
           test -f "$app/PrivacyInfo.xcprivacy"
+          test -s "$app/GraphSnap.wav"
           bash Tools/prepare-entitlements.sh "$app"
           test ! -e "$app/MathCLI.storekit"
           if LC_ALL=C grep -aqE "SimulatorHinge|IOHIDVirtualServiceClient|hinge-slider-control|orientation-picker-control" "$app/Math Zen"; then
@@ -209,6 +210,8 @@ jobs:
               captures = json.loads((root / "Captures/manifest.json").read_text())
               names = {a["suggestedHumanReadableName"].split("_")[0] for case in captures for a in case["attachments"]}
               expected = {"31-closed", "32-unfolded", "33-partial", "34-rotated", "40-duo-typing", "35-refolded", "36-done"}
+              expected.update({"63-layer-list", "70-cover-graph", "71-open-with-graph", "72-expanded-graph",
+                               "73-dock-graph", "74-wide-calculator", "75-graph-from-keypad", "76-book-with-graph"})
               if expected - names:
                   raise SystemExit(f"Missing live Duo captures: {sorted(expected - names)}")
           PY

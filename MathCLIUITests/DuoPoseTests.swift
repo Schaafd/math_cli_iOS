@@ -75,7 +75,64 @@ final class DuoPoseTests: XCTestCase {
     }
 
     @MainActor
-    func testFoldCarriesDraftBetweenDisplays() throws {
+    func testDockUndockAndUnfoldAnOpenGraph() throws {
+        try startOnCover()
+        let app = launchCalculator()
+        let window = app.windows.firstMatch
+        let field = app.textFields["CalculatorInput"]
+        let trace = calculatorButton(app, "GraphTrace")
+        let equals = calculatorButton(app, "ExecuteButton")
+        let close = calculatorButton(app, "CloseGraph")
+        hit(app, "Key.7")
+        hit(app, "GraphButton")
+        XCTAssertTrue(trace.waitForExistence(timeout: 10))
+        hit(app, "GraphZoomIn")
+        hit(app, "GraphTrace")
+        let inspection = app.descendants(matching: .any).matching(identifier: "TraceReadout").firstMatch
+        XCTAssertTrue(inspection.waitForExistence(timeout: 8))
+        XCTAssertFalse(equals.isHittable)
+        captureWindow(window, name: "70-cover-graph", wide: false)
+        try pose(180)
+        func verifyDock(_ name: String, _ draft: String) {
+            verifyDisplay(app, wide: true, draft: draft, name: name)
+            XCTAssertTrue(trace.isHittable)
+            XCTAssertTrue(close.isHittable)
+            XCTAssertLessThan(close.frame.maxX, field.frame.minX)
+            XCTAssertGreaterThan(equals.frame.minX, window.frame.midX)
+            XCTAssertGreaterThan(field.frame.minX, window.frame.midX)
+        }
+        verifyDock("71-open-with-graph", "7")
+        XCTAssertTrue(inspection.exists)
+        hit(app, "Key.+")
+        hit(app, "Key.9")
+        hit(app, "GraphTrace")
+        hit(app, "ExpandGraph")
+        XCTAssertTrue(calculatorButton(app, "DockGraph").waitForExistence(timeout: 10))
+        XCTAssertFalse(equals.isHittable)
+        captureWindow(window, name: "72-expanded-graph")
+        hit(app, "DockGraph")
+        verifyDock("73-dock-graph", "7+9")
+        hit(app, "CloseGraph")
+        verifyDisplay(app, wide: true, draft: "7+9", name: "74-wide-calculator")
+        XCTAssertFalse(trace.exists)
+        XCTAssertLessThan(calculatorButton(app, "Science.sin").frame.maxX, window.frame.midX)
+        hit(app, "GraphButton")
+        verifyDock("75-graph-from-keypad", "7+9")
+        try pose(125)
+        verifyDock("76-book-with-graph", "7+9")
+        hit(app, "ExecuteButton")
+        XCTAssertTrue(calculatorButton(app, "LatestResult").waitForExistence(timeout: 8))
+        XCTAssertTrue(calculatorButton(app, "LatestResult").label.contains("16"))
+        try pose(0)
+        XCTAssertTrue(close.waitForExistence(timeout: 10))
+        XCTAssertFalse(equals.isHittable)
+        hit(app, "CloseGraph")
+        XCTAssertTrue(calculatorButton(app, "LatestResult").waitForExistence(timeout: 10))
+        XCTAssertTrue(calculatorButton(app, "LatestResult").label.contains("16"))
+    }
+
+    @MainActor
+    private func startOnCover() throws {
         guard ProcessInfo.processInfo.environment["SIMULATOR_DEVICE_NAME"]?.contains("Duo") == true ||
                 ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"] == "iPhone19,4" else {
             throw XCTSkip("Requires the iPhone Duo simulator")
@@ -91,12 +148,25 @@ final class DuoPoseTests: XCTestCase {
         }
         try SimulatorHinge.setOrientation(.portrait)
         try pose(0)
+    }
+
+    @MainActor
+    func testFoldCarriesDraftBetweenDisplays() throws {
+        try startOnCover()
         let app = launchCalculator()
         hit(app, "Key.7")
         verifyDisplay(app, wide: false, draft: "7", name: "31-closed")
         let cover = app.windows.firstMatch.frame.size
         try pose(180)
         verifyDisplay(app, wide: true, draft: "7", name: "32-unfolded")
+        let openFrame = app.windows.firstMatch.frame
+        let functions = calculatorButton(app, "Science.sin")
+        let equals = calculatorButton(app, "ExecuteButton")
+        XCTAssertTrue(functions.waitForExistence(timeout: 8))
+        XCTAssertLessThan(functions.frame.midX, openFrame.minX + openFrame.width * 0.25)
+        XCTAssertGreaterThan(equals.frame.midX, openFrame.minX + openFrame.width * 0.75)
+        XCTAssertLessThan(app.textFields["CalculatorInput"].frame.maxY, functions.frame.minY)
+        XCTAssertFalse(calculatorButton(app, "GraphTrace").exists)
         hit(app, "Key.+")
         hit(app, "Key.9")
         try pose(125)

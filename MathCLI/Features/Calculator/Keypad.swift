@@ -9,6 +9,7 @@ struct CalculatorKeypad: View {
     @AppStorage("calculatorInputPanel") private var selectedPanel = CalculatorInputPanel.calculator.rawValue
     let size: CGSize
     let split: Bool
+    var docked = false
     let safeArea: EdgeInsets
     let onSubmit: () -> Void
     let onType: () -> Void
@@ -18,7 +19,7 @@ struct CalculatorKeypad: View {
     @State private var showMemory = false
 
     private var layer: ScientificLayer { ScientificLayer(rawValue: selectedLayer) ?? .primary }
-    private var automatic: Bool { size.width >= 620 || (split && size.height >= 558 && size.width >= 272) }
+    private var automatic: Bool { docked || size.width >= 620 || (split && size.height >= 558 && size.width >= 272) }
     private var science: Bool { automatic || selectedPanel == CalculatorInputPanel.scientific.rawValue }
     private var sideKeys: Bool { size.width >= 620 || (science && size.width >= 378 && size.height < 398) }
     private var twoRows: Bool { science && !sideKeys && size.width >= 272 && size.height >= 398 }
@@ -55,7 +56,7 @@ struct CalculatorKeypad: View {
                 .padding(.top, split ? -safeArea.top : 0)
                 .padding(.leading, split ? 0 : -safeArea.leading - 3)
                 .allowsHitTesting(false)
-            if keypadSize < 236 {
+            if keypadSize < 264 {
                 narrowKeypad
             } else {
                 ViewThatFits(in: .vertical) {
@@ -87,7 +88,7 @@ struct CalculatorKeypad: View {
                     if columns > 1 { quickKey("ans", "Ans", label: "Previous answer") }
                 }
                 .foregroundStyle(palette.tint).buttonStyle(.plain)
-                layerMenu
+                layerControls
                 scientificStrip.frame(height: 46)
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: 44), spacing: 5), count: columns), spacing: 5) {
                     ForEach(keys, id: \.self) { key in
@@ -150,37 +151,42 @@ struct CalculatorKeypad: View {
         }
     }
 
-    private var layerMenu: some View {
-        Menu {
-            Picker("Scientific layer", selection: $selectedLayer) {
-                ForEach(ScientificLayer.allCases) { item in Text(item.name).tag(item.rawValue) }
-            }
-            Button { model.sheet = .memory } label: { Label("Notebook memory", systemImage: "tray.full") }
-        } label: {
-            HStack(spacing: 4) {
-                Text(layer.title).font(.system(.subheadline, design: .rounded, weight: .bold))
-                    .lineLimit(1).minimumScaleFactor(0.68)
-                Image(systemName: "chevron.down").font(.caption2.bold())
-            }
-            .frame(minWidth: 44, minHeight: 44)
-            .padding(.horizontal, keypadSize >= 330 ? 6 : 0).fullControlArea()
-        }
-        .accessibilityLabel("Scientific layers")
-        .accessibilityValue(layer.name)
-        .accessibilityIdentifier("LayerPicker")
-    }
-
     private var layerControls: some View {
         HStack(spacing: 0) {
-            layerMenu
             Button { moveLayer(1) } label: {
-                Image(systemName: "chevron.right").font(.subheadline.bold())
-                    .frame(width: 44, height: 44).fullControlArea()
+                Text(layer.title)
+                    .font(.system(.subheadline, design: .rounded, weight: .bold))
+                    .lineLimit(1).minimumScaleFactor(0.68)
+                    .contentTransition(.numericText())
+                    .frame(width: keypadSize >= 330 ? 64 : 48, height: 44)
+                    .fullControlArea()
             }
             .accessibilityLabel("Next function layer")
             .accessibilityValue(layer.name)
+            .accessibilityHint("Cycle through layers, or use the arrow to choose one")
             .accessibilityIdentifier("NextLayer")
+            Divider().frame(height: 19).overlay(palette.tint.opacity(0.32))
+            Menu {
+                Picker("Scientific layer", selection: $selectedLayer) {
+                    ForEach(ScientificLayer.allCases) { item in
+                        Text(item.name).tag(item.rawValue)
+                    }
+                }
+                .pickerStyle(.inline)
+                Divider()
+                Button { model.sheet = .memory } label: { Label("Notebook memory", systemImage: "tray.full") }
+            } label: {
+                Image(systemName: "chevron.down").font(.subheadline.bold())
+                    .frame(width: 44, height: 44).fullControlArea()
+            }
+            .menuIndicator(.hidden)
+            .accessibilityLabel("Choose function layer")
+            .accessibilityValue(layer.name)
+            .accessibilityHint("Show all eight layers")
+            .accessibilityIdentifier("LayerPicker")
         }
+        .foregroundStyle(palette.tint)
+        .buttonStyle(.plain)
         .controlGlass(dark: false, selected: true)
     }
 
@@ -228,8 +234,8 @@ struct CalculatorKeypad: View {
                         .accessibilityValue(degrees ? "Degrees" : "Radians")
                         .accessibilityHint("Converts angles in new trigonometric key presses")
                     }
-                    if keypadSize >= 330 && layer != .memory { quickKey("ans", "Ans", label: "Previous answer") }
-                    if keypadSize >= 460 { quickKey(",", ",", label: "Separate arguments") }
+                    if keypadSize >= 352 && layer != .memory { quickKey("ans", "Ans", label: "Previous answer") }
+                    if keypadSize >= 484 { quickKey(",", ",", label: "Separate arguments") }
                     Spacer(minLength: 0)
                 } else {
                     quickKey("ans", "Ans", label: "Previous answer")

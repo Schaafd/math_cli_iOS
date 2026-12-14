@@ -72,6 +72,31 @@ final class InstrumentTests: XCTestCase {
     }
 
     @MainActor
+    func testTapTheLayerNameToCycleAndTheArrowToJump() {
+        let app = launchCalculator()
+        if !app.buttons["AngleUnit"].exists { hit(app, "ToggleScience") }
+        hit(app, "Key.7")
+        let next = calculatorButton(app, "NextLayer")
+        let menu = calculatorButton(app, "LayerPicker")
+        XCTAssertTrue(menu.waitForExistence(timeout: 8))
+        XCTAssertGreaterThanOrEqual(menu.frame.width, 43.5)
+        XCTAssertGreaterThanOrEqual(next.frame.width, 43.5)
+        XCTAssertLessThanOrEqual(next.frame.maxX, menu.frame.minX + 0.5)
+        hit(app, "NextLayer")
+        XCTAssertTrue(calculatorButton(app, "Science.asin").waitForExistence(timeout: 6))
+        hit(app, "LayerPicker")
+        let jump = app.buttons["Memory and rounding"].firstMatch
+        XCTAssertTrue(jump.waitForExistence(timeout: 6))
+        capture("63-layer-list")
+        jump.tap()
+        XCTAssertTrue(calculatorButton(app, "Science.MR").waitForExistence(timeout: 8))
+        XCTAssertEqual(app.textFields["CalculatorInput"].value as? String, "7")
+        hit(app, "NextLayer")
+        XCTAssertTrue(calculatorButton(app, "Science.sin").waitForExistence(timeout: 8))
+        XCTAssertEqual(app.textFields["CalculatorInput"].value as? String, "7")
+    }
+
+    @MainActor
     func testGraphTraceTableAndReturnToDraft() {
         let app = launchCalculator()
         hit(app, "Key.8")

@@ -1,5 +1,16 @@
 import SwiftUI
 import UIKit
+import AudioToolbox
+
+/// A single short, bundled system sound. Playback does not change the
+/// audio session, the device volume or the user's silent-mode setting.
+private enum GraphSnap {
+    static let sound: SystemSoundID? = {
+        guard let url = Bundle.main.url(forResource: "GraphSnap", withExtension: "wav") else { return nil }
+        var id: SystemSoundID = 0
+        return AudioServicesCreateSystemSoundID(url as CFURL, &id) == noErr ? id : nil
+    }()
+}
 
 struct CalculatorView: View {
     @Environment(CalculatorViewModel.self) private var model
@@ -22,35 +33,70 @@ struct CalculatorView: View {
     var testDivisions: [CGRect]?
     #endif
 
+    private enum Presentation { case calculator, graph, pair }
+
+    @Environment(\.scenePhase) private var phase
+    @AppStorage("enableHaptics") private var haptics = true
+    @AppStorage("graphSnapSound") private var graphSnapSound = true
+    @State private var presentation = Presentation.calculator
+    @State private var pairOverride: Bool?
+    @State private var transitionID = 0
+    @State private var snaps = 0
+
     var body: some View {
         GeometryReader { proxy in
-            let layout = layout(for: proxy)
+            let divisions = folds(in: proxy)
+            let regular = sizeClass == .regular
+            let dock = WorkspaceGeometry.dock(size: proxy.size, regular: regular, divisions: divisions, typing: typing)
+            let wantsPair = pairOverride ?? WorkspaceGeometry.prefersDock(size: proxy.size, regular: regular,
+                                                                          mode: workspace)
+            let target: Presentation = !model.graphing ? .calculator : (dock != nil && wantsPair ? .pair : .graph)
+            let pair = presentation == .pair ? dock : nil
+            let hidden = presentation == .graph || (presentation == .pair && pair == nil)
+            let bounds = CGRect(origin: .zero, size: proxy.size)
+            let graph = pair?.display ?? bounds
+            let panel = pair?.controls ?? bounds
+            let layout = pair == nil ? layout(for: proxy, divisions: divisions)
+                                     : WorkspaceGeometry.dockedCalculator(size: panel.size, typing: typing)
             ZStack(alignment: .topLeading) {
-                screen(size: layout.display.size, separateControls: typing && layout.controls.height > 0)
-                    .frame(width: layout.display.width, height: layout.display.height)
-                    .position(x: layout.display.midX, y: layout.display.midY)
-                if layout.controls.height > 0 {
-                    if typing {
-                        VStack(spacing: 12) {
-                            if layout.controls.height >= 200 { CommandCompanion() }
-                            commandAccessories
-                        }
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, layout.controls.height >= 200 ? 12 : 0)
-                            .frame(width: layout.controls.width, height: layout.controls.height)
-                            .position(x: layout.controls.midX, y: layout.controls.midY)
-                    } else {
-                        CalculatorKeypad(size: layout.controls.size, split: layout.split, safeArea: proxy.safeAreaInsets,
-                                         onSubmit: submit, onType: { typing = true })
-                            .position(x: layout.controls.midX, y: layout.controls.midY)
-                    }
+                // Keep one graph hierarchy across display changes. Its editor,
+                // inspection point, bounds and in-flight samples stay alive.
+                if presentation != .calculator, let session = sessions.currentSession {
+                    GraphWorkspace(session: session, docked: pair != nil,
+                                   toggleWidth: dock == nil ? nil : {
+                                       typing = false
+                                       pairOverride = pair == nil
+                                   })
+                        .id(session.id)
+                        .frame(width: graph.width, height: graph.height)
+                        .position(x: graph.midX, y: graph.midY)
+                        .transition(reduceMotion ? .identity : .opacity)
                 }
+                calculator(layout: layout, size: panel.size, paired: pair != nil,
+                           safeArea: insets(proxy.safeAreaInsets, pair: pair))
+                    .background(palette.screen)
+                    .position(x: panel.midX, y: panel.midY)
+                    .offset(x: hidden && !reduceMotion ? bounds.width : 0)
+                    .opacity(hidden ? 0 : 1)
+                    .disabled(hidden)
+                    .allowsHitTesting(!hidden)
+                    .accessibilityHidden(hidden)
             }
-            .frame(width: proxy.size.width, height: proxy.size.height)
+            .frame(width: bounds.width, height: bounds.height)
+            .onChange(of: target, initial: true) { _, value in present(value) }
+            .onChange(of: regular) { _, value in if !value { pairOverride = nil } }
+        }
+        .sensoryFeedback(.impact(flexibility: .rigid, intensity: 0.72), trigger: snaps) { _, _ in haptics }
+        .onChange(of: model.graphing) { _, showing in
+            typing = false
+            if !showing { pairOverride = nil }
         }
         .background(palette.screen.ignoresSafeArea())
         .tint(palette.glow)
-        .onChange(of: sessions.currentSession?.id) { _, _ in model.resetForSession() }
+        .onChange(of: sessions.currentSession?.id) { _, _ in
+            model.graphing = false
+            model.resetForSession()
+        }
         .onChange(of: model.dismissKeyboard) { _, _ in
             keyboardRequest?.cancel()
             typing = false
@@ -93,16 +139,69 @@ struct CalculatorView: View {
         }
     }
 
-    private func layout(for proxy: GeometryProxy) -> WorkspaceGeometry {
-        var folds = WorkspaceGeometry.divisions(in: proxy)
+    private var workspace: WorkspaceMode { WorkspaceMode(rawValue: mode) ?? .automatic }
+
+    private func folds(in proxy: GeometryProxy) -> [CGRect] {
         #if DEBUG
-        if let testDivisions { folds = testDivisions }
+        if let testDivisions { return testDivisions }
         #endif
+        return WorkspaceGeometry.divisions(in: proxy)
+    }
+
+    private func insets(_ insets: EdgeInsets, pair: WorkspaceGeometry?) -> EdgeInsets {
+        guard let pair else { return insets }
+        var result = insets
+        if pair.split { result.leading = 0 }
+        else { result.top = 0 }
+        return result
+    }
+
+    private func present(_ next: Presentation) {
+        guard presentation != next else { return }
+        transitionID &+= 1
+        let current = transitionID
+        let animation: Animation? = reduceMotion ? nil : .spring(duration: 0.38, bounce: 0.08)
+        withAnimation(animation, completionCriteria: .logicallyComplete) {
+            presentation = next
+        } completion: {
+            // A quick reversal, app switch or interrupted fold must not click.
+            guard current == transitionID, next == .pair, model.graphing, phase == .active else { return }
+            snaps &+= 1
+            if graphSnapSound, let id = GraphSnap.sound { AudioServicesPlaySystemSound(id) }
+        }
+    }
+
+    private func calculator(layout: WorkspaceGeometry, size: CGSize, paired: Bool, safeArea: EdgeInsets) -> some View {
+        ZStack(alignment: .topLeading) {
+            screen(size: layout.display.size, separateControls: typing && layout.controls.height > 0)
+                .frame(width: layout.display.width, height: layout.display.height)
+                .position(x: layout.display.midX, y: layout.display.midY)
+            if layout.controls.height > 0 {
+                if typing {
+                    VStack(spacing: 12) {
+                        if layout.controls.height >= 200 { CommandCompanion() }
+                        commandAccessories
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, layout.controls.height >= 200 ? 12 : 0)
+                    .frame(width: layout.controls.width, height: layout.controls.height)
+                    .position(x: layout.controls.midX, y: layout.controls.midY)
+                } else {
+                    CalculatorKeypad(size: layout.controls.size, split: layout.split, docked: paired,
+                                     safeArea: safeArea, onSubmit: submit, onType: { typing = true })
+                        .position(x: layout.controls.midX, y: layout.controls.midY)
+                }
+            }
+        }
+        .frame(width: size.width, height: size.height)
+    }
+
+    private func layout(for proxy: GeometryProxy, divisions: [CGRect]) -> WorkspaceGeometry {
         let autoScience = selectedPanel == CalculatorInputPanel.scientific.rawValue && padHeight == 0 &&
             proxy.size.width < 620 && proxy.size.height >= 620
         return WorkspaceGeometry.resolve(size: proxy.size, regular: sizeClass == .regular,
-                                         mode: WorkspaceMode(rawValue: mode) ?? .automatic,
-                                         typing: typing, divisions: folds,
+                                         mode: workspace,
+                                         typing: typing, divisions: divisions,
                                          preferredHeight: autoScience ? min(522, max(428, proxy.size.height * 0.60)) : padHeight)
     }
 
@@ -122,7 +221,7 @@ struct CalculatorView: View {
         return VStack(spacing: 0) {
             if !hideHeader {
                 InstrumentControls {
-                    header(inset: inset, narrow: size.width < 267).padding(.top, compact ? 0 : 4)
+                    header(inset: inset, narrow: size.width < 267, wide: size.width >= 580).padding(.top, compact ? 0 : 4)
                 }
             }
             if showsPipeline {
@@ -162,7 +261,7 @@ struct CalculatorView: View {
         .foregroundStyle(.white)
     }
 
-    private func header(inset: CGFloat, narrow: Bool) -> some View {
+    private func header(inset: CGFloat, narrow: Bool, wide: Bool) -> some View {
         HStack(spacing: 8) {
             Button { model.sheet = .notebooks } label: {
                 HStack(spacing: 9) {
@@ -188,21 +287,26 @@ struct CalculatorView: View {
             Spacer(minLength: 0)
             if narrow {
                 Menu {
-                    Button { model.graphing = true } label: { Label("Graphing calculator", systemImage: "chart.xyaxis.line") }
+                    Button { model.graphing.toggle() } label: { Label(model.graphing ? "Close graph" : "Graphing calculator", systemImage: "chart.xyaxis.line") }
                     Button { model.sheet = .history } label: { Label("History", systemImage: "clock.arrow.circlepath") }
                     Button { model.sheet = .settings } label: { Label("Settings", systemImage: "slider.horizontal.3") }
                 } label: { Image(systemName: "ellipsis.circle").frame(width: 44, height: 44).fullControlArea() }
                     .controlGlass(responsive: true)
                     .accessibilityLabel("Graph, history and settings")
             } else {
-                Button { typing = false; model.graphing = true } label: {
-                    Image(systemName: "chart.xyaxis.line").font(.body.weight(.semibold))
-                        .foregroundStyle(palette.glow)
-                        .frame(width: 44, height: 44).fullControlArea()
+                Button { typing = false; model.graphing.toggle() } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: model.graphing ? "rectangle.split.2x1.fill" : "chart.xyaxis.line")
+                        if wide { Text(model.graphing ? "Calculator" : "Graph") }
+                    }
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(palette.glow)
+                    .padding(.horizontal, wide ? 16 : 0)
+                    .frame(minWidth: 44, minHeight: 44).fullControlArea()
                 }
-                .controlGlass(responsive: true)
+                .controlGlass(responsive: true, selected: model.graphing)
                 .accessibilityIdentifier("GraphButton")
-                .accessibilityLabel("Graphing calculator")
+                .accessibilityLabel(model.graphing ? "Return to full calculator" : "Graphing calculator")
                 .keyboardShortcut("g", modifiers: .command)
                 historyAndSettings
             }

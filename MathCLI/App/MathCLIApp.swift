@@ -169,12 +169,8 @@ struct ContentView: View {
                 if request?.destination == .graph && model.graphing { _ = router.take(request) }
                 else { openRequestedTool() }
             }
-            .fullScreenCover(isPresented: $model.graphing, onDismiss: openRequestedTool) {
-                if let session = model.sessions.currentSession {
-                    GraphWorkspace(session: session)
-                        .environment(\.palette, palette)
-                        .preferredColorScheme(contrast == .increased ? .dark : theme.preferredColorScheme)
-                }
+            .onChange(of: model.graphing) { _, showing in
+                if !showing { openRequestedTool() }
             }
             .task(id: store.checked) {
                 // Show an optional offer only when both real products have

@@ -11,6 +11,7 @@ struct SettingsView: View {
     @AppStorage("calculatorTextColor") private var color = MathCLITextColor.theme.rawValue
     @AppStorage("decimalPlaces") private var places = 10
     @AppStorage("enableHaptics") private var haptics = true
+    @AppStorage("graphSnapSound") private var graphSnapSound = true
     @AppStorage("liquidGlass") private var liquidGlass = true
     @AppStorage("scienceDegrees") private var degrees = false
     @AppStorage("enableSuggestions") private var suggestions = true
@@ -81,18 +82,20 @@ struct SettingsView: View {
                         minimumValueLabel: { Image(systemName: "minus") } maximumValueLabel: { Image(systemName: "plus") }
                 }
             } header: { Text("Workspace") } footer: {
-                Text("Automatic adapts to your window. Duo puts the keypad beside your work when space allows. On a partially open iPhone Duo the fold sets the split.")
+                Text("Automatic fills the open Duo with the calculator. Tap Graph to work side by side. Duo keeps the keypad beside the display. Stacked puts it below. A fold always takes priority.")
                     .foregroundStyle(palette.quiet)
             }
             Section {
                 Toggle("Suggest commands", isOn: $suggestions)
                 Toggle("Haptic feedback", isOn: $haptics)
+                Toggle("Graph snap sound", isOn: $graphSnapSound)
+                    .accessibilityIdentifier("GraphSnapSound")
                 Picker("Scientific keys", selection: $degrees) {
                     Text("Radians").tag(false)
                     Text("Degrees").tag(true)
                 }
             } header: { Text("Calculator") } footer: {
-                Text("Tap ƒx, then the layer name for more keys. Degree keys insert explicit conversions. Typed functions and graphs use radians unless converted.")
+                Text("Tap ƒx for scientific keys. Tap the layer name to cycle or the arrow to choose a layer. Degree keys insert explicit conversions. Typed functions and graphs use radians unless converted.")
                     .foregroundStyle(palette.quiet)
             }
             Section {

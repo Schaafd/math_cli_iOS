@@ -30,12 +30,13 @@ struct GraphWorkspace: View {
     @Environment(CalculatorViewModel.self) private var model
     @Environment(ProStore.self) private var store
     @Environment(\.palette) private var palette
-    @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var phase
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityDifferentiateWithoutColor) private var patterns
     @Environment(\.accessibilityReduceMotion) private var still
     let session: Session
+    let docked: Bool
+    let toggleWidth: (() -> Void)?
     @State private var draft: GraphDraft
     @State private var route: GraphRoute?
     @State private var sampler = GraphSampler()
@@ -49,8 +50,10 @@ struct GraphWorkspace: View {
     @State private var originalDamaged: Bool
     @State private var askReset = false
 
-    init(session: Session) {
+    init(session: Session, docked: Bool = false, toggleWidth: (() -> Void)? = nil) {
         self.session = session
+        self.docked = docked
+        self.toggleWidth = toggleWidth
         let saved = session.graphDraft.flatMap(GraphDraft.decode)
         _draft = State(initialValue: saved ?? GraphDraft())
         _originalDamaged = State(initialValue: session.graphDraft != nil && saved == nil)
@@ -82,13 +85,15 @@ struct GraphWorkspace: View {
                 plot
                     .frame(width: panes.display.width, height: panes.display.height)
                     .position(x: panes.display.midX, y: panes.display.midY)
-                deck
-                    .frame(width: panes.controls.width, height: panes.controls.height)
-                    .position(x: panes.controls.midX, y: panes.controls.midY)
+                if !panes.controls.isEmpty {
+                    deck
+                        .frame(width: panes.controls.width, height: panes.controls.height)
+                        .position(x: panes.controls.midX, y: panes.controls.midY)
+                }
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
         }
-        .background(palette.screen.ignoresSafeArea())
+        .background(palette.screen)
         .task(id: input) { await draw(input) }
         .task(id: draft) {
             try? await Task.sleep(for: .milliseconds(350))
@@ -100,7 +105,7 @@ struct GraphWorkspace: View {
             if !Task.isCancelled { message = nil }
         }
         .onChange(of: phase) { _, value in if value != .active { save() } }
-        .onChange(of: attached) { _, active in if !active { dismiss() } }
+        .onChange(of: attached) { _, active in if !active { model.graphing = false } }
         .onChange(of: selected?.id) { _, _ in clearInspection() }
         .onChange(of: pro) { _, value in if !value { route = nil; clearInspection() } }
         .onDisappear(perform: save)
@@ -128,7 +133,10 @@ struct GraphWorkspace: View {
 
     private func layout(_ proxy: GeometryProxy) -> (display: CGRect, controls: CGRect) {
         let size = proxy.size, w = size.width, h = size.height
-        let folds = WorkspaceGeometry.divisions(in: proxy)
+        // When docked the parent has already excluded the hinge. A software
+        // keyboard can temporarily leave room only for the interactive graph.
+        if docked, h < 393, w < 568 { return (CGRect(origin: .zero, size: size), .zero) }
+        let folds = docked ? [] : WorkspaceGeometry.divisions(in: proxy)
         if !folds.isEmpty {
             let split = WorkspaceGeometry.resolve(size: size, regular: false, mode: .automatic, typing: false, divisions: folds)
             return (split.display, split.controls)
@@ -249,7 +257,14 @@ struct GraphWorkspace: View {
     private var plotHeader: some View {
         InstrumentControls {
             HStack(spacing: 8) {
-                MathMark().frame(width: 28, height: 25)
+                if let toggleWidth {
+                    control(docked ? "arrow.up.left.and.arrow.down.right" : "rectangle.split.2x1",
+                            docked ? "Expand graph" : "Show calculator beside graph",
+                            docked ? "ExpandGraph" : "DockGraph", action: toggleWidth)
+                        .controlGlass(responsive: true)
+                } else {
+                    MathMark().frame(width: 28, height: 25)
+                }
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Graph").font(.system(.headline, design: .rounded, weight: .bold))
                     Text(attached ? session.name : "").font(.caption).foregroundStyle(palette.glow)
@@ -272,7 +287,7 @@ struct GraphWorkspace: View {
                     .accessibilityIdentifier("GraphOptions")
                 }
                 .controlGlass()
-                control("xmark", "Close graph", "CloseGraph") { save(); dismiss() }
+                control("xmark", "Close graph", "CloseGraph") { save(); model.graphing = false }
                     .controlGlass(responsive: true)
                     .keyboardShortcut(.cancelAction)
             }
@@ -302,9 +317,9 @@ struct GraphWorkspace: View {
                 } label: {
                     HStack(spacing: 6) {
                         Image(systemName: "scope")
-                        if canvasSize.width >= 288 { Text("Trace").font(.subheadline.weight(.semibold)).lineLimit(1) }
+                        if canvasSize.width >= 340 { Text("Trace").font(.subheadline.weight(.semibold)).lineLimit(1) }
                     }
-                    .padding(.horizontal, canvasSize.width >= 288 ? 14 : 0)
+                    .padding(.horizontal, canvasSize.width >= 340 ? 14 : 0)
                     .frame(minWidth: 44, minHeight: 44).fullControlArea()
                 }
                 .controlGlass(responsive: true, selected: traceValue != nil)

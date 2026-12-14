@@ -99,6 +99,36 @@ final class DisplayTests: XCTestCase {
         }
     }
 
+    func testOpeningWideStartsWithOneCalculatorAndOffersARealGraphPane() throws {
+        for size in [CGSize(width: 862, height: 636), CGSize(width: 668, height: 836)] {
+            let initial = WorkspaceGeometry.resolve(size: size, regular: true, mode: .automatic,
+                                                     typing: false, divisions: [])
+            XCTAssertEqual(initial.layout, .stacked)
+            XCTAssertEqual(initial.display.width, size.width)
+            XCTAssertEqual(initial.controls.width, size.width)
+            XCTAssertGreaterThanOrEqual(initial.controls.height, 335)
+            let pair = try XCTUnwrap(WorkspaceGeometry.dock(size: size, regular: true, divisions: []))
+            XCTAssertLessThan(pair.display.midX, pair.controls.minX)
+            XCTAssertGreaterThanOrEqual(pair.display.width, 300)
+            XCTAssertGreaterThanOrEqual(pair.controls.width, 300)
+            XCTAssertFalse(pair.display.intersects(pair.controls))
+            let keypad = WorkspaceGeometry.dockedCalculator(size: pair.controls.size, typing: false)
+            XCTAssertGreaterThanOrEqual(keypad.controls.height, 398)
+            XCTAssertEqual(keypad.controls.width, pair.controls.width)
+            XCTAssertGreaterThanOrEqual(keypad.display.height, 168)
+        }
+        for size in [CGSize(width: 390, height: 732), CGSize(width: 793, height: 320)] {
+            XCTAssertNil(WorkspaceGeometry.dock(size: size, regular: false, divisions: []))
+        }
+        let book = CGSize(width: 880, height: 626)
+        let seam = CGRect(x: 443, y: 0, width: 36, height: book.height)
+        let split = try XCTUnwrap(WorkspaceGeometry.dock(size: book, regular: true, divisions: [seam]))
+        XCTAssertLessThan(split.display.maxX, seam.minX)
+        XCTAssertGreaterThan(split.controls.minX, seam.maxX)
+        let nearEdge = CGRect(x: 41, y: 0, width: 30, height: book.height)
+        XCTAssertNil(WorkspaceGeometry.dock(size: book, regular: true, divisions: [nearEdge]))
+    }
+
     func testFoldNearTheEdgeDoesNotCoverInputOrKeys() {
         for mode in WorkspaceMode.allCases {
             for typing in [true, false] {
