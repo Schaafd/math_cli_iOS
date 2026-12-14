@@ -104,7 +104,6 @@ final class DuoPoseTests: XCTestCase {
             XCTAssertGreaterThan(equals.frame.minX, window.frame.midX)
             XCTAssertGreaterThan(field.frame.minX, window.frame.midX)
         }
-        print("Duo recording begin")
         verifyDock("71-open-with-graph", "7")
         XCTAssertTrue(inspection.exists)
         hit(app, "Key.+")
@@ -122,7 +121,6 @@ final class DuoPoseTests: XCTestCase {
         XCTAssertLessThan(calculatorButton(app, "Science.sin").frame.maxX, window.frame.midX)
         hit(app, "GraphButton")
         verifyDock("75-graph-from-keypad", "7+9")
-        print("Duo recording end")
         XCTAssertTrue(calculatorButton(app, "CurveExamples").isHittable)
         try pose(125)
         verifyDock("76-book-with-graph", "7+9")
@@ -135,6 +133,42 @@ final class DuoPoseTests: XCTestCase {
         hit(app, "CloseGraph")
         XCTAssertTrue(calculatorButton(app, "LatestResult").waitForExistence(timeout: 10))
         XCTAssertTrue(calculatorButton(app, "LatestResult").label.contains("16"))
+    }
+
+    // The other two tests use normal timing. Slow down this one so a
+    // software-rendered simulator can capture intermediate positions.
+    @MainActor
+    func testGraphResizingKeepsTheChosenLayerAndAngle() throws {
+        try startOnCover()
+        let app = launchCalculator(["-UITestInspectDock"])
+        let cube = calculatorButton(app, "Science.x³")
+        let angle = calculatorButton(app, "AngleUnit")
+        let trace = calculatorButton(app, "GraphTrace")
+        hit(app, "Key.3")
+        try pose(180)
+        print("Duo recording begin")
+        verifyDisplay(app, wide: true, draft: "3", name: "77-wide-before-choice")
+        hit(app, "AngleUnit")
+        hit(app, "LayerPicker")
+        let powers = app.buttons["Powers and roots"].firstMatch
+        XCTAssertTrue(powers.waitForExistence(timeout: 8))
+        powers.tap()
+        XCTAssertTrue(cube.waitForExistence(timeout: 8))
+        XCTAssertEqual(angle.value as? String, "Degrees")
+        hit(app, "GraphButton")
+        verifyDisplay(app, wide: true, draft: "3", name: "78-docked-powers", controls: [cube, trace])
+        XCTAssertLessThan(trace.frame.maxX, cube.frame.minX)
+        XCTAssertEqual(angle.value as? String, "Degrees")
+        hit(app, "CloseGraph")
+        verifyDisplay(app, wide: true, draft: "3", name: "79-wide-powers", controls: [cube])
+        print("Duo recording end")
+        XCTAssertFalse(trace.exists)
+        XCTAssertEqual(angle.value as? String, "Degrees")
+        hit(app, "Science.x³")
+        hit(app, "ExecuteButton")
+        let result = calculatorButton(app, "LatestResult")
+        XCTAssertTrue(result.waitForExistence(timeout: 10))
+        XCTAssertEqual(result.label, "Result 27")
     }
 
     @MainActor

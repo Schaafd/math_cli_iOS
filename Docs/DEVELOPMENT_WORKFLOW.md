@@ -69,6 +69,8 @@ The iPhone Duo UI test moves the simulator between closed, open, partially folde
 
 The graph test selects Trace on the cover, unfolds to a live graph on the left, continues the draft on the right, expands and docks the graph, closes it and folds again. Check captures 70–76 alongside 31–36. With a physical phone, listen for one short click as the panes settle. Test sound and haptics independently, then enable Reduce Motion. Simulator screenshots cannot establish sound, haptic feel or the timing of a physical hinge.
 
+The layer test switches to degrees and Powers, docks the graph, restores the full calculator and checks that cubing 3 returns 27. Inspect captures 77–79. That test alone asks the debug simulator to play the spring at 1/20 speed for `Duo.mp4`. A slow runner can still drop frames. The other tests run at normal speed, and the release build excludes the recording switch.
+
 Use [Device Hub](https://developer.apple.com/documentation/xcode/interacting-with-your-app-in-device-hub) for a continuous posture check. Start closed. Type `add 7 2 | multiply 4`, partially open the device, rotate it, open it flat and close it again. Check caret position, keyboard visibility, selection and history. Run the expression and expect **36**. Repeat with the graph explorer, a numeric field, large text and a hardware keyboard. Confirm that a gesture or control never depends on touching the fold. Repeat on hardware before distribution.
 
 ## Verify the instruments and system actions

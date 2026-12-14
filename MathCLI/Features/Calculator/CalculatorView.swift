@@ -189,11 +189,21 @@ struct CalculatorView: View {
         return result
     }
 
+    private var presentationAnimation: Animation? {
+        guard !reduceMotion else { return nil }
+        let spring = Animation.spring(duration: 0.38, bounce: 0.08)
+        #if DEBUG && targetEnvironment(simulator)
+        if WorkspaceDefaults.testingUI, ProcessInfo.processInfo.arguments.contains("-UITestInspectDock") {
+            return spring.speed(1.0 / 20)
+        }
+        #endif
+        return spring
+    }
+
     private func present(_ next: Presentation) {
         guard presentation != next else { return }
         let current = feedback.begin()
-        let animation: Animation? = reduceMotion ? nil : .spring(duration: 0.38, bounce: 0.08)
-        withAnimation(animation, completionCriteria: .logicallyComplete) {
+        withAnimation(presentationAnimation, completionCriteria: .logicallyComplete) {
             presentation = next
         } completion: {
             if next == .pair, feedback.landed(current) { snapIntoPlace() }

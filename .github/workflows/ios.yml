@@ -53,8 +53,8 @@ jobs:
           test -n "$(find "$app" -name latinmodern-math.otf -print -quit)"
           bash Tools/prepare-entitlements.sh "$app"
           test ! -e "$app/MathCLI.storekit"
-          if LC_ALL=C grep -aqE "SimulatorHinge|IOHIDVirtualServiceClient|hinge-slider-control|orientation-picker-control" "$app/Math Zen"; then
-            echo "The simulator-only hinge helper must never ship"
+          if LC_ALL=C grep -aqE "SimulatorHinge|IOHIDVirtualServiceClient|hinge-slider-control|orientation-picker-control|UITestInspectDock" "$app/Math Zen"; then
+            echo "Simulator-only controls must never ship"
             exit 1
           fi
   parity:
@@ -229,7 +229,8 @@ jobs:
                   expected.update({"31-closed", "32-unfolded", "33-partial", "34-rotated", "40-duo-typing",
                                    "35-refolded", "36-done", "70-cover-graph", "71-open-with-graph",
                                    "72-expanded-graph", "73-dock-graph", "74-wide-calculator",
-                                   "75-graph-from-keypad", "76-book-with-graph"})
+                                   "75-graph-from-keypad", "76-book-with-graph", "77-wide-before-choice",
+                                   "78-docked-powers", "79-wide-powers"})
               if expected - names:
                   raise SystemExit(f"Missing {device} captures: {sorted(expected - names)}")
           PY
